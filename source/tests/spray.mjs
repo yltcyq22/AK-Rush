@@ -91,7 +91,7 @@ console.log('PASS graph alignment, continuous spray recovery, reticle, nonzero r
 // Real spawn-to-spawn line. Test against the game's box rays, including the
 // edges of every slit. Reuse a fresh static target rather than a larger hitbox.
 import {spawn,canSee,GAP} from '../src/arena.js';
-const full=2*spawn.z,far=person(1,'far',0,-spawn.z,Math.PI);
+const full=2*spawn.z,far=person(1,'far',-spawn.x,-spawn.z,Math.PI);
 const mouseStep=1.20*.022*DEG;
 const table={};
 for(const mode of ['raw','run','still','brake','imperfect']){
@@ -99,18 +99,18 @@ for(const mode of ['raw','run','still','brake','imperfect']){
   let count=0,hits=0,wall=0;
   const dev=[];
   for(let i=0;i<trials;i++){
-    const p=person(0,'spawn',0,spawn.z,0);
+    const p=person(0,'spawn',spawn.x,spawn.z,0);
     if(mode==='run'||mode==='brake')p.vx=MAX;
     for(let j=0;j<30;j++){
       const [x,y]=reference[j],m=mode==='raw'?0:1;
-      const err=()=>mode==='imperfect'?(errors()-.5)*.48*DEG:0;
-      p.yaw=mouseStep*Math.round((-m*x+err())/mouseStep);
+      const err=()=>mode==='imperfect'?(errors()-.5)*.65*DEG:0;
+      p.yaw=mouseStep*Math.round((Math.atan2(-2*spawn.x,full)-m*x+err())/mouseStep);
       p.pitch=mouseStep*Math.round((Math.atan2(1.27-eye(p),full)-m*y+err())/mouseStep);
       const ray=fire(p,rng);
       if(j>=7){
         const hit=trace(ray,[far]);
         const d=-full/ray.dz;
-        dev.push(Math.hypot(d*ray.dx,ray.y+d*ray.dy-1.27)*100);
+        dev.push(Math.hypot(p.x-far.x+d*ray.dx,ray.y+d*ray.dy-1.27)*100);
         count++;hits+=hit.target===far;wall+=hit.object?.type==='cube';
       }
       for(let k=0;k<100;k++){
@@ -141,7 +141,7 @@ for(const strafe of [false,true]){
     const record=[];
     const errors=randomStream(k*34+350);
     const offsets=reference.map(([x,y])=>[
-      mouseStep*Math.round((-x+(errors()-.5)*.25*DEG)/mouseStep),
+      mouseStep*Math.round((Math.atan2(strafe?-.24:-2*spawn.x,full)-x+(errors()-.5)*.25*DEG)/mouseStep),
       mouseStep*Math.round((Math.atan2(1.27-eye(p),full)-y+(errors()-.5)*.25*DEG)/mouseStep)
     ]);
     g.emit=(event,who,hit,ray,d)=>{
@@ -160,7 +160,7 @@ for(const strafe of [false,true]){
     }
     if(strafe){
       const s=record[7];
-      assert(!record[6].ok&&s.ok&&s.bullet===8&&Math.abs(s.x)<.055);
+      assert(!record[6].ok&&s.ok&&s.bullet===8&&Math.abs(s.x-spawn.x)<.055);
     }
     const tagged=record.filter(r=>r.hit);
     if(tagged.length)firstHits++;

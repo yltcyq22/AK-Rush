@@ -1,4 +1,4 @@
-import {randomStream,angle,wrap,dist,hypot,clamp,canSee,isFree,pathFree,entries,searchSpots,findPath,spawn,LENGTH,MAX,R,U,FIRST_EDGE,FIRST_FACE} from './arena.js';
+import {randomStream,angle,wrap,dist,hypot,clamp,canSee,isFree,pathFree,entries,searchSpots,findPath,spawn,starts,opponents,MAX,R,U,FIRST_EDGE,FIRST_FACE} from './arena.js';
 import {person,STEP,ROUND,fire,reload,move,brake,updateGun,speed,separate,steady,overLimit,eye,trace,damage,DEG,DEFAULT_RECOIL,equip,SLASH} from './physics.js';
 export const FREEZE_TICKS=Math.round(3/STEP);
 export const difficulties=[
@@ -44,34 +44,37 @@ export class Match {
     this.freeze=FREEZE_TICKS;
     this.clock=0;this.ended=false;this.win=false;this.after=0;this.stats=makeStats();
     this.lastShot=null;this.attempt=null;this.lastEnemy=null;this.lastNoise=null;this.noiseTime=-10;
-    this.player=person(0,'YOU',spawn.x,spawn.z,spawn.yaw,this.primary);this.player.pitch=spawn.pitch;this.player.recoil=this.recoil;
+    const start=this.session.rounds?starts[Math.floor(rng()*starts.length)]:spawn;
+    this.player=person(0,'YOU',start.x,start.z,start.yaw,this.primary);this.player.pitch=start.pitch;this.player.recoil=this.recoil;
     this.lanes=[Infinity,Infinity];
     const side=pickSide(rng);
     // Both outside guards and the centre always play. Rotate the fourth
     // position between sides. HUD IDs remain consecutive for every count.
     const slots=this.count===5?[0,1,2,3,4]:this.count===3?[0,2,4]:side>0?[0,2,3,4]:[0,1,2,4];
     this.bots=slots.map((i,index)=>{
-      const [x,z,...via]=entries[i];
+      // At the centre mark the extreme left reserve would already show
+      // a shoulder as the player clears the box. Use the sheltered mark.
+      const laneStarts=opponents[i],pick=Math.floor(rng()*laneStarts.length);
+      const {x,z,yaw}=laneStarts[i===1&&start.x<1?1:pick];
+      const via=entries[i].slice(2);
       const reinforcement=i===1||i===3;
-      const sx=(i===2?side:1)*x+(rng()-.5)*(reinforcement?.36:1.36),sz=z+(rng()-.5)*(reinforcement?.12:.78);
-      const b=person(index+1,['KILO','ECHO','NOVA','ONIX','RIFT'][i],sx,sz,Math.PI);
-      b.yaw=angle(b,spawn);
+      const b=person(index+1,['KILO','ECHO','NOVA','ONIX','RIFT'][i],x,z,yaw);
       const route=via.map(([x,z])=>{
         const a=(i===2?side:1)*x+rng()*.56-.28,b=z+rng()*.5-.25;
         return isFree(a,b,.49)?{x:a,z:b}:{x,z};
       });
-      // The centre is a firing slit. Cross the rows at their ends instead
-      // of attempting to enter a gap narrower than the player hull.
-      if(i===2)route.shift();
+      // The middle bot exits behind the waiting pair instead of pushing
+      // another bot out of cover in the now shorter run-up.
+      if(i===2)route.unshift({x:side*.4,z:-12.78},{x:side*4.76,z:-12.78});
       if((i===1||i===3)&&rng()<.38){
         const s=Math.sign(x);
-        route.splice(1,2,{x:s*4.64,z:-.68},{x:-s*4.64,z:-.68},{x:-s*4.8,z:4.76*LENGTH});
+        route.splice(1,2,{x:s*4.64,z:-.68},{x:-s*4.64,z:-.68},{x:-s*4.8,z:4.76});
         for(let n=4;n<route.length;n++)route[n].x*=-1;
       }
       const initial=i===2?.83+rng()*.28:.13+rng()*.76;
       const lane=reinforcement?(x<0?0:1):null;
-      // The exit from the rear box adds about 330 ms of travel.
-      const wait=reinforcement?.105+rng()*.11:0;
+      // Preserve the reaction window for both the inner and outer marks.
+      const wait=reinforcement?.16+rng()*.11+(Math.abs(x)-2.5)/5.46:0;
       b.ai={slot:i,route,lane,wait,midPeek:i===2,holdTo:0,wake:i===2?initial:initial*difficulties[this.level].pace,plan:[],replan:0,search:i,fail:0,anchor:{x:b.x,z:b.z},check:.51,contact:false,seen:-100,remember:null,look:0,ready:initial+.8,shots:0,aimX:0,aimY:0,aimZ:0,nextAim:0,side:pickSide(rng),dirX:0,dirZ:0,duck:false,alert:false,pushed:0,goal:null};
       b.ai.check=b.ai.wake+.51;
       return b;
@@ -226,7 +229,7 @@ export class Match {
     this.trackStop(p,dx,dz);
     move(p,dx,dz,i.walk,i.duck,i.jump,dt,this.movementEvent);
     this.recordStop(p);
-    if(p.z<FIRST_FACE-4*LENGTH||(!this.bots[0].hp&&!this.bots[this.bots.length-1].hp)){
+    if(p.z<FIRST_FACE-4||(!this.bots[0].hp&&!this.bots[this.bots.length-1].hp)){
       // If both guards are eliminated, or the player has pushed into the
       // field, there is no reason for the reinforcements to keep waiting.
       for(let n=0;n<2;n++)if(this.lanes[n]===Infinity)this.lanes[n]=this.clock;
@@ -280,7 +283,7 @@ export class Match {
     // One opponent peeks the centre from the far spawn. Brake with the
     // same movement rules as the player and hold only for the first burst.
     if(a.midPeek){
-      if(!a.holdTo&&Math.abs(b.x)<.055+.249*(b.vx/MAX)**2)a.holdTo=t+1.15;
+      if(!a.holdTo&&(visible||Math.abs(b.x)<.055+.249*(b.vx/MAX)**2))a.holdTo=t+1.15;
       if(a.holdTo&&t>=a.holdTo){a.midPeek=false;a.check=t+.51;}
       else if(!visible){
         const [mx,mz]=a.holdTo?brake(b):[-Math.sign(b.x),0];

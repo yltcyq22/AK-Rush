@@ -4,12 +4,12 @@ import {person,move,STEP,updateGun,spread,reload,damage} from '../src/physics.js
 import {Match} from '../src/match.js';
 const outer=cover.filter(c=>c.label==='outer');
 assert.equal(outer.length,4);
-assert.equal(2*Z,41.75);
+assert.equal(2*Z,32.512);
 for(const end of [-1,1])for(const side of [-1,1]){
   const b=outer.find(o=>o.x*side>0&&o.z*end>0);
   assert(b&&X-Math.abs(b.x)-b.w/2>2*R);
-  const back=end*spawn.z,front=end*10.5;
-  assert(pathFree({x:0,z:back},{x:side*11.8,z:back}));
+  const back=end*15.44,front=end*10.99;
+  assert(pathFree({x:side*7,z:back},{x:side*11.8,z:back}));
   assert(!canSee({x:b.x,z:back},EYE,{x:b.x,z:front},EYE));
   for(const x of [side*7,side*11.8])for(const [start,stop] of [[back,front],[front,back]]){
     assert(pathFree({x,z:start},{x,z:stop}));

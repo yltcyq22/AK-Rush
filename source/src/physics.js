@@ -144,11 +144,13 @@ export function constrain(p){
     if(p.y>=b.h-.0001||Math.abs(p.x-b.x)>b.extX+R||Math.abs(p.z-b.z)>b.extZ+R)continue;
     if(resolve(p,b))count++;
   }
-  if(count>=2){
-    for(let pass=0;pass<30;pass++){
+  // A push from the second cheek can make the previously tested first
+  // cheek a new contact. Do one check even after a single initial hit.
+  if(count){
+    for(let pass=0;pass<64;pass++){
       const x=p.x,z=p.z;
       for(const b of hulls){
-        if(Math.abs(p.x-b.x)<=b.extX+R&&Math.abs(p.z-b.z)<=b.extZ+R)resolve(p,b);
+        if(p.y<b.h-.0001&&Math.abs(p.x-b.x)<=b.extX+R&&Math.abs(p.z-b.z)<=b.extZ+R)resolve(p,b);
       }
       if(Math.abs(p.x-x)+Math.abs(p.z-z)<1e-9)break;
     }
@@ -190,8 +192,11 @@ export function separate(actors){
     if(a.hp<=0||b.hp<=0||Math.abs(a.y-b.y)>1.5)continue;
     const dx=b.x-a.x,dz=b.z-a.z,d=hypot(dx,dz);
     if(d>R*2)continue;
-    const k=(2*R-d)*.5/(d||1);
-    a.x-=dx*k;a.z-=dz*k;b.x+=dx*k;b.z+=dz*k;
+    // A bot crossing the rear row yields to a guard still waiting for
+    // the lane to open. Otherwise share the separation symmetrically.
+    const k=(2*R-d)/(d||1);
+    const wa=a.ai?.lane!=null?0:b.ai?.lane!=null?1:.5;
+    a.x-=dx*k*wa;a.z-=dz*k*wa;b.x+=dx*k*(1-wa);b.z+=dz*k*(1-wa);
     constrain(a);constrain(b);
   }
 }
@@ -213,7 +218,7 @@ const climbs=[
 export function spread(p){
   const v=speed(p),run=overLimit(v)?clamp((v-LIMIT)/(MAX*.95-LIMIT),0,1):0;
   const air=p.ground?0:.022+.112*Math.sqrt(Math.abs(p.vy)/302);
-  // At the opposite spawn (~37 m), a compensated burst still has
+  // At the opposite spawn, a compensated burst still has
   // several cm of noise. Motion and landing are independent of this cone.
   if(p.weapon==='awp'){
     const cone=p.zoom?.00064+.025*p.focus/.15:.075;

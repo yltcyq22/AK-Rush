@@ -1,6 +1,6 @@
 // World units are metres. North points towards -Z.
-export const LENGTH=1.25;
-export const X=12.55, Z=16.7*LENGTH, R=.373, U=.0254, EYE=64*U, MAX=215, LIMIT=MAX*.34;
+// One source unit maps to one inch throughout the room, hull and movement.
+export const U=.0254, X=504*U, Z=640*U, R=16*U, EYE=64*U, MAX=215, LIMIT=MAX*.34;
 export const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 export const lerp=(a,b,t)=>a+(b-a)*t;
 export const hypot=(x,z)=>Math.sqrt(x*x+z*z);
@@ -11,29 +11,36 @@ export function randomStream(seed=1){
   let s=seed>>>0;
   return ()=>{s=(Math.imul(1664525,s)+1013904223)>>>0;return s/4294967296};
 }
-export const cover=[];
+export const cover=[],banks=[];
 function block(type,x,z,w,d,h,rot=0,label=''){
   const c=Math.cos(rot),s=Math.sin(rot),extX=(w*c+d*Math.abs(s))*.5,extZ=(d*c+w*Math.abs(s))*.5;
   const b={type,x,z,w,d,h,rot,c,s,extX,extZ,label,x0:x-w/2,x1:x+w/2,z0:z-d/2,z1:z+d/2,id:cover.length};
-  cover.push(b); return b;
+  (type==='bank'?banks:cover).push(b);return b;
 }
-// White-box training layout. Each cluster has two sizes of rectangular
-// cover, flared towards opposite ends. The long axis retains the extended
-// run-up. A narrow line of sight along X=0 passes all four rows.
-export const GAP=.34,GROUP=6.04;
-export const OUTER={x:9.48,z:15.72,w:3.20,d:3.78};
-const HEIGHT=2.46;
-function angledBox(side,end,front){
-  const gate=front>0;
-  const yaw=(gate?14:13)*Math.PI/180,c=Math.cos(yaw),s=Math.sin(yaw);
-  const width=gate?3.05:2.62,depth=gate?3.62:3.22;
-  const pts=[[0,0],[0,depth],[width,depth],[width,0]].map(([u,v])=>[
-    side*(GAP/2+c*u+s*v),end*(GROUP+front*(.24+(width-u)*s+v*c))
+// Measurements of the white-box course in local units. Origin at the
+// centre of the rear passages, lateral +X right, longitudinal +Z home.
+// The two clusters are offset along the long axis by slightly different
+// amounts. Keep their measured centres instead of mirroring the first row.
+const rows=[
+  // end, row, left centre, right centre, width, depth, rotation from lateral
+  [ 1,'gate', [82,260.439],    [82.129,260.617],109.207,109.485,-15],
+  [ 1,'inner',[58.710,97],     [59.041,97.195],83.980,83.655,15],
+  [-1,'inner',[58.742,111.045],[59.008,110.85],83.980,83.655,15],
+  [-1,'gate', [82.129,276.178],[82,276],109.207,109.485,-15]
+];
+const HEIGHT=96*U;
+export const OUTER={x:376*U,z:512*U,w:96*U,d:96*U};
+function angledBox(side,[end,label,left,right,width,depth,angle]){
+  const [cx,cz]=side<0?left:right;
+  const theta=(angle+(label==='inner'?side*end*-.106:0))*Math.PI/180;
+  const c=Math.cos(theta),s=Math.sin(theta);
+  const pts=[[-1,-1],[-1,1],[1,1],[1,-1]].map(([u,v])=>[
+    side*U*(cx+.5*(width*u*c-depth*v*s)),end*U*(cz+.5*(width*u*s+depth*v*c))
   ]);
-  if(side*end*front<0)pts.reverse();
+  if(side*end<0)pts.reverse();
   const xs=pts.map(p=>p[0]),zs=pts.map(p=>p[1]);
   const lo=Math.min(...xs),hi=Math.max(...xs),a=Math.min(...zs),b=Math.max(...zs);
-  const o=block('cube',(lo+hi)/2,(a+b)/2,hi-lo,b-a,HEIGHT,0,front>0?'gate':'inner');
+  const o=block('cube',(lo+hi)/2,(a+b)/2,hi-lo,b-a,HEIGHT,0,label);
   o.corners=pts;
   o.edges=pts.map(([x,z],i)=>{
     const [xx,zz]=pts[(i+1)%pts.length],dx=xx-x,dz=zz-z;
@@ -43,15 +50,28 @@ function angledBox(side,end,front){
 }
 for(const side of [-1,1]){
   for(const end of [-1,1])block('cube',side*OUTER.x,end*OUTER.z,OUTER.w,OUTER.d,HEIGHT,0,'outer');
-  for(const end of [-1,1])for(const front of [-1,1])angledBox(side,end,front);
+  for(const row of rows)angledBox(side,row);
 }
-const nearGate=cover.find(b=>b.label==='gate'&&b.z>0&&b.x>0);
-export const FIRST_EDGE=nearGate.x1,FIRST_FACE=nearGate.z1;
-export const MID_EDGE=cover.find(b=>b.label==='inner'&&b.z>0).z0;
-export const hulls=cover;
-export const ROOM={slopeWidth:1.19,slopeHeight:2.36,eave:7.68,ridge:9.36};
-// Half spaces for the floor, end walls, sloped kick walls, upper walls and roof.
-// A ray starts within the convex hall. Only its first exit can be a hit.
+const rowAt=(end,label)=>cover.filter(b=>b.label===label&&b.z*end>0);
+const first=rowAt(1,'gate');
+export const FIRST_EDGE=Math.max(...first.map(b=>Math.abs(b.x)+b.extX));
+export const FIRST_FACE=Math.max(...first.map(b=>b.z1));
+export const MID_HOME=Math.min(...rowAt(1,'inner').map(b=>b.z0));
+export const MID_AWAY=Math.max(...rowAt(-1,'inner').map(b=>b.z1));
+export const GAP=Math.min(...[-1,1].map(end=>rowAt(end,'inner').reduce((g,b)=>g+Math.abs(b.x)-b.extX,0)));
+
+// Four low, sloped retaining walls leave a full-depth bay in each corner.
+// The floor projection blocks movement, the inclined face stops sight and shots.
+export const ROOM={toe:16*U,slopeHeight:94*U,slopeWidth:60*U,eave:352*U,ridge:422*U};
+for(const s of [-1,1]){
+  const side=block('bank',s*464*U,-8*U,80*U,784*U,HEIGHT);
+  const back=block('bank',0,s*600*U,464*U,80*U,HEIGHT);
+  for(const b of [side,back]){
+    b.axis=b===side?'x':'z';b.sign=s;b.base=(b===side?424:560)*U;
+    b.rise=ROOM.slopeWidth/(ROOM.slopeHeight-ROOM.toe);
+  }
+}
+export const hulls=[...cover,...banks];
 const shell=[];
 function plane(x,y,z,k){
   const scale=Math.sqrt(x*x+y*y+z*z);
@@ -60,19 +80,21 @@ function plane(x,y,z,k){
 plane(0,-1,0,0);
 for(const sign of [-1,1]){
   plane(0,0,sign,Z);
-  plane(sign,-ROOM.slopeWidth/ROOM.slopeHeight,0,X);
-  plane(sign,0,0,X+ROOM.slopeWidth);
-  plane(sign*(ROOM.ridge-ROOM.eave)/(X+ROOM.slopeWidth),1,0,ROOM.ridge);
+  plane(sign,0,0,X);
+  plane(sign*(ROOM.ridge-ROOM.eave)/X,1,0,ROOM.ridge);
 }
-export const spawn={x:0,z:14.95*LENGTH,yaw:0,pitch:0};
-// Keep the guards in the rear passage, and delay the second pair behind
-// the broad box so that stepping into a lane does not expose two at once.
-const outside=s=>[s*OUTER.x,-18.95,[s*7.09,-17.65],[s*7.29,-12.7],[s*8.14,-5.6],[s*7.88,3.3],[s*6.91,13],[s*5.64,17.68]];
-const inside=s=>[s*2.62,-11.23,[s*4.85,-10.9],[s*4.96,-1.5],[s*4.94,5.7],[s*5.02,13.54],[s*4.4,17.39]];
-export const entries=[outside(-1),inside(-1),[1.83,-spawn.z,[0,-spawn.z],[4.85,-16.7],[5.46,-7],[5.8,3.1],[5.7,12.2],[5.2,16.8]],inside(1),outside(1)];
-// Sweep behind both end covers first. Cross the centre to check the
-// blind side of each cluster before walking to the far end.
-const sweep=[[0,18.8],[11.78,18.8],[11.78,12.74],[5.75,10.6],[5.65,0],[-5.65,0],[-5.75,-10.6],[-11.78,-12.74],[-11.78,-18.8]];
+// Enabled starting marks, with the map's forward axis transformed to -Z.
+// Actors begin on the flat floor with no artificial air time.
+const mark=(x,z)=>({x:x*U,z:z*U,yaw:z>0?0:Math.PI,pitch:0});
+export const starts=[[8,432],[168,432],[-104,432],[-144,432],[376,608],[-360,608]].map(([x,z])=>mark(x,z));
+export const spawn=starts[0];
+export const opponents=[[-408,-328],[-136,-88],[-8],[72,120],[312,392]].map((lane,i)=>
+  lane.map(x=>mark(x,i===0||i===4?-608:-432)));
+const outside=s=>[[s*7.36,-15.28],[s*7.17,-11.31],[s*7.9,-5.6],[s*7.7,3.3],[s*6.84,10.16],[s*5.1,12]];
+const inside=s=>[[s*4.85,-10.82],[s*4.73,-1.3],[s*4.69,4.55],[s*5.02,8.98],[s*4.4,11.63]];
+const routes=[outside(-1),inside(-1),[[4.87,-11],[5.46,-7],[5.8,3.1],[5.57,9.82],[5.2,11.9]],inside(1),outside(1)];
+export const entries=opponents.map(([p],i)=>[p.x,p.z,...routes[i]]);
+const sweep=[[0,11.8],[7.22,15.28],[11.84,15.28],[11.84,10.99],[5.48,9.8],[5.55,0],[-5.55,0],[-5.47,-9.9],[-11.84,-10.99],[-11.84,-15.28],[-7.22,-15.28]];
 export const searchSpots=[...sweep,...sweep.map(([x,z])=>[x,-z])];
 // World to local yaw rotation. x0/x1 and z0/z1 are bounds in the unturned frame.
 // Exact point to convex polygon distance, shared by movement and spawning.
@@ -105,7 +127,7 @@ export function circleBox(x,z,r,b){
   return dx*dx+dz*dz<r*r;
 }
 export function isFree(x,z,r=R){
-  return Math.abs(x)<=X-r&&Math.abs(z)<=Z-r&&!cover.some(b=>circleBox(x,z,r,b));
+  return Math.abs(x)<=X-r&&Math.abs(z)<=Z-r&&!hulls.some(b=>circleBox(x,z,r,b));
 }
 // Slab test. Ray is a direction vector. For segment visibility maxT = 1.
 export function slab(x,y,z,dx,dy,dz,b,maxT=Infinity,pad=0){
@@ -138,6 +160,15 @@ export function slab(x,y,z,dx,dy,dz,b,maxT=Infinity,pad=0){
     a=(b.z0-pad-z)/dz;c=(b.z1+pad-z)/dz;
     t0=Math.max(t0,Math.min(a,c));t1=Math.min(t1,Math.max(a,c));if(t1<t0)return Infinity;
   }
+  if(b.axis&&!pad){
+    // Clip the bounding prism by the ramp and its narrow horizontal cap.
+    const v=b.sign*(b.axis==='x'?x:z)-b.base;
+    const slope=b.sign*(b.axis==='x'?dx:dz);
+    const sep=v-(y-ROOM.toe)*b.rise,rate=slope-dy*b.rise;
+    if(Math.abs(rate)<1e-10){if(sep<0)return Infinity}
+    else if(rate>0)t0=Math.max(t0,-sep/rate);else t1=Math.min(t1,-sep/rate);
+    if(t0>t1)return Infinity;
+  }
   if(Math.abs(dy)<1e-9){if(y<0||y>b.h)return Infinity}
   else {
     a=-y/dy;c=(b.h-y)/dy;
@@ -146,15 +177,19 @@ export function slab(x,y,z,dx,dy,dz,b,maxT=Infinity,pad=0){
   return t0;
 }
 export function canSee(a,ay,b,by){
-  for(const box of cover)if(slab(a.x,ay,a.z,b.x-a.x,by-ay,b.z-a.z,box,1)!==Infinity)return false;
+  for(const box of hulls)if(slab(a.x,ay,a.z,b.x-a.x,by-ay,b.z-a.z,box,1)!==Infinity)return false;
   return true;
 }
 export function pathFree(a,b,r=R+.045){
-  for(const box of cover)if(slab(a.x,.3,a.z,b.x-a.x,0,b.z-a.z,box,1,r)!==Infinity)return false;
+  for(const box of hulls)if(slab(a.x,.3,a.z,b.x-a.x,0,b.z-a.z,box,1,r)!==Infinity)return false;
   return true;
 }
 export function surfaceNormal(b,x,y,z){
   if(!b||Math.abs(y-b.h)<1e-8)return [0,1,0];
+  if(b.axis&&y>=ROOM.toe&&Math.abs(b.sign*(b.axis==='x'?x:z)-b.base-(y-ROOM.toe)*b.rise)<1e-7){
+    const f=1/Math.hypot(1,b.rise),n=-b.sign*f;
+    return b.axis==='x'?[n,b.rise*f,0]:[0,b.rise*f,n];
+  }
   if(b.edges){
     let close=-Infinity,side=null;
     for(const e of b.edges){
@@ -175,7 +210,7 @@ export function rayWorld(x,y,z,dx,dy,dz){
     const h=(p.k-p.x*x-p.y*y-p.z*z)/out;
     if(h<t){t=h;object=p}
   }
-  for(const b of cover){
+  for(const b of hulls){
     const h=slab(x,y,z,dx,dy,dz,b,t);
     if(h<t){t=h;object=b}
   }
@@ -189,9 +224,9 @@ for(const b of cover)for(const i of [-1,1])for(const j of [-1,1]){
   const x=b.x+u*b.c+v*b.s,z=b.z+v*b.c-u*b.s;
   if(isFree(x,z,R+.1))nodes.push({x,z});
 }
-for(const z of [-spawn.z,-FIRST_FACE-.7,0,FIRST_FACE+.7,spawn.z])nodes.push({x:0,z});
+for(const z of [-spawn.z,0,spawn.z])nodes.push({x:0,z});
 for(const s of [-1,1])for(const e of [-1,1]){
-  for(const [x,z] of [[4.72,GROUP],[4.72,FIRST_FACE+.64],[4.41,1.28],[1.4,FIRST_FACE+.75],[1.4,.97],[11.81,18.6],[11.81,12.9],[7.1,18.6],[7.1,12.9]]){
+  for(const [x,z] of [[4.48,4.55],[4.55,9.55],[4.23,.97],[1.4,9.63],[1.4,.58],[11.8,15.31],[11.8,11.03],[7.14,15.31],[7.14,11.03],[6.55,13.4],[10.08,9.37]]){
     if(isFree(s*x,e*z,R+.08))nodes.push({x:s*x,z:e*z});
   }
 }

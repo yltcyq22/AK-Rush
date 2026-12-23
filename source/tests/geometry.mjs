@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
-import {X,Z,EYE,ROOM,cover,rayWorld,randomStream,isFree} from '../src/arena.js';
+import {U,X,Z,EYE,ROOM,cover,rayWorld,randomStream,isFree} from '../src/arena.js';
 import {pose,person,trace,eye,hitBody} from '../src/physics.js';
 const eps=1e-6;
 const close=(a,b)=>assert(Math.abs(a-b)<eps,JSON.stringify([a,b]));
 for(const sign of [-1,1]){
   for(const y of [1,1.166,EYE,1.9,2.3,2.49,3.05,4,6]){
     const hit=rayWorld(sign*7,y,0,sign,0,0);
-    close(hit.x,sign*(X+ROOM.slopeWidth*Math.min(1,y/ROOM.slopeHeight)));
+    close(hit.x,sign*(y>96*U?X:424*U+ROOM.slopeWidth*(y-ROOM.toe)/(ROOM.slopeHeight-ROOM.toe)));
     assert(hit.normal[0]*sign<0);
     if(y<ROOM.slopeHeight)assert(hit.normal[1]>0);
     const end=rayWorld(-6.47,y,0,0,0,sign);
@@ -17,7 +17,7 @@ const rr=rayWorld(0,EYE,12.8,0,1,0);
 close(rr.y,ROOM.ridge);
 for(const sign of [-1,1]){
   const x=sign*6.53,hit=rayWorld(x,EYE,-1,0,1,0);
-  close(hit.y,ROOM.ridge-Math.abs(x)/(X+ROOM.slopeWidth)*(ROOM.ridge-ROOM.eave));
+  close(hit.y,ROOM.ridge-Math.abs(x)/X*(ROOM.ridge-ROOM.eave));
   assert(hit.normal[1]<0);
 }
 const rng=randomStream(984);
@@ -40,18 +40,17 @@ const aim={x:-5,y:EYE,z:13.5,dx:0,dy:0,dz:-1};
 assert.equal(trace(aim,[b,a]).target,a);
 a.hp=0;assert.equal(trace(aim,[a,b]).target,b);
 const gate=cover.find(c=>c.label==='gate'&&c.x>0&&c.z>0);
-for(const c of cover)for(const s of [-1,1])for(const t of [-1,1])
-  assert(cover.some(k=>k.x===s*c.x&&k.z===t*c.z&&k.rot===s*t*c.rot));
-close(rayWorld(0,EYE,14,0,0,-1).z,-Z);
+const centreRay=rayWorld(0,EYE,11,0,0,-1);
+close(centreRay.z,-560*U-(EYE-ROOM.toe)*ROOM.slopeWidth/(ROOM.slopeHeight-ROOM.toe));
 for(const side of [-1,1]){
-  close(rayWorld(side*6.55,EYE,14,0,0,-1).z,-Z);
-  const outer=rayWorld(side*9.32,EYE,12,0,0,-1);
-  assert.equal(outer.object.label,'outer');assert(outer.t>23);
+  close(rayWorld(side*6.55,EYE,11,0,0,-1).z,-Z);
+  const outer=rayWorld(side*9.32,EYE,11,0,0,-1);
+  assert.equal(outer.object.label,'outer');close(outer.t,11+464*U);
 }
 const e=gate.edges.find(e=>e.nz>.9);
 close(rayWorld(e.x+e.dx*.5,EYE,gate.z1+4,0,0,-1).z,e.z+e.dz*.5);
-b.z=-18.6875;aim.z=18.6875;
-const inside=gate.x-gate.extX;
+b.z=-432*U;aim.z=432*U;
+const inside=Math.min(...cover.filter(c=>c.x>0).map(c=>c.x0));
 aim.x=inside+.006;b.x=aim.x;assert.equal(trace(aim,[b]).target,undefined);
 aim.x=inside-.006;b.x=aim.x;assert.equal(trace(aim,[b]).target,b);
-console.log('PASS 6000 impacts, shoulder-height slope, roof, crouching, head line, nearest target, clipping 6 mm to either side of cover');
+console.log('PASS 6000 impacts, sloped banks, rear bays, crouching, head line, nearest target and 6 mm edge clipping');

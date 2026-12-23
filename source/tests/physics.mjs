@@ -54,5 +54,5 @@ let peak=0;p.x=0;p.z=spawn.z;
 for(let i=0;i<1.1/dt;i++){move(p,0,0,false,false,i===0,dt);peak=Math.max(peak,p.y)}
 assert(peak>1.44&&peak<1.46);assert(p.ground);
 for(let i=0;i<4/dt;i++){move(p,0,-1,false,false,false,dt)}
-assert(Math.abs(p.z-7.87785)<.01&&isFree(p.x,p.z,R-1e-5));
+assert(Math.abs(p.z-5.76707)<.01&&isFree(p.x,p.z,R-1e-5));
 console.log('PASS', {maxSpeed:MAX,limit:LIMIT,jumpHeight:peak});

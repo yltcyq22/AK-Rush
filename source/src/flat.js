@@ -1,7 +1,7 @@
 // Flat-shaded geometry shared by the WebGL2 and Metal renderers.
 // Vertex layout is packed XYZ, RGB, transform index. No UVs, material maps or lights.
 import {mat4,vec3,quat} from 'gl-matrix';
-import {X,Z,ROOM,LENGTH,cover,clamp,lerp} from './arena.js';
+import {X,Z,ROOM,banks,cover,clamp,lerp} from './arena.js';
 import {Trails,TRAILS,streakMesh} from './trails.js';
 import {eye,pose,RELOAD,guns,zoomScale,KNIFE_DRAW,SLASH} from './physics.js';
 import {horizontalScale,frameScale} from './view.js';
@@ -95,31 +95,46 @@ export function vertices(){
   }
   // The collision and render data are sourced from the same boxes.
   const floor=0x56585c,warm=0xa37b61,steel=0x444955,frame=0x747674;
-  const {eave,ridge,slopeWidth,slopeHeight}=ROOM;
-  // Two grey lanes, edge slopes, warm wall planes, a pitched roof.
+  const {eave,ridge,toe,slopeHeight}=ROOM;
   quad([-X,0,-Z],[-X,0,Z],[X,0,Z],[X,0,-Z],floor);
+  // Each sloping panel ends before the corner bay. Cap its exposed ends
+  // and draw the inclined faces using the same profile as bullet traces.
+  for(const b of banks){
+    const lateral=b.axis==='x',left=lateral?b.z0:b.x0,right=lateral?b.z1:b.x1;
+    const depth=lateral?X:Z;
+    const wall=(a,y,off=0)=>{
+      const d=b.sign*(b.base+Math.max(0,y-toe)*b.rise+off);
+      return lateral?[d,y,a]:[a,y,d];
+    };
+    const top=(a,y)=>lateral?[b.sign*depth,y,a]:[a,y,b.sign*depth];
+    for(const [lo,hi,color] of [[0,toe,0xb1b1ae],[toe,slopeHeight,0xd9d6ce],[slopeHeight,b.h,0x949694]]){
+      const strip=(l,r,c,off=0)=>quad(wall(l,lo,off),wall(r,lo,off),wall(r,hi,off),wall(l,hi,off),c,b.sign>0?.91:1);
+      strip(left,right,color);
+      for(const end of [left,right])quad(wall(end,lo),wall(end,hi),top(end,hi),top(end,lo),0xadafac);
+      if(lo===toe)for(let j=1;j<(lateral?6:4);j++){
+        const a=lerp(left,right,j/(lateral?6:4));
+        strip(a-.021,a+.021,0xb0afaa,-.003);
+      }
+    }
+    quad(wall(left,b.h),wall(right,b.h),top(right,b.h),top(left,b.h),0x9ea09f);
+  }
   for(const s of [-1,1]){
     for(let z=-Z+.45;z<Z-.7;z+=1.19){
       const x=s*6.68;
       quad([x-.105,.001,z],[x+.105,.001,z],[x+.105,.001,z+.78],[x-.105,.001,z+.78],0xb0b1af);
     }
-    const x=s*X,x2=s*(X+slopeWidth);
-    quad([x,0,-Z],[x,0,Z],[x2,slopeHeight,Z],[x2,slopeHeight,-Z],s<0?0xd9d5ce:0xbdbdb9);
-    for(let k=-3;k<=3;k++){
-      const z=4.69*k*LENGTH;
-      quad([x-s*.006,0,z-.04],[x-s*.006,0,z+.04],[x2-s*.006,slopeHeight,z+.04],[x2-s*.006,slopeHeight,z-.04],0xa4a4a1);
-    }
-    box(s*(X+.073),.061,0,.15,.122,Z*2,0x909295);
+    const x2=s*X;
+    quad([x2,0,-Z],[x2,0,Z],[x2,2.6,Z],[x2,2.6,-Z],0xc6c5bf);
     box(x2,2.53,0,.28,.36,Z*2,0x878685);
     if(s>0){
       for(const y of [3.04,3.46])box(x2-.18,y,0,.05,.055,Z*2,0xdeddd0);
-      for(let j=-6;j<=6;j++)box(x2-.18,3.06,2.48*j*LENGTH,.06,.86,.06,0xe5e3d8);
+      for(let j=-6;j<=6;j++)box(x2-.18,3.06,2.48*j,.06,.86,.06,0xe5e3d8);
     }
     quad([x2,2.6,-Z],[x2,2.6,Z],[x2,eave,Z],[x2,eave,-Z],warm,s<0?1:.85);
-    box(0,1.31,s*(Z+.11),2*(X+slopeWidth),2.62,.22,0xcccac4);
-    box(0,2.59,s*Z,2*(X+slopeWidth),.23,.17,0x747476);
-    box(0,5.185,s*(Z+.11),2*(X+slopeWidth),5.08,.22,warm);
-    tri([-X-slopeWidth,eave-.03,s*Z],[X+slopeWidth,eave-.03,s*Z],[0,ridge,s*Z],shade(warm,.76));
+    box(0,1.31,s*(Z+.11),2*X,2.62,.22,0xcccac4);
+    box(0,2.59,s*Z,2*X,.23,.17,0x747476);
+    box(0,(eave+2.6)/2,s*(Z+.11),2*X,eave-2.6,.22,warm);
+    tri([-X,eave-.03,s*Z],[X,eave-.03,s*Z],[0,ridge,s*Z],shade(warm,.76));
     function windowPane(v,alongSide){
       const rect=(a,y,w,h,d,col)=>alongSide?
         box(x2-s*d,y,a,.035,h,w,col):box(a,y,s*(Z-d),w,h,.035,col);
@@ -128,11 +143,11 @@ export function vertices(){
       rect(v,5.16,.056,3.76,.096,steel);
       for(const j of [-1,0,1])rect(v,5.16+j*.936,1.8,.046,.095,steel);
     }
-    for(let k=-3;k<=3;k++)windowPane(k*4.69*LENGTH,true);
+    for(let k=-3;k<=3;k++)windowPane(k*4.69,true);
     for(let k=-2;k<=2;k++)windowPane(k*4.6,false);
     quad([0,ridge,-Z],[x2,eave,-Z],[x2,eave,Z],[0,ridge,Z],s<0?0x979698:0x898889);
-    const roof=(v,z)=>[s*v,ridge-.016-(ridge-eave)*v/(X+slopeWidth),z];
-    for(const z of [-13.8,-8.24,-2.72,2.72,8.24,13.8].map(v=>v*LENGTH)){
+    const roof=(v,z)=>[s*v,ridge-.016-(ridge-eave)*v/X,z];
+    for(const z of [-13.8,-8.24,-2.72,2.72,8.24,13.8]){
       quad(roof(4.72,z-1.34),roof(6.27,z-1.34),roof(6.27,z+1.34),roof(4.72,z+1.34),0xc0ced7);
     }
     box(x2-s*.06,eave,0,.22,.23,2*Z,steel);
@@ -146,10 +161,10 @@ export function vertices(){
     }
   }
   for(let i=-2;i<=2;i++){
-    const z=i*5.56*LENGTH;
-    box(0,eave-.14,z,2*X+2.45,.16,.16,steel);
+    const z=i*5.56;
+    box(0,eave-.14,z,2*X,.16,.16,steel);
     for(const s of [-1,1]){
-      girder([s*(X+slopeWidth),eave-.055],[0,ridge-.052],z,.114);
+      girder([s*X,eave-.055],[0,ridge-.052],z,.114);
       girder([s*7.55,eave-.08],[s*3.7,ridge-.58],z,.049);
       girder([s*3.7,ridge-.58],[0,eave-.08],z,.049);
       box(s*6.1,eave-.45,z,3.18,.125,.63,steel);

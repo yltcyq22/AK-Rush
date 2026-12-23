@@ -59,7 +59,7 @@ export class Display{
   async prepare(){
     this.create();await Promise.all(['Display','Figures'].map(f=>document.fonts.load('42px '+f)));
     this.still=person(0,'preview',-6.42,14.22,.015);
-    this.preview=[[-4.38,9.23,-2.81],[-6.46,2.24,3.09],[-4.61,-1.79,-2.85],[-8.44,-6.72,2.98],[-5.12,-10.9,-2.98]].map(
+    this.preview=[[-4.38,7.89,-2.81],[-6.46,2.24,3.09],[-4.61,-1.79,-2.85],[-8.44,-6.72,2.98],[-5.12,-10.9,-2.98]].map(
       ([x,z,yaw],i)=>person(i+1,'',x,z,yaw));
     this.previewGroups=[this.preview.slice(0,3),this.preview.slice(0,4),this.preview];
     // The first UI refresh applies both saved settings before painting.
@@ -118,7 +118,7 @@ export class Display{
     const p=menu?this.still:g.player,bots=menu?(this.previewGroups[(prefs.count||5)-3]):g.bots;
     if(menu){
       p.weapon=prefs.primary||'ak';
-      p.x=-6.42+.051*Math.sin(t*.207);p.z=16.67+Math.cos(t*.19)*.097;
+      p.x=-6.42+.051*Math.sin(t*.207);p.z=15.05+Math.cos(t*.19)*.097;
       p.yaw=.066+Math.sin(t*.19)*.013;p.pitch=.013;
       for(const b of bots){b.bob=t*1.14+b.id*1.2;b.stride=.122;b.pitch=.017*Math.sin(t*1.12+b.id)-.034}
     }

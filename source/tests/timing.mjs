@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {Match} from '../src/match.js';import {MAX,LIMIT,U,randomStream,canSee,spawn,dist,isFree,cover} from '../src/arena.js';
+import {Match} from '../src/match.js';import {MAX,LIMIT,U,randomStream,canSee,spawn,dist,isFree,cover,R} from '../src/arena.js';
 import {STEP,move,person,speed,spread,eye,fire,updateGun,hitBody,trace} from '../src/physics.js';
 const rng=randomStream(35);
 const quiet=()=>{const g=new Match(()=>{},741);while(g.freeze)g.step();for(const b of g.bots)b.ai.wake=1e4;return g};
@@ -31,7 +31,7 @@ for(const v of [0,65,73,85,130,215]){
 }
 const wall=cover.find(c=>c.label==='gate'&&c.z>0&&c.x<0);
 const s=quiet();s.player.x=-1.08;s.player.z=spawn.z;s.player.vz=-155;s.player.yaw=0;s.input.jump=true;
-let peak=0;for(let j=0;j<1200;j++){s.input.f=1;s.step();peak=Math.max(peak,s.player.y);assert(isFree(s.player.x,s.player.z,.37299))}
+let peak=0;for(let j=0;j<1200;j++){s.input.f=1;s.step();peak=Math.max(peak,s.player.y);assert(isFree(s.player.x,s.player.z,R-1e-5))}
 assert(peak>1.44&&peak<1.46);assert(s.player.z>wall.z);assert.equal(s.player.y,0);
 let count=0;
 for(let j=0;j<400;j++){

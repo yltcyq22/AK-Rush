@@ -24,7 +24,7 @@ try{
     await page.mouse.up();
     await page.keyboard.up(key);await page.keyboard.up('KeyW');await page.keyboard.up('KeyA');
     await page.waitForTimeout(430);
-    await page.evaluate(()=>{D.user.x=0;D.user.z=18.6875;D.user.vx=D.user.vz=0});
+    await page.evaluate(()=>{D.user.x=.2032;D.user.z=10.9728;D.user.vx=D.user.vz=0});
   }
   await page.keyboard.press('KeyP');await page.waitForFunction(()=>D.mode==='paused'&&!D.owned());
   console.log('PASS crouched AK + movement + held fire with both bindings');

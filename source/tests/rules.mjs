@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {Match,FREEZE_TICKS} from '../src/match.js';
-import {MAX,spawn,GROUP,GAP,R,FIRST_EDGE,FIRST_FACE,isFree,canSee,randomStream} from '../src/arena.js';
+import {MAX,spawn,GAP,R,FIRST_EDGE,FIRST_FACE,isFree,canSee,randomStream} from '../src/arena.js';
 import {damage,eye,person,updateGun,move,STEP,speed,BOT_NEAR} from '../src/physics.js';
 const ticks=(g,n)=>{for(let i=0;i<n;i++)g.step()};
 const opening=g=>{assert.equal(g.freeze,3000);ticks(g,3000);assert.equal(g.freeze,0);assert.equal(g.clock,0)};
@@ -16,7 +16,7 @@ for(let k=0;k<3;k++){
   assert.equal(g.freeze,1);assert.equal(g.clock,0);
   g.input.shoot=false;g.input.duck=false;
   g.step();assert.equal(JSON.stringify(g.actors),snapshot);assert.equal(g.freeze,0);
-  g.step();assert.equal(p.mag,30);assert(p.x<0&&p.ground&&p.duck===0);
+  g.step();assert.equal(p.mag,30);assert(p.x<spawn.x&&p.ground&&p.duck===0);
   g.triggerDown();assert.equal(p.mag,29);
 }
 assert.deepEqual(cues,[2,1,0,2,1,0,2,1,0]);
@@ -28,20 +28,22 @@ function travel(p,dx,dz,n){
   }
 }
 for(const end of [-1,1])for(const side of [-1,1]){
-  const a=person(0,'test',6*side,end*GROUP,0);
-  travel(a,-side,0,2300);
-  assert(Math.abs(a.x*side-3.10)<.035&&Math.abs(a.z-end*GROUP)<.26);
-  travel(a,side,0,900);assert(a.x*side>5);
+  const z=end>0?4.34:-4.71;
+  const a=person(0,'test',6*side,z,0);
+  travel(a,-side,0,2410);
+  assert(a.x*side< -6&&Math.abs(a.z-z)<.01);
   const b=person(0,'test',0,side>0?end*spawn.z:0,0);
   travel(b,0,-end*side,2500);
-  assert(Math.abs(b.x)<.01&&Math.abs((b.z*end-GROUP)*side-(side>0?1.838:1.751))<.02);
-  travel(b,0,end*side,800);assert((b.z*end-GROUP)*side>4);
+  const stop=end>0?(side>0?5.767:2.356):(side>0?6.162:2.708);
+  assert(Math.abs(b.x)<.01&&Math.abs(b.z*end-stop)<.02);
+  travel(b,0,end*side,630);
+  assert((b.z*end-stop)*side>2);
 }
 const middle=person(0,'cross',-6,0,0);
 travel(middle,1,0,2450);assert(middle.x>6);
-assert(GAP<=.36&&!isFree(0,GROUP+1.35));
-assert(canSee(spawn,1.26,{x:0,z:-spawn.z},1.26));
-console.log('PASS both four-box clusters, all 8 pockets enter / block / back out, full-width crossing, centre sightline');
+assert(Math.abs(GAP-.3805)<.001&&!isFree(0,3.2));
+assert(canSee(spawn,1.26,{x:-spawn.x,z:-spawn.z},1.26));
+console.log('PASS both clusters, lateral passages, narrow axial slots, centre lane and opposing marks');
 const parts={chest:[0,1.2],gut:[0,.93],arm:[.254,1.3],leg:[.16,.46],head:[0,1.65]};
 for(const byPlayer of [true,false])for(const distance of [4,15,15.001,29.9]){
   for(const [part,[dx,y]] of Object.entries(parts)){

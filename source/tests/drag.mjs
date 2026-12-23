@@ -13,15 +13,17 @@ const sample=Array.from({length:100},(_,i)=>({
   fps:[60,144,240,360][i%4],poll:[2,4,8,4,2][i%5],
   delay:120+(rng()-.5)*32,
   rate:.0079*(.95+rng()*.1),
-  x:Math.round((rng()-.5)*5),y:20+Math.round((rng()-.5)*5)
+  // Chest height at the new 864-unit baseline. The two marks differ by
+  // 16 lateral units. At 1.20 sensitivity that takes 40 mouse counts.
+  x:Math.round((rng()-.5)*5),y:42+Math.round((rng()-.5)*5)
 }));
 function run(input,mode){
   const {fps,poll,rate,x,y,delay}=input;
   e.start(options,true,true,0);
-  const begin=4650;
+  const begin=4350;
   let oldY=0,frame=0;
   for(let t=0;t<=begin+580;t++){
-    if(t===2800)e.input('move',x,y,t/1000);
+    if(t===2800)e.input('move',x-40,y,t/1000);
     if(t===begin)e.input('click',1,0,t/1000);
     const elapsed=t-begin;
     if(mode!=='none'&&elapsed>0&&elapsed%poll===0){
@@ -57,7 +59,12 @@ assert(table.delayed.bodyKills>50);
 // The half-height third shot can rise from chest to head. Count body
 // kills and actual contacts to distinguish recoil control from headshots.
 assert(table.delayed.bodyKills>table.none.bodyKills+30);
-assert(table.linear.hits>table.none.hits+50&&table.delayed.hits>table.none.hits+50);
+// At 21.95 m many uncorrected bursts finish with a fourth-shot headshot.
+// Require near-perfect four-hit body sequences as well as a direct gain.
+for(const mode of [table.linear,table.delayed]){
+  assert(mode.hits>table.none.hits&&mode.hits>=3.8*mode.trials);
+  assert(mode.kills>=.95*mode.trials&&mode.bodyKills>=.85*mode.trials);
+}
 console.log('PASS spawn to spawn, first six, vertical mouse input with no horizontal corrections');
 
 // Four continuous strokes over 1.45 s. Hold left from the run through
@@ -79,7 +86,7 @@ function runBrake({x,y,fps,poll},steer){
   for(let t=0;t<=5390;t++){
     if(t===3000)key('KeyD',1,t);
     if(t===3720){key('KeyD',0,t);key('KeyA',1,t)}
-    if(t===3900)e.input('move',x,y,t/1000);
+    if(t===3900)e.input('move',x-24,y,t/1000);
     if(t===3940)e.input('click',1,0,t/1000);
     if(t===4560){key('KeyA',0,t);key('KeyD',1,t)}
     if(t===4680)key('KeyD',0,t);

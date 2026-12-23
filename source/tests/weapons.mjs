@@ -14,7 +14,7 @@ function setup(){
 {
  const g=setup(),p=g.player;
  g.weaponKey('Digit3');shot(g);g.input.f=1;tick(g,2999);
- assert(p.weapon==='knife'&&!p.draw&&!p.slash&&p.z===18.6875);
+ assert(p.weapon==='knife'&&!p.draw&&!p.slash&&p.z===10.9728);
  tick(g,620);assert.equal(speed(p),250);
  g.weaponKey('KeyQ');assert.equal(p.weapon,'ak');tick(g,500);shot(g);
  assert.equal(p.mag,30);assert(speed(p)<=215);
@@ -69,7 +69,7 @@ for(const left of [false,true])for(const aspect of [16/9,1.6])for(const mode of 
  assert.equal(scene.trails.own,31);
  scene.clear();scene.shot(p,hit,ray,false,left);paint();assert.equal(scene.trails.own,0);assert(scene.mark===1);
  // Stand near a box and shoot into it. Do not start the tracer behind the box.
- const wall=person(0,'test',1.08,10.96,0);
+ const wall=person(0,'test',1.11,8.76,0);
  const short=fire(wall,()=>0),edge=trace(short,[]);
  assert(edge.t<.5&&edge.object.label==='gate');
  scene.update(wall,g.bots,aspect,.005,.02,left,false,mode);
