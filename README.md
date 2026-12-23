@@ -81,3 +81,10 @@ npm run build
 - `src/native.js` 和 `src/nativeHUD.js` 连接 Mac 游戏循环与界面。增加新的中文提示时，同步更新 `mac/Glyph.swift` 里的字符列表并运行 `swift mac/Glyph.swift`。
 - `npm run test:browser` 使用已安装的 Chrome 无头测试鼠标锁定、开火、换弹、急停及胜负。Mac 可执行 `npm run test:metal` 做离屏速度测试，结果不包含显示器等待。
 
+
+
+## 历史版本与许可
+
+历史源码快照位于 [versions/](versions/)，文件名沿用原始打包名称。
+
+本项目的自有源码（包括历史源码快照）采用 [PolyForm Noncommercial License 1.0.0](LICENSE.md)，许可范围以原文为准。第三方组件及素材按各自条款许可，见 [Third-party.txt](Third-party.txt) 和各归档内的通知。
