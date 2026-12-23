@@ -1,0 +1,511 @@
+import Cocoa
+import UniformTypeIdentifiers
+import WebKit
+import GameController
+import QuartzCore
+
+#if VERIFY
+let presentation = CommandLine.arguments.contains("--verify-present")
+let verification = presentation || CommandLine.arguments.contains("--verify-offscreen")
+#else
+let verification = false
+let presentation = false
+#endif
+let assetRoot = Bundle.main.resourceURL!
+let gameURL = assetRoot.appendingPathComponent("arena.html")
+
+final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler {
+    private var window: NSWindow!
+    private var web: WKWebView!
+    private var panel:MetalPanel?
+    private var audio:Synth?
+    private var inMetal=false
+    private var monitor:Any?
+    private var captured = false
+    private var motionTimer: Timer?
+    private var pendingX: Double = 0
+    private var pendingY: Double = 0
+    private var rawX: Double = 0
+    private var rawY: Double = 0
+    private var rawAt: Double = -1
+    private var reloadCount = 0
+    #if VERIFY
+    private var displayTimer: Timer?
+    #endif
+    private var inputKeys: [UInt16: String] = [
+        0: "KeyA", 1: "KeyS", 2: "KeyD", 3: "KeyF", 8:"KeyC", 13: "KeyW",
+        15:"KeyR", 17:"KeyT", 35:"KeyP", 36:"Enter", 48:"Tab", 49:"Space",
+        53:"Escape", 76:"Enter", 12:"KeyQ", 18:"Digit1", 19:"Digit2", 20:"Digit3", 83:"Digit1", 84:"Digit2", 85:"Digit3", 9:"KeyV"
+    ]
+    private var modifiers: [UInt16: (NSEvent.ModifierFlags, String)] = [
+        56:(.shift,"ShiftLeft"), 60:(.shift,"ShiftRight"),
+        59:(.control,"ControlLeft"), 62:(.control,"ControlRight")
+    ]
+    private func menu() {
+        let bar = NSMenu()
+        let main = NSMenuItem()
+        bar.addItem(main)
+        let appMenu = NSMenu()
+        appMenu.addItem(withTitle: "隐藏 AK RUSH", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
+        appMenu.addItem(.separator())
+        appMenu.addItem(withTitle: "退出 AK RUSH", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        main.submenu = appMenu
+        let win = NSMenuItem()
+        bar.addItem(win)
+        let m = NSMenu(title: "窗口")
+        let fullscreen = m.addItem(withTitle:"切换全屏", action:#selector(NSWindow.toggleFullScreen(_:)), keyEquivalent:"f")
+        fullscreen.keyEquivalentModifierMask = [.command,.control]
+        m.addItem(withTitle:"最小化", action:#selector(NSWindow.performMiniaturize(_:)), keyEquivalent:"m")
+        m.addItem(withTitle:"关闭窗口", action:#selector(NSWindow.performClose(_:)), keyEquivalent:"w")
+        win.submenu = m
+        NSApp.mainMenu = bar
+    }
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        if !verification { menu() }
+        guard FileManager.default.fileExists(atPath: gameURL.path) else { exit(2) }
+        let usable = (NSScreen.main?.visibleFrame ?? NSRect(x:0,y:0,width:1440,height:900))
+        let screen=NSScreen.main?.frame ?? usable
+        let unit = floor(min(1670/16,usable.width*0.94/16,usable.height*0.90/9))
+        let width = presentation ? screen.width:verification ? 1280 : unit*16
+        let height = presentation ? screen.height:verification ? 800 : unit*9
+        let frame = NSRect(x: 0, y: 0, width: width, height: height)
+        let mask:NSWindow.StyleMask = verification ? [.borderless] : [.titled,.resizable,.closable,.miniaturizable]
+        window = NSWindow(contentRect:frame, styleMask:mask, backing:.buffered, defer:false)
+        window.backgroundColor = NSColor(red:0.06, green:0.09, blue:0.12, alpha:1)
+        window.title = "AK RUSH  ·  急停训练"
+        window.titlebarAppearsTransparent = true
+        window.appearance = NSAppearance(named:.darkAqua)
+        window.collectionBehavior = presentation ? [.canJoinAllSpaces,.fullScreenAuxiliary,.stationary,.ignoresCycle] : [.fullScreenPrimary]
+        window.isReleasedWhenClosed = false
+        window.contentMinSize = NSSize(width:848,height:477)
+        window.acceptsMouseMovedEvents = true
+        window.delegate = self
+        let root=NSView(frame:frame)
+        root.wantsLayer=true
+        window.contentView=root
+        do{
+            panel=try MetalPanel(root:assetRoot,frame:frame,offline:verification && !presentation)
+            if !verification {audio=Synth(assetRoot)}
+        }catch{
+            NSLog("Metal initialization failed: %@",String(describing:error))
+            if verification {exit(22)}
+        }
+        let config=WKWebViewConfiguration()
+        if panel != nil {
+            config.userContentController.addUserScript(WKUserScript(source:"window.akMetal=true",injectionTime:.atDocumentStart,forMainFrameOnly:true))
+            panel?.loop.onError={ [weak self] in self?.lostRenderer() }
+        }
+        config.mediaTypesRequiringUserActionForPlayback = []
+        if verification {
+            config.websiteDataStore = .nonPersistent()
+            if #available(macOS 14, *) {config.preferences.inactiveSchedulingPolicy = .none}
+            #if VERIFY
+            // WebKit only runs the menu. Allow it to render during the hidden test.
+            let clock=WKUserScript(source:"""
+                const isOffscreen=document.hidden;
+                if(isOffscreen){
+                    Object.defineProperty(document,"hidden",{get:()=>false});
+                    let callbacks=[];
+                    window.requestAnimationFrame=f=>callbacks.push(f);
+                    window.testFrame=()=>{const q=callbacks;callbacks=[];for(const f of q)f(performance.now())};
+                }
+                """,injectionTime:.atDocumentStart,forMainFrameOnly:true)
+            config.userContentController.addUserScript(clock)
+            #endif
+        }
+        config.preferences.isElementFullscreenEnabled = false
+        config.defaultWebpagePreferences.allowsContentJavaScript = true
+        config.userContentController.add(self,name:"akRush")
+        web=WKWebView(frame:frame,configuration:config)
+        web.navigationDelegate = self
+        web.uiDelegate = self
+        web.underPageBackgroundColor = window.backgroundColor
+        web.allowsMagnification = false
+        web.allowsBackForwardNavigationGestures = false
+        web.autoresizingMask = [.width,.height]
+        root.addSubview(web)
+        if let panel=panel{root.addSubview(panel)}
+        if verification {
+            if presentation {
+                window.ignoresMouseEvents=true
+                window.isMovable=false
+                window.level = .floating
+                window.setFrameOrigin(NSPoint(x:screen.maxX-14,y:screen.minY+14-height))
+                window.orderFrontRegardless()
+                print("Probe intersection",window.frame.intersection(screen))
+            }else{
+                window.setFrameOrigin(NSPoint(x:usable.maxX + 5000,y:usable.maxY + 5000))
+                window.orderBack(nil)
+            }
+            DispatchQueue.main.asyncAfter(deadline:.now()+24) { print("FAIL timeout");exit(9) }
+        } else {
+            window.center()
+            window.makeKeyAndOrderFront(nil)
+            window.makeFirstResponder(web)
+            NSApp.activate(ignoringOtherApps:true)
+            setupInput()
+        }
+        web.loadFileURL(gameURL,allowingReadAccessTo:gameURL)
+    }
+    func webView(_ webView:WKWebView, runOpenPanelWith parameters:WKOpenPanelParameters,
+                 initiatedByFrame frame:WKFrameInfo, completionHandler:@escaping ([URL]?) -> Void){
+        guard frame.isMainFrame,webView === web,!captured else{completionHandler(nil);return}
+        let picker=NSOpenPanel()
+        picker.canChooseDirectories=false
+        picker.allowsMultipleSelection=false
+        picker.allowedContentTypes=[.audio]
+        picker.beginSheetModal(for:window){result in
+            completionHandler(result == .OK ? picker.urls:nil)
+        }
+    }
+    private func setupInput(){
+        let types:NSEvent.EventTypeMask = [.mouseMoved,.leftMouseDragged,.rightMouseDragged,.otherMouseDragged,.leftMouseDown,.leftMouseUp,.rightMouseDown,.rightMouseUp,.keyDown,.keyUp,.flagsChanged,.scrollWheel]
+        monitor = NSEvent.addLocalMonitorForEvents(matching:types) { [weak self] event in
+            guard let self=self else {return event}
+            return self.route(event)
+        }
+        NotificationCenter.default.addObserver(self,selector:#selector(mouseJoined(_:)),name:.GCMouseDidConnect,object:nil)
+        for mouse in GCMouse.mice() { setRawHandler(mouse) }
+    }
+    @objc func mouseJoined(_ notification:Notification){
+        if let m=notification.object as? GCMouse { setRawHandler(m) }
+    }
+    private func setRawHandler(_ mouse:GCMouse){
+        mouse.handlerQueue = .main
+        mouse.mouseInput?.mouseMovedHandler = { [weak self] _,x,y in
+            guard let self=self,self.captured else { return }
+            self.rawAt=ProcessInfo.processInfo.systemUptime
+            if self.inMetal{
+                self.pendingX=0;self.pendingY=0
+                self.panel?.loop.send("move",Double(x),-Double(y))
+            }else{self.rawX+=Double(x);self.rawY-=Double(y)}
+        }
+    }
+    private func command(_ code:String){
+        web.evaluateJavaScript("window.akHost && (window.akHost("+code+"),true)") { _,error in
+            if let error=error,verification { print("JS",error.localizedDescription) }
+        }
+    }
+    private func capture(_ payload:[String:Any]?=nil){
+        guard !captured else {return}
+        if !verification {
+            guard NSApp.isActive, window.isKeyWindow, CGAssociateMouseAndMouseCursorPosition(0) == .success else {
+                command("'unavailable'");return
+            }
+            NSCursor.hide()
+            let timer=Timer(timeInterval:1.0/500.0,repeats:true){[weak self] _ in self?.flush() }
+            RunLoop.main.add(timer,forMode:.common)
+            motionTimer=timer
+        }
+        captured=true
+        if let options=payload?["options"] as? String,
+           let data=options.data(using:.utf8),
+           let prefs=try? JSONSerialization.jsonObject(with:data) as? [String:Any],
+           let panel=panel{
+            let limit=prefs["fpsCap"] as? Int ?? 360
+            let cap=[0,180,240,360].contains(limit) ? limit:360
+            let enabled=(prefs["volume"] as? Double ?? 0)>0 && audio != nil
+            inMetal=true
+            if let shots=payload?["customShots"] as? [String:String]{audio?.setShots(shots)}
+            if enabled {audio?.start()}
+            panel.quality=prefs["quality"] as? Int ?? 2
+            panel.isHidden=false
+            panel.sizeSurface()
+            #if VERIFY
+            if verification {print("Metal surface",panel.pixels,"cap",cap,"visible",window.occlusionState.contains(.visible));panel.loop.track=presentation}
+            #endif
+            panel.loop.start(options,reset:payload?["reset"] as? Bool ?? true,fresh:payload?["fresh"] as? Bool ?? true,cap:cap,sound:enabled,msaa:prefs["msaa"] as? Int ?? 4)
+            command("'metal'")
+        }else{command("'captured'")}
+    }
+    private func releaseMouse(_ sync:Bool=false){
+        guard captured else { return }
+        motionTimer?.invalidate();motionTimer=nil
+        if !verification {
+            CGAssociateMouseAndMouseCursorPosition(1)
+            NSCursor.unhide()
+        }
+        captured=false
+        if inMetal {
+            inMetal=false
+            audio?.pause()
+            if sync {
+                panel?.loop.stop{[weak self] snapshot in
+                    guard let self=self,!self.captured else{return}
+                    self.command("'metalPause',"+snapshot)
+                    self.panel?.isHidden=true
+                }
+            }else{
+                panel?.loop.stop()
+                panel?.isHidden=true
+            }
+        }
+        rawX=0;rawY=0;pendingX=0;pendingY=0;rawAt = -1
+    }
+    private func pause(){
+        guard captured else { return }
+        if inMetal {releaseMouse(true)}
+        else{releaseMouse();command("'pause'")}
+    }
+    private func lostRenderer(){
+        releaseMouse()
+        command("'fallback'")
+    }
+    private func key(_ code:String,_ down:Bool){
+        flush()
+        if inMetal{panel?.loop.send("key",code,down ? 1:0)}
+        else{command("'key','\(code)',"+(down ? "true":"false"))}
+    }
+    private func flush(){
+        guard captured else { return }
+        let raw = rawX != 0 || rawY != 0 || ProcessInfo.processInfo.systemUptime-rawAt<0.048
+        let x=raw ? rawX:pendingX, y=raw ? rawY:pendingY
+        rawX=0;rawY=0;pendingX=0;pendingY=0
+        if x != 0 || y != 0 {
+            if inMetal{panel?.loop.send("move",x,y)}
+            else{command("'move',\(x),\(y)")}
+        }
+    }
+    private func route(_ event:NSEvent) -> NSEvent?{
+        guard captured, event.window == window || event.window == nil else { return event }
+        switch event.type {
+        case .mouseMoved,.leftMouseDragged,.rightMouseDragged,.otherMouseDragged:
+            pendingX+=Double(event.deltaX);pendingY+=Double(event.deltaY)
+        case .rightMouseDown:
+            flush()
+            if inMetal {panel?.loop.send("scope",1,0)} else {command("'scope'")}
+        case .rightMouseUp:
+            return nil
+        case .leftMouseDown,.leftMouseUp:
+            let down=event.type == .leftMouseDown
+            flush()
+            if inMetal{panel?.loop.send("click",down ? 1:0,0)}
+            else{command("'mouse',"+(down ? "true":"false"))}
+        case .keyDown,.keyUp:
+            if event.modifierFlags.contains(.command) {return event}
+            guard let code=inputKeys[event.keyCode] else { return nil }
+            if event.isARepeat {return nil}
+            if event.type == .keyDown && (code=="Escape" || code=="KeyP") {
+                pause();return nil
+            }
+            if code=="KeyF" && event.type == .keyDown {
+                if !verification {window.toggleFullScreen(nil)}
+                return nil
+            }
+            key(code,event.type == .keyDown)
+        case .flagsChanged:
+            if let (flag,code)=modifiers[event.keyCode] {
+                key(code,event.modifierFlags.contains(flag))
+            } else {return event}
+        default: break
+        }
+        return nil
+    }
+    func userContentController(_ userContentController:WKUserContentController,didReceive message:WKScriptMessage){
+        guard message.frameInfo.isMainFrame,message.webView === web,web.url?.isFileURL==true else{return}
+        if let body=message.body as? [String:Any],body["action"] as? String=="metal"{capture(body);return}
+        guard let action=message.body as? String else{return}
+        switch action{
+        case "pause":pause()
+        case "capture":capture()
+        case "release":releaseMouse()
+        case "fullscreen":if !verification {window.toggleFullScreen(nil)}
+        default:break
+        }
+    }
+    func webView(_ webView:WKWebView,decidePolicyFor navigationAction:WKNavigationAction,decisionHandler:@escaping (WKNavigationActionPolicy)->Void){
+        let url = navigationAction.request.url
+        decisionHandler(url?.isFileURL == true && url?.standardizedFileURL == gameURL.standardizedFileURL ? .allow:.cancel)
+    }
+    func webViewWebContentProcessDidTerminate(_ webView:WKWebView){
+        releaseMouse()
+        reloadCount+=1
+        if reloadCount<=2 { webView.reload() }
+    }
+    func webView(_ webView:WKWebView,didFinish navigation:WKNavigation!){
+        #if VERIFY
+        if verification {
+            displayTimer=Timer.scheduledTimer(withTimeInterval:1.0/60.0,repeats:true){[weak self] _ in
+                self?.web.evaluateJavaScript("window.testFrame && window.testFrame()", completionHandler:nil)
+            }
+            testWhenReady()
+        }
+        #endif
+    }
+    func webView(_ webView:WKWebView,didFail navigation:WKNavigation!,withError error:Error){
+        if verification { print("FAIL navigation",error);exit(4) }
+    }
+    func windowDidResize(_ notification:Notification){panel?.sizeSurface()}
+    func windowDidResignKey(_ notification:Notification){pause()}
+    func windowDidMiniaturize(_ notification:Notification){pause()}
+    func windowDidEnterFullScreen(_ notification:Notification){command("'fullscreen',true")}
+    func windowDidExitFullScreen(_ notification:Notification){command("'fullscreen',false")}
+    func windowWillClose(_ notification:Notification){releaseMouse()}
+    func applicationWillResignActive(_ notification:Notification){pause()}
+    func applicationWillTerminate(_ notification:Notification){releaseMouse()}
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender:NSApplication)->Bool{return true}
+
+    #if VERIFY
+    // A headless regression probe for the bundled WebKit runtime. It never requests cursor capture.
+    private func testWhenReady(){
+        web.evaluateJavaScript("document.body?.dataset.mode + ' | ' + document.visibilityState + ' | ' + document.getElementById('loadText')?.textContent"){ [weak self] val,error in
+            guard let self=self else {return}
+            if let error=error {print("FAIL script",error);exit(3)}
+            if let s=val as? String,s.hasPrefix("menu") {
+                print("READY",s)
+                if CommandLine.arguments.contains("--verify-buttons"){self.testScopeButtons()}
+                else{self.testRound()}
+            }else{
+                print("Loading",val ?? "-")
+                DispatchQueue.main.asyncAfter(deadline:.now()+0.48){ self.testWhenReady() }
+            }
+        }
+    }
+    private func testKey(_ code:UInt16,_ down: Bool) {
+        guard let event=NSEvent.keyEvent(with:down ? .keyDown:.keyUp, location:.zero, modifierFlags:[], timestamp:ProcessInfo.processInfo.systemUptime, windowNumber:window.windowNumber, context:nil, characters:"", charactersIgnoringModifiers:"", isARepeat:false, keyCode:code) else {exit(11)}
+        if route(event) != nil {exit(12)}
+    }
+    private func testButton(_ down:Bool,right:Bool=false,control:Bool=false){
+        let kind:NSEvent.EventType=right ? (down ? .rightMouseDown:.rightMouseUp) : (down ? .leftMouseDown:.leftMouseUp)
+        guard let event=NSEvent.mouseEvent(with:kind, location:NSPoint(x:550,y:330),modifierFlags:control ? [.control]:[], timestamp:ProcessInfo.processInfo.systemUptime, windowNumber:window.windowNumber, context:nil,eventNumber:1,clickCount:1,pressure:1) else {exit(13)}
+        if route(event) != nil {exit(14)}
+    }
+    private func testScopeButtons(){
+        let begin="document.querySelector('[data-primary=awp]').click();document.querySelector('#start').click();true"
+        web.evaluateJavaScript(begin){_,error in
+            if let error=error {print(error);exit(50)}
+            DispatchQueue.main.asyncAfter(deadline:.now()+3.35){
+                guard self.inMetal,self.captured else{exit(51)}
+                self.key("ControlLeft",true)
+                DispatchQueue.main.asyncAfter(deadline:.now()+0.21){
+                    self.testButton(true,right:true,control:true)
+                    self.key("ControlLeft",false)
+                    self.testButton(false,right:true)
+                    self.checkButtons(zoom:1,ammo:10){
+                        self.key("ControlLeft",true)
+                        self.testButton(true,right:true,control:true)
+                        self.testButton(false,right:true,control:true)
+                        self.checkButtons(zoom:2,ammo:10){
+                            self.testButton(true,control:true)
+                            self.testButton(false,control:true)
+                            self.testButton(true,right:true,control:true)
+                            self.testButton(false,right:true,control:true)
+                            self.checkButtons(zoom:0,ammo:9){
+                                print("PASS Mac Ctrl-right zoom, modifier release order, Ctrl-left fire, right during bolt")
+                                exit(0)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    private func checkButtons(zoom:Int,ammo:Int,then:@escaping ()->Void){
+        panel?.loop.check{ state,_ in
+            guard let data=state.data(using:.utf8),
+                  let g=try? JSONSerialization.jsonObject(with:data) as? [String:Any],
+                  let p=g["player"] as? [String:Any],let stats=g["stats"] as? [String:Any],
+                  (g["freeze"] as? Int)==0,(p["weapon"] as? String)=="awp",
+                  (p["zoom"] as? Int)==zoom,(p["mag"] as? Int)==ammo,
+                  (stats["shots"] as? Int)==10-ammo else{
+                print("FAIL button routing",state.prefix(720));exit(52)
+            }
+            print("AWP zoom",zoom,"ammo",ammo)
+            then()
+        }
+    }
+    private func testRound(){
+        let snap=WKSnapshotConfiguration()
+        snap.snapshotWidth=1080
+        web.takeSnapshot(with:snap){img,_ in
+            if let data=img?.tiffRepresentation,let bitmap=NSBitmapImageRep(data:data),let png=bitmap.representation(using:.png,properties:[:]){
+                try? png.write(to:URL(fileURLWithPath:FileManager.default.currentDirectoryPath).appendingPathComponent("shots/native-menu.png"))
+            }
+            self.web.evaluateJavaScript("document.querySelector('[data-level=\\\"0\\\"]').click();document.querySelector('#start').click();true"){_,_ in
+                if !presentation{
+                    DispatchQueue.main.asyncAfter(deadline:.now()+0.58){
+                        guard self.inMetal else{exit(31)}
+                        self.testKey(20,true);self.testKey(20,false)
+                        DispatchQueue.main.asyncAfter(deadline:.now()+0.45){
+                            self.panel?.loop.check{result,_ in
+                                let data=result.data(using:.utf8)!
+                                guard let json=try? JSONSerialization.jsonObject(with:data) as? [String:Any],
+                                      let player=json["player"] as? [String:Any],player["weapon"] as? String=="knife",
+                                      player["mag"] as? Int==30, (json["freeze"] as? Int ?? 0)>0 else{exit(32)}
+                                try? FileManager.default.copyItem(atPath:"shots/native-play.png",toPath:"shots/verify-knife-7.png")
+                                self.testKey(18,true);self.testKey(18,false)
+                                print("PASS Mac 3 and 1, knife ready during freeze")
+                            }
+                        }
+                    }
+                }
+                DispatchQueue.main.asyncAfter(deadline:.now()+(presentation ? 0.35:3.35)){
+                    guard self.captured,self.inMetal else{print("FAIL capture");exit(24)}
+                    if presentation{
+                        DispatchQueue.main.asyncAfter(deadline:.now()+5.1){self.checkRound()}
+                        return
+                    }
+                    self.testKey(0,true)
+                    self.pendingX=220;self.pendingY=7;self.flush()
+                    DispatchQueue.main.asyncAfter(deadline:.now()+0.49){
+                        self.testKey(0,false)
+                        self.testKey(2,true)
+                        DispatchQueue.main.asyncAfter(deadline:.now()+0.09){
+                            self.testKey(2,false)
+                            self.testButton(true)
+                            DispatchQueue.main.asyncAfter(deadline:.now()+0.18){
+                                self.testButton(false)
+                                self.checkRound()
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    private func checkRound(){
+        panel?.loop.check{ state,rate in
+            guard let json=state.data(using:.utf8),
+                  let s=try? JSONSerialization.jsonObject(with:json) as? [String:Any],
+                  let p=s["player"] as? [String:Any],
+                  s["clock"] != nil else {print("FAIL engine state",state.prefix(120));exit(20)}
+            let shots=s["lastShot"] as? [String:Any]
+            print("PLAY",rate,"FPS",s["clock"] ?? "-",p["mag"] ?? "-",shots ?? [:])
+            if !presentation{
+                guard (p["mag"] as? Int ?? 30)<30,shots?["opposite"] as? Bool==true,shots?["ok"] as? Bool==true,self.inMetal,self.captured else{exit(6)}
+            }
+            self.testKey(53,true)
+            DispatchQueue.main.asyncAfter(deadline:.now()+0.2){
+                self.web.evaluateJavaScript("document.body.dataset.mode"){val,_ in
+                    guard (val as? String)=="paused",!self.captured,!self.inMetal else {print("FAIL pause",val ?? "-");exit(7)}
+                    self.web.evaluateJavaScript("document.querySelector('#start').click();true"){_,_ in
+                        DispatchQueue.main.asyncAfter(deadline:.now()+0.22){
+                            guard self.captured,self.inMetal else {print("FAIL resume");exit(15)}
+                            self.testKey(17,true);self.testKey(17,false)
+                            DispatchQueue.main.asyncAfter(deadline:.now()+0.13){
+                                self.panel?.loop.check{st,_ in
+                                    let data=st.data(using:.utf8)!
+                                    let s=try! JSONSerialization.jsonObject(with:data) as! [String:Any]
+                                    guard (s["clock"] as? Double ?? 4)==0,(s["freeze"] as? Int ?? 0)>2400,((s["player"] as? [String:Any])?["mag"] as? Int)==30 else{exit(17)}
+                                    self.testKey(53,true)
+                                    print("PASS WK menu, native game, local events, pause, resume and restart")
+                                    exit(0)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    #endif
+}
+@main struct AKStartup{
+    static func main(){
+        let app=NSApplication.shared
+        app.setActivationPolicy(presentation ? .accessory:verification ? .prohibited:.regular)
+        let delegate=Application()
+        app.delegate=delegate
+        withExtendedLifetime(delegate){app.run()}
+    }
+}

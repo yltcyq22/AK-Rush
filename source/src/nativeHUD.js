@@ -1,0 +1,259 @@
+import {angle,wrap,clamp,LIMIT,MAX} from './arena.js';
+import {speed,steady,stanceLabel,sight,guns} from './physics.js';
+import {difficulties} from './match.js';
+import {aimScale,horizontalScale} from './view.js';
+import glyphs from '../mac/glyphs.json';
+const white=0xfbfcff,dim=0xdde2ea,gold=0xffbe40,ink=0x101923,good=0x74e3af,bad=0xff7659;
+const palette=[0x78ff79,0x72f5ff,0xffffff,0xffe345,0xff699c];
+const rate=(n,total)=>total?Math.round(100*n/total)+'%':'—';
+const pad=n=>n<10?'0'+n:''+n;
+const clock=t=>pad(t/60|0)+':'+pad(t%60|0)+'.'+((t*10|0)%10);
+const dot='  ·  ';
+const clip=t=>Math.max(0,Math.min(1,t));
+const textScale=1/44;
+export class HUD{
+  constructor(){
+    this.data=new Float32Array(8192*8);
+    this.tab=false;this.clear();
+  }
+  clear(){
+    this.flash=this.hurt=this.tipAt=-100;
+    this.tip='';this.deadMask=0;this.feed=[];this.record=false;this.top='';
+  }
+  event(g,prefs,type,a,b,c,d){
+    if(type==='accuracy'&&(a.moved||!a.ok||a.bullet>1)){
+      this.tipAt=g.clock;this.tipColor=a.ok?good:bad;
+      this.tip=(!a.ground?'空中开火':a.ok?(a.opposite?'急停成功'+dot+a.ms+' ms':a.crouched?'蹲姿稳定':'已停稳'):'移动开火')+dot+(a.bullet>1?'第 '+a.bullet+' 发':Math.round(a.v)+' u/s');
+    }
+    if(type==='equip')this.tipAt=-100;
+    if(type==='hit'){
+      if(!a.id){this.flash=g.clock;this.kill=b.hp<=0;this.head=c==='head'}
+      else{this.hurt=g.clock;this.from=angle(g.player,a)}
+    }
+    if(type==='kill'){
+      if(b.id)this.deadMask|=1<<(b.id-1);
+      this.feed.push({t:g.clock,from:a.id?a.name:'你',to:b.id?b.name:'你',head:c==='head',gun:a.weapon,user:b.id>0});
+    }
+    if(type==='end'){
+      this.record=g.win&&(!prefs.best[g.recordIndex]||g.clock<prefs.best[g.recordIndex]);
+      if(this.record)prefs.best[g.recordIndex]=g.clock;
+    }
+  }
+  pt(x,y,u,v,color,opacity){
+    const d=this.data,i=this.i;
+    d[i]=x*this.sx-1;d[i+1]=1-y*this.sy;d[i+2]=u;d[i+3]=v;
+    d[i+4]=((color>>16)&255)/255;d[i+5]=((color>>8)&255)/255;d[i+6]=(color&255)/255;d[i+7]=opacity;
+    this.i+=8;
+  }
+  rect(x,y,w,h,col,a=1,u=-1,v=-1,s=-1,t=-1,btm=a){
+    if(w<=0||h<=0)return;
+    this.pt(x,y,u,v,col,a);this.pt(x+w,y,s,v,col,a);this.pt(x,y+h,u,t,col,btm);
+    this.pt(x,y+h,u,t,col,btm);this.pt(x+w,y,s,v,col,a);this.pt(x+w,y+h,s,t,col,btm);
+  }
+  poly(x1,y1,x2,y2,x3,y3,x4,y4,col,a){
+    this.pt(x1,y1,-1,-1,col,a);this.pt(x2,y2,-1,-1,col,a);this.pt(x3,y3,-1,-1,col,a);
+    this.pt(x3,y3,-1,-1,col,a);this.pt(x4,y4,-1,-1,col,a);this.pt(x1,y1,-1,-1,col,a);
+  }
+  line(x,y,X,Y,w,col,a=1){
+    const f=w*.5/Math.sqrt((x-X)**2+(y-Y)**2);
+    const dx=(y-Y)*f,dy=(X-x)*f;
+    this.poly(x+dx,y+dy,X+dx,Y+dy,X-dx,Y-dy,x-dx,y-dy,col,a);
+  }
+  label(txt,x,y,h,c=white,align=0,a=1,shadow=false){
+    if(a<=0)return;
+    const str=String(txt),k=h*textScale;
+    let w=0;
+    for(let j=0;j<str.length;j++)w+=(glyphs[str[j]]||glyphs['?'])[4]*k;
+    const left=Math.round(x-w*align-6*k),top=Math.round(y-h*.72);
+    for(let pass=shadow?0:1;pass<=1;pass++){
+      const color=pass?c:0x000610,alpha=pass?a:a*.66;
+      let p=left;
+      for(let j=0;j<str.length;j++){
+        const ch=str[j],g=glyphs[ch]||glyphs['?'];
+        if(ch!==' ')this.rect(p,top+(pass?0:1.42),g[2]*k,g[3]*k,color,alpha,g[0]/1024,g[1]/1024,(g[0]+g[2])/1024,(g[1]+g[3])/1024);
+        p+=g[4]*k;
+      }
+    }
+    return w;
+  }
+  helmet(x,y,c){
+    this.poly(x-9,y-1,x-6,y-8,x+6,y-8,x+9,y-1,c,1);
+    this.rect(x-10,y-2.3,20,3,c);
+    this.rect(x-8.2,y+.7,2.8,4,c);
+    this.rect(x+5.4,y+.7,2.8,4,c);
+    this.poly(x-5.5,y+2.2,x+5.5,y+2.2,x+3,y+7.7,x-3,y+7.7,c,1);
+  }
+  knife(x,y,c){
+    this.rect(x-22,y-2,15,5,c);this.rect(x-8,y-6,2.8,13,c);
+    this.poly(x-6,y-3,x+24,y-3,x+12,y+3,x-6,y+4,c,1);
+  }
+  rifle(x,y,c){
+    this.rect(x-9,y-3,21,5.4,c);
+    this.rect(x+8,y-2,16,1.8,c);
+    this.rect(x+15,y-5,2,3,c);
+    this.poly(x-7,y-1,x-22,y-1,x-23,y+5,x-7,y+1,c,1);
+    this.line(x-4,y,x-7,y+6,3.2,c);
+    this.line(x+2,y+1,x+4,y+5,5,c);this.line(x+4,y+5,x+8,y+8,5,c);
+  }
+  silhouette(name,x,y,c){
+    if(name==='knife'){this.knife(x,y,c);return}
+    if(name==='ak'){this.rifle(x,y,c);return}
+    if(name==='deagle'){
+      this.rect(x-15,y-5,29,6,c);this.rect(x-13,y+1,17,1.4,c);
+      this.line(x-1,y,x+2,y+5,1.1,c);this.rect(x+2,y+4,7,1.3,c);
+      this.line(x+8,y,x+11,y+10,7,c);this.rect(x+7,y-7,4,3,c);
+    }else{
+      this.rect(x-7,y-2,25,5,c);this.rect(x-26,y-1.5,22,1.7,c);
+      this.rect(x-27,y-2.5,4,3,c);this.rect(x-5,y-7,15,3,c);this.rect(x-6,y-8,4,5,c);
+      this.rect(x+1,y-5,4,3,c);this.rect(x,y+2,4,5,c);
+      this.line(x+9,y+1,x+7,y+8,3,c);this.rect(x+16,y-1,8,6,c);
+    }
+  }
+  scope(x,y,scale){
+    const r=Math.min(x,y)*.93,c=0x040509;
+    this.rect(0,0,x-r,2*y,c);this.rect(x+r,0,x-r,2*y,c);
+    for(let j=0;j<96;j++){
+      const a=Math.PI*j/96,b=Math.PI*(j+1)/96;
+      const u=x-r*Math.cos(a),v=x-r*Math.cos(b),h=r*Math.sin(a),k=r*Math.sin(b);
+      this.poly(u,0,v,0,v,y-k,u,y-h,c,1);this.poly(u,y+h,v,y+k,v,2*y,u,2*y,c,1);
+    }
+    // In an even-sized framebuffer the optical axis falls between pixels.
+    // Keep a full pixel on either side even at the lowest render quality.
+    const half=Math.max(1,Math.round(Math.min(x,y)*2*scale/1080))/scale;
+    this.rect(x-r,y-half,2*r,2*half,c);
+    this.rect(x-half,y-r,2*half,2*r,c);
+  }
+  paint(g,s,pw,ph,fps){
+    const scale=Math.min(ph/870,pw/1210),w=pw/scale,h=ph/scale,x=w*.5,y=h*.5;
+    this.sx=2/w;this.sy=2/h;this.i=0;
+    const p=g.player,now=g.clock+g.after,st=g.stats,ss=g.session;
+    if(p.zoom&&!g.ended)this.scope(x,y,scale);
+    const grd=(y,h,c,a,b)=>this.rect(0,y,w,h,c,a,-1,-1,-1,-1,b);
+    grd(h-163,163,0x09131e,0,.57);grd(0,104,0x0f1824,.33,0);
+    const hurt=clip((.48-now+this.hurt)*2.95);
+    if(hurt){
+      grd(0,168,0xda3927,.49*hurt,0);grd(h-184,184,0xda3927,0,.49*hurt);
+      for(let i=0;i<18;i++){
+        const a=this.from-p.yaw+(i-9)*.042;
+        this.line(x+Math.sin(a)*81,y-Math.cos(a)*81,x+Math.sin(a+.044)*81,y-Math.cos(a+.044)*81,4,0xff4934,hurt*(1-Math.abs(i-8.5)/10));
+      }
+    }
+    const rnd=ss.rounds+(g.ended?0:1);
+    this.line(43,47,53,30,5,gold);this.line(53,47,63,30,5,gold);
+    this.label('第 '+pad(rnd)+' 回合   /   '+difficulties[g.level].name,77,39,15,white,0,1,true);
+    for(let j=0;j<g.count;j++){
+      const q=x+(j-(g.count-1)/2)*41,dead=this.deadMask&(1<<j);
+      this.poly(q-15,21,q+19,21,q+15,55,q-19,55,ink,dead?.52:.83);
+      if(!dead){this.helmet(q,38,gold);this.rect(q-19,54,34,2.3,gold)}
+      else{this.line(q-6,32,q+6,44,2.2,0xb7bec3);this.line(q-6,44,q+6,32,2.2,0xb7bec3)}
+    }
+    if(g.freeze>0){
+      const sec=Math.ceil(g.freeze/1000);
+      this.rect(x-76,70,152,50,ink,.89);
+      this.label('准备',x-21,94,18,white,.5);
+      this.label(sec,x+26,94,32,gold,.5);
+      this.rect(x-76,117,152,3,white,.18);
+      this.rect(x-76,117,152*g.freeze/3000,3,gold);
+    }else this.label(clock(g.clock),x,76,20,white,.5,1,true);
+    let feedY=43;
+    for(const mark of this.feed){
+      const a=clip((mark.t+3.15-now)*3.5);
+      if(!a)continue;
+      const q=w-125;
+      this.rect(q-93,feedY-16,186,32,ink,.86*a);
+      this.rect(q+90,feedY-16,3,32,mark.user?gold:bad,a);
+      this.label(mark.from,q-37,feedY,14,mark.user?gold:white,1,a);
+      this.silhouette(mark.gun,q-3,feedY,white);
+      if(mark.head)this.label('×',q+30,feedY,19,gold,.5,a);
+      this.label(mark.to,q+40,feedY,14,mark.user?white:bad,0,a);
+      feedY+=36;
+    }
+    const gun=guns[p.weapon],health=p.hp<=30?bad:white,ammo=p.mag<=Math.ceil(gun.size*.2)?bad:white;
+    this.rect(47,h-90,9,27,health);this.rect(38,h-81,27,9,health);
+    this.label(p.hp,73,h-75,42,health,0,1,true);
+    for(let i=0;i<10;i++){
+      const q=38+i*15;
+      this.rect(q,h-42,13.7,5.1,white,.24);
+      this.rect(q,h-42,13.7*clip((p.hp-i*10)/10),5.1,health);
+    }
+    const knife=p.weapon==='knife';
+    if(knife){
+      this.knife(w-130,h-83,gold);
+      this.label('匕首',w-38,h-83,26,white,1,1,true);
+      this.label('1  切回 '+guns[g.primary].name,w-38,h-45,15,white,1,1,true);
+    }else{
+    this.silhouette(p.weapon,w-130,h-116,white);this.label(gun.name,w-39,h-116,16,white,1,1,true);
+    this.label(p.mag,w-107,h-75,42,ammo,1,1,true);
+    this.label('/ '+p.reserve,w-100,h-73,23,white,0,1,true);
+    for(let j=0;j<3;j++){
+      const q=w-62+7.7*j;this.line(q,h-64,q+4,h-81,4,white,j<p.reserve?1:.2)
+    }
+    for(let i=0;i<gun.size;i++)this.rect(w-187+i*150/gun.size,h-42,150/gun.size-1,5.1,gold,i<p.mag?1:.17);
+    }
+    if(s.coach&&!knife){
+      const ok=steady(p),col=ok?good:bad,v=speed(p);
+      this.rect(x-74,h-66,148,38,ink,.32);
+      this.label(Math.round(v)+' u/s',x-67,h-51,15,white,0,1,true);
+      this.label(stanceLabel(p),x+67,h-51,13,col,1,1,true);
+      this.rect(x-67,h-37,134,4,white,.26);this.rect(x-67,h-37,134*clip(v/MAX),4,col);
+      this.rect(x-67+134*LIMIT/MAX,h-39,2,8,white);
+      for(const d of [-1,1]){
+        const q=x+d*95,on=d===g.input.s;
+        this.rect(q-13,h-61,26,26,on?gold:ink,on?1:.64);
+        this.label(d<0?'A':'D',q,h-48,14,on?ink:white,.5);
+      }
+      const alpha=clip((this.tipAt+.89-now)*5);
+      if(alpha){
+        this.rect(x-119,h-104,238,30,ink,.83*alpha);
+        this.label(this.tip,x,h-89,14,this.tipColor,.5,alpha);
+      }
+    }
+    if(s.fps&&fps)this.label(fps+' FPS',11,h-14,12,0xa1f49a,0,1,true);
+    if(p.reload>0&&!g.ended){
+      this.label('换弹中',x,y+69,15,white,.5,1,true);
+      this.rect(x-58,y+85,116,4,ink,.61);this.rect(x-58,y+85,116*(1-p.reload/gun.reload),4,gold);
+    }
+    if(!g.ended){
+      const sx=horizontalScale(s.viewMode);
+      const offset=s.follow&&!knife&&p.weapon!=='awp'?sight(p,aimScale(w,h,s.viewMode)):null;
+      const q=x+(offset?sx*offset[0]:0),r=y+(offset?offset[1]:0);
+      const {x:lenX,y:lenY,gap,weight:size}=s.reticle;
+      if(p.weapon!=='awp')for(let j=0;j<2;j++){
+        const c=j?palette[s.color]:0x0b1519,e=j?0:.85;
+        for(const d of [-1,1]){
+          const ax=d>0?gap:-gap-lenX,ay=d>0?gap:-gap-lenY;
+          this.rect(q+ax-e,r-size/2-e,lenX+2*e,size+2*e,c);
+          this.rect(q-size/2-e,r+ay-e,size+2*e,lenY+2*e,c);
+        }
+      }
+      const ht=now-this.flash,alpha=s.marker?clip(((this.kill?.229:.141)-ht)*12):0;
+      if(alpha)for(const i of [-1,1])for(const j of [-1,1]){
+        const b=10+3*clip(1-ht*7);
+        this.line(q+i*b,r+j*b,q+i*(b+5),r+j*(b+5),2,this.head?gold:this.kill?bad:white,alpha);
+      }
+    }else{
+      const top=h*.33;
+      this.rect(x-202,top-68,404,143,ink,.92);
+      this.rect(x-202,top-68,404,3,g.win?gold:bad);
+      this.label(g.win?g.clearTitle:p.hp<=0?'本回合落败':'弹药耗尽',x-173,top-33,26,g.win?gold:white);
+      this.label(g.clock.toFixed(2)+' s',x+173,top-33,20,white,1);
+      this.label('击杀  '+st.kills+'/'+g.count+'      爆头  '+st.hs+'      停稳率  '+rate(st.good,st.first),x,top+3,16,white,.5);
+      const note=g.win?(this.record?'刷新最佳纪录':'连胜 '+ss.streak)+dot:'';
+      this.label(note+(s.autoNext?'即将进入下一局'+dot+'按 T 立即重开':'按 T 或回车进入下一局'),x,top+44,14,dim,.5);
+      if(s.autoNext)this.rect(x-202,top+72,404*clip(1-g.after/(g.win?2.15:1.79)),3,gold);
+    }
+    if(this.tab){
+      this.rect(x-262,y-177,524,354,ink,.965);
+      this.label(difficulties[g.level].name+'   /   1 V '+g.count+'   /   '+guns[g.primary].name,x-225,y-141,19,gold);
+      this.rect(x-224,y-112,448,1,white,.23);
+      const sum=k=>ss[k]+(g.ended?0:st[k]);
+      const rows=[['完成回合',ss.rounds],['胜场',ss.wins],['最快清场',isFinite(ss.best)?ss.best.toFixed(2)+'s':'—'],['击杀',sum('kills')],['爆头率',rate(sum('hs'),sum('kills'))],['停稳率',rate(sum('good'),sum('first'))],['开火',sum('shots')],['命中率',rate(sum('hits'),sum('shots'))],['最高连胜',ss.top]];
+      rows.forEach(([k,n],i)=>{
+        const X=x+((i%3)-1)*158,Y=y-69+88*(i/3|0);
+        this.label(n,X,Y,25,white,.5);this.label(k,X,Y+29,14,dim,.5);
+      });
+    }
+    if(this.i>this.data.length)throw Error('HUD capacity');
+    return this.i/8;
+  }
+}

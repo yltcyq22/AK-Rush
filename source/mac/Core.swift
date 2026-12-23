@@ -1,0 +1,64 @@
+import Foundation
+import JavaScriptCore
+import Metal
+
+enum ArenaError:Error {
+    case unsupported(String)
+    case broken(String)
+}
+final class GameCore {
+    let vm:JSContext
+    let mesh:JSValue,matrices:JSValue,ui:JSValue,channels:JSValue
+    private let render:JSValue,start:JSValue,send:JSValue,state:JSValue,clear:JSValue
+    let matrixBytes:Int
+    let meshBytes:Int
+    let uiCapacity:Int
+    private var failed=false
+    init(_ root:URL) throws{
+        guard let context=JSContext() else{throw ArenaError.unsupported("JSContext")}
+        vm=context
+        let source=try String(contentsOf:root.appendingPathComponent("core.js"),encoding:.utf8)
+        context.evaluateScript(source)
+        guard context.exception==nil,let obj=context.objectForKeyedSubscript("core"),obj.isObject else{throw ArenaError.broken(context.exception?.toString() ?? "No core")}
+        mesh=obj.forProperty("mesh");matrices=obj.forProperty("mats");ui=obj.forProperty("ui");channels=obj.forProperty("channels")
+        start=obj.forProperty("start");send=obj.forProperty("input");state=obj.forProperty("state")
+        render=obj.forProperty("tick");clear=obj.forProperty("clearSounds")
+        let ref=context.jsGlobalContextRef
+        meshBytes=JSObjectGetTypedArrayByteLength(ref,mesh.jsValueRef,nil)
+        matrixBytes=JSObjectGetTypedArrayByteLength(ref,matrices.jsValueRef,nil)
+        uiCapacity=JSObjectGetTypedArrayByteLength(ref,ui.jsValueRef,nil)
+        guard meshBytes>0,meshBytes%84==0,matrixBytes>0,uiCapacity>=32768 else{throw ArenaError.broken("Unexpected geometry")}
+        vm.exceptionHandler={ [weak self] _,error in
+            self?.failed=true
+            NSLog("AK RUSH game error: %@",error?.toString() ?? "unknown")
+        }
+    }
+    func begin(_ prefs:String,reset:Bool,newSession:Bool,time:Double){
+        failed=false
+        start.call(withArguments:[prefs,reset,newSession,time])
+    }
+    func input(_ kind:String,_ x:Any,_ y:Double,_ time:Double){
+        send.call(withArguments:[kind,x,y,time])
+    }
+    func snapshot(stop:Bool=false)->String{
+        state.call(withArguments:[stop])?.toString() ?? "{}"
+    }
+    func copy(_ array:JSValue,to dst:UnsafeMutableRawPointer,n:Int)->Bool{
+        // JavaScriptCore's returned pointer is only valid until the next VM call.
+        guard let ptr=JSObjectGetTypedArrayBytesPtr(vm.jsGlobalContextRef,array.jsValueRef,nil) else{return false}
+        memcpy(dst,ptr,n);return true
+    }
+    func step(now:Double,width:Int,height:Int,fps:Int,transforms:MTLBuffer,overlay:MTLBuffer,audio:Bool)->Int{
+        guard let n=render.call(withArguments:[now,width,height,fps])?.toInt32(),n>0,!failed else{return 0}
+        let bytes=Int(n)*32
+        guard bytes<=uiCapacity,copy(matrices,to:transforms.contents(),n:matrixBytes),copy(ui,to:overlay.contents(),n:bytes) else{return 0}
+        if let ptr=JSObjectGetTypedArrayBytesPtr(vm.jsGlobalContextRef,channels.jsValueRef,nil) {
+            let f=ptr.assumingMemoryBound(to:Float.self)
+            if f[0]>0 {
+                if audio {rushPush(f)}
+                clear.call(withArguments:[])
+            }
+        }
+        return Int(n)
+    }
+}

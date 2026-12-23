@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#11171f">
+<title>AK RUSH 急停训练</title>
+<style>/*FONTS*//*CSS*/</style>
+</head>
+<body data-mode="loading">
+<svg class="defs" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+  <symbol id="logo" viewBox="0 0 44 44"><path fill="currentColor" d="M5 7h12l-2.6 5H9v5H4V7zm24 0h11v10h-5v-5h-8.6zM4 27h5v5h8l-2.5 5H4zm31 0h5v10H26l2.5-5H35z"/><path fill="currentColor" d="m23 4-13 25h7L30 4h-7Zm5 13L16 40h6l12-23h-6Z"/></symbol>
+  <symbol id="sound" viewBox="0 0 24 24"><path d="M3 9h4l5.3-4.5v15L7 15H3zM16 8.5a5 5 0 0 1 0 7M19 5a9.5 9.5 0 0 1 0 14"/></symbol>
+  <symbol id="muted" viewBox="0 0 24 24"><path d="M3 9h4l5.3-4.5v15L7 15H3zM16.5 9l5 6m0-6-5 6"/></symbol>
+  <symbol id="expand" viewBox="0 0 24 24"><path d="M3.5 9V4h5.3M15 4h5.4v5m0 6v5H15M9 20H3.5v-5"/></symbol>
+  <symbol id="compress" viewBox="0 0 24 24"><path d="M3 8.5h5.5V3m7 0v5.5H21M3 15.5h5.5V21m7 0v-5.5H21"/></symbol>
+  <symbol id="cog" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.3"/><path d="M9.8 2h4.4l.7 2.8 2.1 1.3 2.9-.5 2.1 3.6-2 2v2l2 2-2.1 3.6-2.8-.6-2.2 1.3-.7 2.5H9.8L9 19.5l-2.1-1.3-2.8.6L2 15.2l2.1-2v-2L2 9.1l2.1-3.6 2.8.6L9 4.8z"/></symbol>
+  <symbol id="close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+  <symbol id="next" viewBox="0 0 28 24"><path d="M1 12h23m-8-8 8 8-8 8" stroke-width="2.4"/></symbol>
+  <symbol id="enter" viewBox="0 0 24 24"><path d="M21 4v11H3m0 0 6-6m-6 6 6 6"/></symbol>
+  <symbol id="pin" viewBox="0 0 24 24"><path d="M19.5 10c0 5.7-7.5 12-7.5 12S4.5 15.7 4.5 10a7.5 7.5 0 1 1 15 0z"/><circle cx="12" cy="10" r="2.45"/></symbol>
+  <symbol id="time" viewBox="0 0 24 24"><circle cx="12" cy="13.5" r="8"/><path d="M10 2h4m-2 0v3.5M18 7l2-2m-8 8.5 3-4"/></symbol>
+  <symbol id="ak" viewBox="0 0 120 35"><path fill="currentColor" stroke="none" d="M2 9h4l.2-5h2l1 5h5l2-2h2l1 2 7 .2 1-3h18l1-2h5v2h6l3 1.5h16L81 9l9 2 24-1.2 3 1.5v12.3l-2 .5L88 16l-7-.4-6 .8 4 9-6 1-4-10H64l-1 3-7 1-2-4h-3q-3 10-12 15l-8-6q9-4 11-10l-14-.2-2-1-8-1-2-2H2zm55 8 1 2h3l1-2z"/></symbol>
+  <symbol id="bot" viewBox="0 0 30 30"><path fill="currentColor" stroke="none" fill-rule="evenodd" d="M3.2 13C3.2 6.8 7.6 2 15 2s11.8 4.8 11.8 11v1H3.2zm1.3 3H26l-1 6-3 2-1 3H9l-1-3-3-2zm3.1 1 1.5 3.6h4.7L15 19l1.3 1.6H21l1.5-3.6zM2 15h2v6H2zm24 0h2v6h-2z"/></symbol>
+  <symbol id="hs" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7.7"/><path d="M12 1v6m0 10v6M1 12h6m10 0h6"/><circle cx="12" cy="12" r="1.2" fill="currentColor"/></symbol>
+  <symbol id="awp" viewBox="0 0 120 35"><path fill="currentColor" stroke="none" d="M1 14h8v1h33v-3h19V9h-8V4h6l4 1h10V3h4v2h8V4h5v6h-5V9h-3v3h8l3 2h17v-2h8v14h-5l-3-2-16-3-6 2-3 6h-5v-8H70v6h-9v-6H48l-9-2H9v1H1zm64-5v3h13V9z"/></symbol>
+  <symbol id="deagle" viewBox="0 0 68 35"><path fill="currentColor" stroke="none" d="M3 6h3V3h3v3h42V3h5v3h7v8h-6l5 16-4 2H44l-4-11h-9l-5-6H5V12H3zm27 9 3 4h6l-2-4z"/></symbol>
+  <symbol id="blade" viewBox="0 0 60 16"><path stroke="none" fill="currentColor" d="M1 6h19V2h3v2h36Q51 13 35 12H23v3h-3v-4H1z"/></symbol>
+  <symbol id="heart" viewBox="0 0 24 24"><path stroke="none" fill="currentColor" d="M8.5 2h7v6.5H22v7h-6.5V22h-7v-6.5H2v-7h6.5z"/></symbol>
+  <symbol id="mouse" viewBox="0 0 24 24"><rect x="5" y="2" width="14" height="20" rx="7"/><path d="M5 10h14M12 2v8"/><path d="M6 9h5V3Q6 4 6 9" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="reload" viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.1-5.4l-2.5 3M3 4v6h6"/></symbol>
+  <symbol id="rounds" viewBox="0 0 24 24"><path d="M3 8h12m-3-4 4 4-4 4M21 16H9m3 4-4-4 4-4"/></symbol>
+</svg>
+<canvas id="game" aria-label="01 号仓库，第一人称急停对枪训练"></canvas>
+<div id="boot"><svg class="ic"><use href="#logo"/></svg><div class="bootText">AK RUSH</div><div class="loadtrack"><span></span></div><small id="loadText">正在准备训练场</small></div>
+<section id="hud" class="hud" hidden>
+  <div class="hudShade"></div><div id="scope" hidden><div class="lens"><i></i><b></b></div></div>
+  <div id="damageEdge"></div><div id="hurtAngle"><span></span></div>
+  <div id="hudRound"><svg class="ic brandic"><use href="#logo"/></svg><span id="rndLabel">第 01 回合</span><i></i><span id="levelLabel">标准</span></div>
+  <div id="scoreTop"><div id="enemies"></div><div id="timer">00:00.0</div><div id="ready" hidden><span>准备</span><b id="seconds">3</b><i id="meter"></i></div></div>
+  <div id="feed"></div>
+  <div id="aimPoint" class="crosshair"><i></i><i></i><i></i><i></i></div>
+  <div id="confirm"><i></i><i></i><i></i><i></i></div>
+  <div id="flashTip" hidden></div>
+  <div class="bottomLeft">
+    <div id="med"><svg class="ic"><use href="#heart"/></svg><b id="health">100</b></div>
+    <span class="track hpTrack"><b id="hpBar"></b></span>
+  </div>
+  <div id="stop" class="stop">
+    <div id="feedback"></div>
+    <div class="speedPanel">
+      <kbd id="keyA">A</kbd><div class="velocity"><div class="velocityLabel"><b id="v">0</b> <small>u/s</small><span id="speedState">已停稳</span></div>
+      <div id="speedBase"><div id="speedBar"></div><i></i></div></div><kbd id="keyD">D</kbd>
+    </div>
+  </div>
+  <div class="bottomRight">
+    <div id="knifePanel" hidden><div><svg class="ic"><use href="#blade"/></svg>匕首</div><span id="knifeReturn">1　切回 AK-47</span></div>
+    <div id="weapon"><svg class="ic"><use href="#ak"/></svg><span id="gunLabel">AK-47</span></div>
+    <div id="count"><b id="ammo">30</b><i></i><strong id="storage">3</strong><em><u></u><u></u><u></u></em></div>
+    <span id="magTrack" class="track ammoTrack"><b id="bullets"></b></span>
+  </div>
+  <div id="reloading" hidden><span id="rTitle">换弹中</span><div><i id="rBar"></i></div></div>
+  <div id="end" hidden><div class="resultBox">
+    <div class="resultHead"><strong id="result"></strong><span id="resultTime"></span></div>
+    <div id="resultStats"></div><div id="nextLabel"></div><i id="progress"></i>
+  </div></div>
+  <div id="fallback" hidden>窗口试玩 · 移动鼠标瞄准，按住右键可重新摆放鼠标</div>
+</section>
+<section id="front" hidden>
+  <header>
+    <div class="brand"><svg class="ic brandic"><use href="#logo"/></svg><span>急停训练场</span></div>
+    <nav><button id="soundBtn" title="静音" aria-label="静音"><svg class="ic"><use href="#sound"/></svg></button>
+    <button id="fullBtn" title="全屏 F" aria-label="全屏"><svg class="ic"><use href="#expand"/></svg></button>
+    <button id="settingsBtn" title="训练设置"><svg class="ic"><use href="#cog"/></svg><span>设置</span></button></nav>
+  </header>
+  <div class="intro">
+    <div id="homeTitle">
+      <h1 aria-label="AK RUSH"><span>AK</span> <strong>RUSH</strong></h1>
+      <div class="descriptor"><span>1 <span class="versus">V</span> <span id="versusCount">5</span></span><i></i><span>对手持 AK</span><i></i><span>连续回合</span></div>
+    </div>
+    <div id="pauseTitle" hidden><h2>训练暂停</h2><div id="pauseData"></div></div>
+    <div class="setupLine"><span>主武器</span><span class="sidegun"><svg class="ic"><use href="#deagle"/></svg>副武器　沙鹰</span></div>
+    <div id="loadout" class="switch" role="group" aria-label="主武器">
+      <button data-primary="ak"><svg class="ic"><use href="#ak"/></svg>AK-47</button>
+      <button data-primary="awp"><svg class="ic"><use href="#awp"/></svg>AWP</button>
+    </div>
+    <div class="setupLine"><span>机器人数</span></div>
+    <div id="opponents" class="switch" role="group" aria-label="机器人数">
+      <button data-count="3">3 人</button><button data-count="4">4 人</button><button data-count="5">5 人</button>
+    </div>
+    <div class="modeLabel"><span>机器人难度</span><strong id="pb" hidden><svg class="ic"><use href="#time"/></svg><span></span></strong></div>
+    <div class="switch" id="difficulty" aria-label="机器人难度">
+      <button data-level="0"><span class="bars"><i></i><i></i><i></i></span>热身</button>
+      <button data-level="1" class="on"><span class="bars"><i></i><i></i><i></i></span>标准</button>
+      <button data-level="2"><span class="bars"><i></i><i></i><i></i></span>挑战</button>
+    </div>
+    <button id="start" class="primary"><span id="startText">开始训练</span><svg class="ic"><use href="#next"/></svg><span class="hint">Enter <svg class="ic"><use href="#enter"/></svg></span></button>
+    <div id="pauseButtons" hidden><button id="restart"><svg class="ic"><use href="#reload"/></svg>重新开局 <kbd>T</kbd></button><button id="toMenu">返回主界面</button></div>
+  </div>
+  <footer>
+    <div class="bindings">
+      <span><kbd>WASD</kbd>移动</span><span><svg class="ic"><use href="#mouse"/></svg>开火</span><span><kbd>1</kbd>主武器</span><span><kbd>2</kbd>沙鹰</span><span><kbd>3</kbd>切刀</span><span id="scopeHint" hidden><kbd>右键 / V</kbd>开镜</span><span><kbd>R</kbd>换弹</span><span><kbd>T</kbd>重开</span><span><kbd>Tab</kbd>战绩</span><span><kbd>Esc</kbd>暂停</span>
+    </div>
+    <div class="location"><svg class="ic"><use href="#pin"/></svg><span>01 号仓库 · 1.5 白箱</span></div>
+  </footer>
+</section>
+<div class="panelBg" id="prefs" hidden>
+  <article class="panel" role="dialog" aria-modal="true" aria-label="训练设置">
+    <div class="panelHeader"><h2>训练设置</h2><button id="dismiss" aria-label="关闭设置" title="关闭设置"><svg class="ic"><use href="#close"/></svg></button></div>
+    <div class="settingsScroll">
+      <div class="setrow"><label for="sensitivity">鼠标灵敏度</label><div class="slider"><input id="sensitivity" type="range" min="0.05" max="5" step="0.01"><input type="number" aria-label="灵敏度数值" id="sensNumber" min="0.01" max="15" step="0.01" value="1.20"></div></div>
+      <div class="setrow"><label for="recoil">AK 后坐力</label><div class="slider"><input type="range" id="recoil" min="0.25" max="1" step="0.05" value="0.5"><output id="recoilText" for="recoil">0.50×</output></div></div>
+      <div class="setrow"><label for="volume">音效音量</label><div class="slider"><input id="volume" type="range" min="0" max="1" step=".01"><output id="volText">55%</output></div></div>
+      <details id="shotOptions">
+        <summary>枪声<span id="shotState">试听与导入</span></summary>
+        <div id="shotRows"></div>
+        <p id="shotNote" role="status"></p>
+      </details>
+      <div class="setrow"><label for="viewMode">画面比例</label><select id="viewMode"><option value="1" selected>4:3 拉伸至 16:9</option><option value="0">原生比例（不拉伸）</option></select></div>
+      <div class="setrow"><label for="quality">渲染分辨率</label><select id="quality"><option value="0">720p</option><option value="1">1080p</option><option value="2">原生</option></select></div>
+      <div class="setrow"><label for="msaa">抗锯齿</label><select id="msaa"><option value="0">关闭</option><option value="2">MSAA 2×</option><option value="4" selected>MSAA 4×</option></select></div>
+      <div class="setrow" id="limiter" hidden><label for="fpsCap">帧率上限</label><select id="fpsCap"><option value="180">180 FPS</option><option value="240">240 FPS</option><option value="360">360 FPS</option><option value="0">不限</option></select></div>
+      <div class="setrow"><span>准星颜色</span><div id="colors"></div></div>
+      <div class="crossControls" role="group" aria-label="准星长度">
+        <div class="crossTitle">准星长度<label><input type="checkbox" id="linkCross" checked>同步</label></div>
+        <label for="cross">左右</label><input id="cross" type="range" min="2" max="12" step=".5"><output id="armX" for="cross">5</output>
+        <label for="crossY">上下</label><input id="crossY" type="range" min="2" max="12" step=".5"><output id="armY" for="crossY">5</output>
+        <div class="preview"><div id="crossSample" class="crosshair"><i></i><i></i><i></i><i></i></div></div>
+      </div>
+      <div class="toggleRows">
+        <label><input type="checkbox" id="coach">急停提示</label>
+        <label><input type="checkbox" id="autoNext">自动下一局</label>
+        <label><input type="checkbox" id="leftHand">左手持枪</label>
+        <label><input type="checkbox" id="follow">准星跟随后坐力</label>
+        <label><input type="checkbox" id="marker">命中提示</label>
+        <label><input type="checkbox" id="fps">显示帧率</label>
+        <label><input type="checkbox" id="tracers">子弹曳光</label>
+        <span class="swapTip"><kbd>Q</kbd> 上一把武器</span>
+      </div>
+      <div class="instruction"><b>急停与蹲扫</b><p>松开 A，短按 D，反向同理。持 AK 蹲稳后可按住方向键移动，地速最高 73.1 u/s，和原地蹲扫一样准。沙鹰按次点射。AWP 右键或 V 切换两档倍率，再按一次退镜。</p>
+        <div class="bindings"><span><kbd>Shift</kbd>静步</span><span><kbd>Ctrl / C</kbd>蹲下</span><span><kbd>空格</kbd>跳跃</span><span><kbd>F</kbd>全屏</span></div>
+      </div>
+    </div>
+    <div class="panelFooter"><button id="restore">恢复默认</button><button class="primary" id="apply">完成</button></div>
+  </article>
+</div>
+<div class="panelBg" id="stats" hidden>
+ <article class="panel statPanel">
+  <div class="panelHeader"><h2>本次训练</h2><small id="statDifficulty"></small></div>
+  <div id="sessionData"></div>
+  <div class="legend">停稳率按每组射击的第一枪计算。速度进入精度区间且双脚落地，计为停稳。</div>
+  <div class="panelFooter"><span><kbd>Tab</kbd> 松开返回</span></div>
+ </article>
+</div>
+<div id="fpsValue" hidden></div>
+<div id="info" role="status" hidden></div>
+<noscript>请在支持 WebGL 2 的桌面浏览器中启用 JavaScript。</noscript>
+<script>/*GAME*/</script>
+</body>
+</html>

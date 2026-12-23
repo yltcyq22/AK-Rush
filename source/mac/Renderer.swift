@@ -1,0 +1,149 @@
+import Cocoa
+import QuartzCore
+import Metal
+
+final class ArenaRenderer {
+    let device:MTLDevice
+    let queue:MTLCommandQueue
+    let core:GameCore
+    private struct Pipelines {
+        let scene:MTLRenderPipelineState
+        let hud:MTLRenderPipelineState
+    }
+    private var programs=[Int:Pipelines]()
+    var requestedSamples=4
+    private(set) var activeSamples=1
+    private var configuredFor=0
+    private var msColor:MTLTexture?
+    private let depth:MTLDepthStencilState
+    private let uiDepth:MTLDepthStencilState
+    private let mesh:MTLBuffer
+    private let vertices:Int
+    private let letters:MTLTexture
+    private var zSurface:MTLTexture?
+    private var worldBuffers=[MTLBuffer]()
+    private var hudBuffers=[MTLBuffer]()
+    private let gate=DispatchSemaphore(value:2)
+    private var index=0
+    private var pass=MTLRenderPassDescriptor()
+    init(root:URL)throws{
+        guard let d=MTLCreateSystemDefaultDevice(),let q=d.makeCommandQueue() else{throw ArenaError.unsupported("Metal")}
+        self.device=d;self.queue=q
+        let model=try GameCore(root)
+        core=model
+        let src=try String(contentsOf:root.appendingPathComponent("Shaders.metal"),encoding:.utf8)
+        let lib=try d.makeLibrary(source:src,options:nil)
+        func pipeline(_ name:String,blend:Bool,samples:Int)throws->MTLRenderPipelineState {
+            let desc=MTLRenderPipelineDescriptor()
+            desc.rasterSampleCount=samples
+            desc.label=name
+            desc.vertexFunction=lib.makeFunction(name:name+"VS")
+            desc.fragmentFunction=lib.makeFunction(name:name+"FS")
+            let color=desc.colorAttachments[0]!
+            color.pixelFormat = .bgra8Unorm
+            color.isBlendingEnabled=blend
+            if blend {
+                color.sourceRGBBlendFactor = .sourceAlpha
+                color.destinationRGBBlendFactor = .oneMinusSourceAlpha
+                color.sourceAlphaBlendFactor = .one
+                color.destinationAlphaBlendFactor = .oneMinusSourceAlpha
+            }
+            desc.depthAttachmentPixelFormat = .depth32Float
+            return try d.makeRenderPipelineState(descriptor:desc)
+        }
+        func make(_ n:Int)throws->Pipelines{
+            try Pipelines(scene:pipeline("scene",blend:false,samples:n),hud:pipeline("hud",blend:true,samples:n))
+        }
+        programs[1]=try make(1)
+        for n in [2,4] where d.supportsTextureSampleCount(n){programs[n]=try? make(n)}
+        let ds=MTLDepthStencilDescriptor()
+        ds.depthCompareFunction = .less
+        ds.isDepthWriteEnabled=true
+        guard let write=d.makeDepthStencilState(descriptor:ds) else{throw ArenaError.broken("Depth")}
+        depth=write
+        ds.depthCompareFunction = .always;ds.isDepthWriteEnabled=false
+        guard let noop=d.makeDepthStencilState(descriptor:ds) else{throw ArenaError.broken("HUD")}
+        uiDepth=noop
+        let glyphFile=try Data(contentsOf:root.appendingPathComponent("text.coverage"))
+        let fmt=MTLTextureDescriptor.texture2DDescriptor(pixelFormat:.r8Unorm,width:1024,height:1024,mipmapped:false)
+        fmt.storageMode = .shared
+        fmt.usage = [.shaderRead]
+        guard glyphFile.count==1024*1024,let tex=d.makeTexture(descriptor:fmt) else{throw ArenaError.broken("Text renderer")}
+        glyphFile.withUnsafeBytes { tex.replace(region:MTLRegionMake2D(0,0,1024,1024),mipmapLevel:0,withBytes:$0.baseAddress!,bytesPerRow:1024) }
+        letters=tex
+        guard let geo=d.makeBuffer(length:model.meshBytes,options:.storageModeShared),
+              model.copy(model.mesh,to:geo.contents(),n:model.meshBytes) else{throw ArenaError.broken("Mesh")}
+        mesh=geo;vertices=model.meshBytes/28
+        for _ in 0..<3{
+            guard let w=d.makeBuffer(length:model.matrixBytes,options:.storageModeShared),
+                  let u=d.makeBuffer(length:model.uiCapacity,options:.storageModeShared) else{throw ArenaError.broken("Frame storage")}
+            worldBuffers.append(w);hudBuffers.append(u)
+        }
+        let color=pass.colorAttachments[0]!
+        color.loadAction = .clear;color.storeAction = .store
+        color.clearColor=MTLClearColor(red:0.52,green:0.51,blue:0.51,alpha:1)
+        pass.depthAttachment.clearDepth=1
+        pass.depthAttachment.loadAction = .clear
+        pass.depthAttachment.storeAction = .dontCare
+    }
+    func offscreen(_ width:Int,_ height:Int)->MTLTexture?{
+        let fmt=MTLTextureDescriptor.texture2DDescriptor(pixelFormat:.bgra8Unorm,width:width,height:height,mipmapped:false)
+        fmt.storageMode = .shared
+        fmt.usage = [.renderTarget]
+        return device.makeTexture(descriptor:fmt)
+    }
+    func render(to target:MTLTexture,drawable:CAMetalDrawable?,time:Double,fps:Int,audio:Bool)->MTLCommandBuffer? {
+        let w=target.width,h=target.height
+        if w != zSurface?.width || h != zSurface?.height || configuredFor != requestedSamples{
+            // The render pass resolves directly into the drawable. Keep transient
+            // samples in tile memory on Apple GPUs and reuse between frames.
+            func surface(_ format:MTLPixelFormat,_ n:Int)->MTLTexture?{
+                let desc=MTLTextureDescriptor.texture2DDescriptor(pixelFormat:format,width:w,height:h,mipmapped:false)
+                if n>1{desc.textureType = .type2DMultisample;desc.sampleCount=n}
+                desc.usage = [.renderTarget]
+                desc.storageMode = device.supportsFamily(.apple4) ? .memoryless:.private
+                return device.makeTexture(descriptor:desc)
+            }
+            zSurface=nil;msColor=nil
+            pass.depthAttachment.texture=nil
+            for n in [4,2,1] where n<=max(1,requestedSamples) && programs[n] != nil {
+                guard let z=surface(.depth32Float,n) else{continue}
+                if n>1{
+                    guard let c=surface(.bgra8Unorm,n) else{continue}
+                    msColor=c
+                }
+                activeSamples=n;configuredFor=requestedSamples
+                zSurface=z;pass.depthAttachment.texture=z
+                pass.colorAttachments[0].storeAction = n>1 ? .multisampleResolve:.store
+                break
+            }
+        }
+        guard zSurface != nil,let pipeline=programs[activeSamples] else{return nil}
+        guard gate.wait(timeout:.now()+0.07) == .success else{return nil}
+        let transforms=worldBuffers[index],ui=hudBuffers[index]
+        index=(index+1)%worldBuffers.count
+        let count=core.step(now:time,width:w,height:h,fps:fps,transforms:transforms,overlay:ui,audio:audio)
+        let color=pass.colorAttachments[0]!
+        color.texture=msColor ?? target
+        if activeSamples>1{color.resolveTexture=target}
+        defer{color.texture=nil;color.resolveTexture=nil}
+        guard count>0,let command=queue.makeCommandBuffer(),let enc=command.makeRenderCommandEncoder(descriptor:pass) else{
+            gate.signal();return nil
+        }
+        enc.setRenderPipelineState(pipeline.scene)
+        enc.setDepthStencilState(depth)
+        enc.setVertexBuffer(mesh,offset:0,index:0)
+        enc.setVertexBuffer(transforms,offset:0,index:1)
+        enc.drawPrimitives(type:.triangle,vertexStart:0,vertexCount:vertices)
+        enc.setRenderPipelineState(pipeline.hud)
+        enc.setDepthStencilState(uiDepth)
+        enc.setVertexBuffer(ui,offset:0,index:0)
+        enc.setFragmentTexture(letters,index:0)
+        enc.drawPrimitives(type:.triangle,vertexStart:0,vertexCount:count)
+        enc.endEncoding()
+        if let drawable=drawable{command.present(drawable)}
+        command.addCompletedHandler{ [gate] _ in gate.signal() }
+        command.commit()
+        return command
+    }
+}

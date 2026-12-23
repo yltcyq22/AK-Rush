@@ -1,0 +1,40 @@
+import Foundation
+import AppKit
+import CoreText
+import CoreGraphics
+
+// Cached HUD text coverage only. The 3D pipeline has no texture slots.
+let strings = """
+0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz .,:()%/+-×—·?!准备武器全员急停训练仓库瞄准率击杀爆头率准移动开火发稳已中成功失败换弹空地上乘以第回合热身标准挑战轻松困难速度已完成胜场最快清命率最高连时间你五停稳本落败药耗尽最佳刷新记录纪录即将进入下一局按立即重或车手动横移方向键在动命中率数时毫秒匕首切蹲姿稳定沙鹰三四
+"""
+let width=1024,height=1024
+var bytes=[UInt8](repeating:0,count:width*height)
+var map=[String:[Double]]()
+let base=44
+bytes.withUnsafeMutableBytes { ptr in
+    let c=CGContext(data:ptr.baseAddress,width:width,height:height,bitsPerComponent:8,bytesPerRow:width,space:CGColorSpaceCreateDeviceGray(),bitmapInfo:CGImageAlphaInfo.none.rawValue)!
+    c.setFillColor(gray:1,alpha:1)
+    c.setShouldAntialias(true)
+    c.setAllowsFontSmoothing(false)
+    c.setShouldSmoothFonts(false)
+    var x=0,y=0
+    for ch in strings {
+        let s=String(ch)
+        if map[s] != nil {continue}
+        let font=NSFont.monospacedDigitSystemFont(ofSize:CGFloat(base),weight:.bold)
+        let atr=NSAttributedString(string:s,attributes:[.font:font,.foregroundColor:NSColor.white])
+        let line=CTLineCreateWithAttributedString(atr)
+        let advance=CTLineGetTypographicBounds(line,nil,nil,nil)
+        let span=Int(ceil(advance))+12
+        if x+span>width {x=0;y+=68}
+        precondition(y+67<=height)
+        c.textPosition=CGPoint(x:x+6,y:height-y-48)
+        CTLineDraw(line,c)
+        map[s]=[Double(x),Double(y),Double(span),66,advance]
+        x+=span+2
+    }
+}
+try Data(bytes).write(to:URL(fileURLWithPath:"mac/text.coverage"))
+try JSONSerialization.data(withJSONObject:map,options:[.sortedKeys]).write(to:URL(fileURLWithPath:"mac/glyphs.json"))
+print("Text coverage:",map.count,"glyphs")
+

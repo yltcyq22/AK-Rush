@@ -1,0 +1,31 @@
+import assert from 'node:assert/strict';
+import {visit} from './visit.mjs';
+const {page,browser,shot}=await visit(1440,810);
+try{
+ await page.waitForFunction(()=>window.D?.t>4);
+ await page.click('#difficulty button:first-child');
+ await page.click('#start');await page.waitForFunction(()=>D.owned());
+ await page.keyboard.press('Digit3');await page.waitForFunction(()=>D.user.weapon==='knife'&&!D.user.draw);
+ assert(await page.isVisible('#knifePanel'));assert(!await page.isVisible('#count'));
+ await page.mouse.click(600,300);assert.deepEqual(await page.evaluate(()=>[D.user.mag,D.user.slash]),[30,0]);
+ await page.waitForFunction(()=>!D.game.freeze);await shot('knife7-web');
+ await page.mouse.down();await page.waitForTimeout(136);await page.mouse.up();
+ assert(await page.evaluate(()=>D.user.slash>0&&!D.user.strike));await shot('knife7-swipe');
+ await page.keyboard.press('KeyQ');await page.waitForFunction(()=>D.user.weapon==='ak'&&!D.user.draw);
+ await page.mouse.down();await page.waitForTimeout(257);await page.mouse.up();
+ const [shots,lines,mag]=await page.evaluate(()=>[D.game.stats.shots,D.display.fx.trails.own,D.user.mag]);
+ assert(shots>=2&&shots===lines&&mag===30-lines);
+ await page.keyboard.press('KeyR');await page.waitForTimeout(84);
+ assert(await page.evaluate(()=>D.user.reload>0));
+ await page.keyboard.press('Digit3');await page.keyboard.press('KeyR');await page.waitForTimeout(156);
+ assert.deepEqual(await page.evaluate(()=>[D.user.mag,D.user.reload,D.user.weapon]),[mag,0,'knife']);
+ await page.keyboard.press('Digit1');await page.waitForFunction(()=>D.user.weapon==='ak'&&!D.user.draw);
+ assert(await page.isVisible('#count'));assert.equal(await page.evaluate(()=>D.user.mag),mag);
+ await page.keyboard.press('KeyP');await page.click('#settingsBtn');await page.uncheck('#tracers');await page.click('#apply');
+ await page.reload();await page.waitForFunction(()=>window.D?.t>4);
+ assert.equal(await page.evaluate(()=>D.prefs.tracers),false);
+ await page.click('#start');await page.waitForFunction(()=>!D.game.freeze);
+ await page.mouse.down();await page.waitForTimeout(153);await page.mouse.up();
+ assert(await page.evaluate(()=>D.user.mag<30&&D.display.fx.trails.own===0));
+ console.log('PASS 3, Q, 1, freeze, slash, cancel reload, ammo, one tracer per shot and saved toggle');
+}finally{await browser.close()}

@@ -1,0 +1,39 @@
+#include "../mac/SoundMix.h"
+#include <assert.h>
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+static float l[512], r[512];
+static long gain(float *s){ long q=0;for(int i=0;i<512;i++){assert(isfinite(s[i])&&fabs(s[i])<=1);q+=(long)(fabs(s[i])*1e6);} return q; }
+int main(void){
+  FILE*f=fopen("mac/clips.raw","rb");
+  assert(f);fseek(f,0,SEEK_END);long n=ftell(f);rewind(f);void*buf=malloc(n);assert(fread(buf,1,n,f)==n);fclose(f);
+  assert(rushBank(buf,(int)n)==1);
+  float reset[]={1,-1,0,0,0,0,0,0};rushPush(reset);
+  for(int id=0;id<18;id++){
+    float s[]={1,(float)id,1,1,-1,.018,0,0};
+    rushPush(s);rushMix(l,r,512);assert(!gain(l)&&!gain(r));
+    rushMix(l,r,512);assert(gain(l)>1&&gain(r)==0);
+    rushPush(reset);rushMix(l,r,512);assert(!gain(l)&&!gain(r));
+  }
+  int16_t pulse[512]={0};pulse[0]=16384;
+  for(int slot=0;slot<=15;slot++){
+    if(slot>0 && slot<14)continue;
+    rushCustomClip(slot,pulse,sizeof pulse);
+    float s[]={1,(float)slot,1,1,-1,0,0,0};
+    rushPush(s);rushMix(l,r,512);assert(l[0]==.5f&&l[1]==0&&gain(r)==0);
+    assert(rushBank(buf,(int)n)==1);
+    rushPush(s);rushMix(l,r,512);assert(l[0]!=.5f&&gain(l)>10);
+    rushPush(reset);rushMix(l,r,512);
+  }
+  puts("PASS custom mono audio and restore for 3 weapons");
+  float reload[]={1,1,1,1,0,.04,0,1},cancel[]={1,-2,0,0,0,0,0,0};
+  rushPush(reload);rushMix(l,r,512);rushPush(cancel);
+  for(int i=0;i<6;i++){rushMix(l,r,512);assert(!gain(l)&&!gain(r));}
+  for(int i=0;i<5000;i++){
+    float s[]={1,(float)(i%18),.98,1.3,.85,0,5409,0};
+    rushPush(s);rushMix(l,r,512);assert(gain(l)&&gain(r));
+  }
+  rushPush(reset);rushMix(l,r,512);assert(!gain(l)&&!gain(r));
+  free(buf);puts("PASS 18 clips, reload cancel, delay, pan, limiter, voice recycling, pause");
+}
