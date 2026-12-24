@@ -12,6 +12,7 @@ final class GameCore {
     private let render:JSValue,start:JSValue,send:JSValue,state:JSValue,clear:JSValue
     let matrixBytes:Int
     let meshBytes:Int
+    private(set) var drawVertices=0
     let uiCapacity:Int
     private var failed=false
     init(_ root:URL) throws{
@@ -35,7 +36,8 @@ final class GameCore {
     }
     func begin(_ prefs:String,reset:Bool,newSession:Bool,time:Double){
         failed=false
-        start.call(withArguments:[prefs,reset,newSession,time])
+        let requested=Int(start.call(withArguments:[prefs,reset,newSession,time])?.toInt32() ?? 0)
+        drawVertices=requested>0 && requested<=meshBytes/28 && requested%3==0 ? requested : meshBytes/28
     }
     func input(_ kind:String,_ x:Any,_ y:Double,_ time:Double){
         send.call(withArguments:[kind,x,y,time])

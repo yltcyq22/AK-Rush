@@ -34,7 +34,7 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     #endif
     private var inputKeys: [UInt16: String] = [
         0: "KeyA", 1: "KeyS", 2: "KeyD", 3: "KeyF", 8:"KeyC", 13: "KeyW",
-        15:"KeyR", 17:"KeyT", 35:"KeyP", 36:"Enter", 48:"Tab", 49:"Space",
+        15:"KeyR", 17:"KeyT", 16:"KeyY", 4:"KeyH", 123:"ArrowLeft", 124:"ArrowRight", 35:"KeyP", 36:"Enter", 48:"Tab", 49:"Space",
         53:"Escape", 76:"Enter", 12:"KeyQ", 18:"Digit1", 19:"Digit2", 20:"Digit3", 83:"Digit1", 84:"Digit2", 85:"Digit3", 9:"KeyV"
     ]
     private var modifiers: [UInt16: (NSEvent.ModifierFlags, String)] = [
@@ -271,6 +271,11 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         switch event.type {
         case .mouseMoved,.leftMouseDragged,.rightMouseDragged,.otherMouseDragged:
             pendingX+=Double(event.deltaX);pendingY+=Double(event.deltaY)
+        case .scrollWheel:
+            if event.scrollingDeltaY<0 && event.momentumPhase.isEmpty {
+                flush()
+                if inMetal {panel?.loop.send("wheel",1,0)} else {command("'wheel'")}
+            }
         case .rightMouseDown:
             flush()
             if inMetal {panel?.loop.send("scope",1,0)} else {command("'scope'")}
@@ -381,16 +386,16 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
                     self.testButton(true,right:true,control:true)
                     self.key("ControlLeft",false)
                     self.testButton(false,right:true)
-                    self.checkButtons(zoom:1,ammo:10){
+                    self.checkButtons(zoom:1,shots:0){
                         self.key("ControlLeft",true)
                         self.testButton(true,right:true,control:true)
                         self.testButton(false,right:true,control:true)
-                        self.checkButtons(zoom:2,ammo:10){
+                        self.checkButtons(zoom:2,shots:0){
                             self.testButton(true,control:true)
                             self.testButton(false,control:true)
                             self.testButton(true,right:true,control:true)
                             self.testButton(false,right:true,control:true)
-                            self.checkButtons(zoom:0,ammo:9){
+                            self.checkButtons(zoom:0,shots:1){
                                 print("PASS Mac Ctrl-right zoom, modifier release order, Ctrl-left fire, right during bolt")
                                 exit(0)
                             }
@@ -400,17 +405,17 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
             }
         }
     }
-    private func checkButtons(zoom:Int,ammo:Int,then:@escaping ()->Void){
+    private func checkButtons(zoom:Int,shots:Int,then:@escaping ()->Void){
         panel?.loop.check{ state,_ in
             guard let data=state.data(using:.utf8),
                   let g=try? JSONSerialization.jsonObject(with:data) as? [String:Any],
                   let p=g["player"] as? [String:Any],let stats=g["stats"] as? [String:Any],
                   (g["freeze"] as? Int)==0,(p["weapon"] as? String)=="awp",
-                  (p["zoom"] as? Int)==zoom,(p["mag"] as? Int)==ammo,
-                  (stats["shots"] as? Int)==10-ammo else{
+                  (p["zoom"] as? Int)==zoom,(p["mag"] as? Int)==10,
+                  p["infinite"] as? Bool==true,(stats["shots"] as? Int)==shots else{
                 print("FAIL button routing",state.prefix(720));exit(52)
             }
-            print("AWP zoom",zoom,"ammo",ammo)
+            print("AWP zoom",zoom,"shots",shots,"ammo 10")
             then()
         }
     }
@@ -472,7 +477,7 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
             let shots=s["lastShot"] as? [String:Any]
             print("PLAY",rate,"FPS",s["clock"] ?? "-",p["mag"] ?? "-",shots ?? [:])
             if !presentation{
-                guard (p["mag"] as? Int ?? 30)<30,shots?["opposite"] as? Bool==true,shots?["ok"] as? Bool==true,self.inMetal,self.captured else{exit(6)}
+                guard p["mag"] as? Int==30,p["infinite"] as? Bool==true,shots?["opposite"] as? Bool==true,shots?["ok"] as? Bool==true,self.inMetal,self.captured else{exit(6)}
             }
             self.testKey(53,true)
             DispatchQueue.main.asyncAfter(deadline:.now()+0.2){

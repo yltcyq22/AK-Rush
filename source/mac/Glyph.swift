@@ -5,7 +5,7 @@ import CoreGraphics
 
 // Cached HUD text coverage only. The 3D pipeline has no texture slots.
 let strings = """
-0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz .,:()%/+-×—·?!准备武器全员急停训练仓库瞄准率击杀爆头率准移动开火发稳已中成功失败换弹空地上乘以第回合热身标准挑战轻松困难速度已完成胜场最快清命率最高连时间你五停稳本落败药耗尽最佳刷新记录纪录即将进入下一局按立即重或车手动横移方向键在动命中率数时毫秒匕首切蹲姿稳定沙鹰三四
+0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz .,:()%/+-×—·?!准备武器全员急停训练仓库瞄准率击杀爆头率准移动开火发稳已中成功失败换弹空地上乘以第回合热身标准挑战轻松困难速度已完成胜场最快清命率最高连时间你五停稳本落败药耗尽最佳刷新记录纪录即将进入下一局按立即重或车手动横移方向键在动命中率数时毫秒匕首切蹲姿稳定沙鹰三四穿射∞°主人仅伤偏前压原同后均复好害差常平恢拉指损早晚暂末枪架次正点理用盘着继续绿色计论道镜←→组–左右旋
 """
 let width=1024,height=1024
 var bytes=[UInt8](repeating:0,count:width*height)

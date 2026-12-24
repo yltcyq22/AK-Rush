@@ -18,6 +18,7 @@ async function scopeCheck(){
 }
 try{
  await ready();await shot('10menu');
+ await page.click('#settingsBtn');await page.uncheck('#infinite');await page.click('#apply');
  for(const n of [4,3]){
    await page.click('[data-count="'+n+'"]');assert.equal(await page.locator('#enemies .botMark').count(),n);
  }

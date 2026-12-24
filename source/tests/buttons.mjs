@@ -6,6 +6,7 @@ try{
  const state=()=>page.evaluate(()=>[D.user.weapon,D.user.zoom,D.user.mag,D.game.stats.shots,D.game.input.shoot]);
  const click=async(button='right')=>page.mouse.click(640,360,{button});
  await page.waitForFunction(()=>window.D?.t>3);
+ await page.click('#settingsBtn');await page.uncheck('#infinite');await page.click('#apply');
  console.log('platform',await page.evaluate(()=>navigator.platform));
  await page.click('[data-primary="awp"]');
  await page.click('#start');

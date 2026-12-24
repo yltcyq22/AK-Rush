@@ -12,9 +12,13 @@ export function randomStream(seed=1){
   return ()=>{s=(Math.imul(1664525,s)+1013904223)>>>0;return s/4294967296};
 }
 export const cover=[],banks=[];
+// Metal strips on the white concrete panels, shared by drawing and traces.
+export const BAND=3*U;
+const rimWidths={outer:2.5,gate:2.85,inner:2.19};
 function block(type,x,z,w,d,h,rot=0,label=''){
   const c=Math.cos(rot),s=Math.sin(rot),extX=(w*c+d*Math.abs(s))*.5,extZ=(d*c+w*Math.abs(s))*.5;
   const b={type,x,z,w,d,h,rot,c,s,extX,extZ,label,x0:x-w/2,x1:x+w/2,z0:z-d/2,z1:z+d/2,id:cover.length};
+  if(type==='cube')b.rim=rimWidths[label]*U;
   (type==='bank'?banks:cover).push(b);return b;
 }
 // Measurements of the white-box course in local units. Origin at the
@@ -130,7 +134,7 @@ export function isFree(x,z,r=R){
   return Math.abs(x)<=X-r&&Math.abs(z)<=Z-r&&!hulls.some(b=>circleBox(x,z,r,b));
 }
 // Slab test. Ray is a direction vector. For segment visibility maxT = 1.
-export function slab(x,y,z,dx,dy,dz,b,maxT=Infinity,pad=0){
+export function slab(x,y,z,dx,dy,dz,b,maxT=Infinity,pad=0,span=null){
   if(b.edges){
     let enter=0,exit=maxT;
     for(const e of b.edges){
@@ -139,10 +143,15 @@ export function slab(x,y,z,dx,dy,dz,b,maxT=Infinity,pad=0){
       if(s<0)enter=Math.max(enter,room/s);else exit=Math.min(exit,room/s);
       if(enter>exit)return Infinity;
     }
-    if(Math.abs(dy)<1e-10)return y>=0&&y<=b.h?enter:Infinity;
-    const low=-y/dy,high=(b.h-y)/dy;
-    enter=Math.max(enter,Math.min(low,high));exit=Math.min(exit,Math.max(low,high));
-    return enter<=exit?enter:Infinity;
+    if(Math.abs(dy)<1e-10){
+      if(y<0||y>b.h)return Infinity;
+    }else{
+      const low=-y/dy,high=(b.h-y)/dy;
+      enter=Math.max(enter,Math.min(low,high));exit=Math.min(exit,Math.max(low,high));
+      if(enter>exit)return Infinity;
+    }
+    if(span)span.exit=exit;
+    return enter;
   }
   if(b.rot){
     const u=x-b.x,v=z-b.z,d=dx;
@@ -174,6 +183,7 @@ export function slab(x,y,z,dx,dy,dz,b,maxT=Infinity,pad=0){
     a=-y/dy;c=(b.h-y)/dy;
     t0=Math.max(t0,Math.min(a,c));t1=Math.min(t1,Math.max(a,c));if(t1<t0)return Infinity;
   }
+  if(span)span.exit=t1;
   return t0;
 }
 export function canSee(a,ay,b,by){
@@ -202,7 +212,21 @@ export function surfaceNormal(b,x,y,z){
   if(Math.abs(Math.abs(u)-b.w/2)<1e-8)return u>0?[b.c,0,-b.s]:[-b.c,0,b.s];
   return v>0?[b.s,0,b.c]:[-b.s,0,-b.c];
 }
-export function rayWorld(x,y,z,dx,dy,dz){
+export function impactMaterial(b,x,y,z){
+  if(!b.rim)return 'concrete';
+  // The lid has a concrete top. Its side lip and vertical edges are metal.
+  if(y>=b.h-1e-8)return 'concrete';
+  if(y<=BAND||y>=b.h-BAND)return 'metal';
+  if(b.edges){
+    for(const e of b.edges){
+      if((x-e.x)**2+(z-e.z)**2<=b.rim*b.rim)return 'metal';
+    }
+  }else if(Math.abs(x-b.x)>=b.w/2-b.rim&&Math.abs(z-b.z)>=b.d/2-b.rim)return 'metal';
+  return 'concrete';
+}
+// When collecting bullet crossings, clip only against permanent walls here.
+// Visibility, movement and melee continue to stop at the first solid face.
+export function rayWorld(x,y,z,dx,dy,dz,crossings=null){
   let t=Infinity,object=null;
   for(const p of shell){
     const out=p.x*dx+p.y*dy+p.z*dz;
@@ -210,7 +234,13 @@ export function rayWorld(x,y,z,dx,dy,dz){
     const h=(p.k-p.x*x-p.y*y-p.z*z)/out;
     if(h<t){t=h;object=p}
   }
+  const span=crossings?{}:null;
   for(const b of hulls){
+    if(crossings){
+      const h=slab(x,y,z,dx,dy,dz,b,Infinity,0,span);
+      if(h<t&&span.exit-h>1e-7)crossings.push({t:h,exit:span.exit,object:b});
+      continue;
+    }
     const h=slab(x,y,z,dx,dy,dz,b,t);
     if(h<t){t=h;object=b}
   }

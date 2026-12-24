@@ -52,7 +52,7 @@ for(const byPlayer of [true,false])for(const distance of [4,15,15.001,29.9]){
     for(const other of m.bots)if(other!==from&&other!==to)other.hp=0;
     from.x=to.x=6.55;from.z=15;to.z=15-distance;to.yaw=Math.PI;
     from.yaw=Math.atan2(dx,distance);from.pitch=Math.atan2(y-eye(from),Math.hypot(dx,distance));
-    m.rng=()=>0;
+    m.rng=m.botRandom=()=>0;
     const perHit=part==='head'?(byPlayer?108:87):byPlayer?27:distance<=15?25:20;
     const required=part==='head'?(byPlayer?1:2):byPlayer||distance<=15?4:5;
     let n=0;

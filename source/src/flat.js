@@ -1,7 +1,7 @@
 // Flat-shaded geometry shared by the WebGL2 and Metal renderers.
 // Vertex layout is packed XYZ, RGB, transform index. No UVs, material maps or lights.
 import {mat4,vec3,quat} from 'gl-matrix';
-import {X,Z,ROOM,banks,cover,clamp,lerp} from './arena.js';
+import {X,Z,ROOM,banks,cover,clamp,lerp,BAND} from './arena.js';
 import {Trails,TRAILS,streakMesh} from './trails.js';
 import {eye,pose,RELOAD,guns,zoomScale,KNIFE_DRAW,SLASH} from './physics.js';
 import {horizontalScale,frameScale} from './view.js';
@@ -11,10 +11,14 @@ export const SLOTS=TRACE+TRAILS, FOV=2*Math.atan(.75), HORIZON=[.686,.816,.909,1
 const shade=(col,s)=>[Math.min(1,((col>>16)&255)*s/255),Math.min(1,((col>>8)&255)*s/255),Math.min(1,(col&255)*s/255)];
 const VISOR=0x151e29,RED=0xe4412d,ARMOR=0x293443,AK=0x222b37,AKHI=0x394756,WOOD=0xb35a2d;
 export function vertices(){
-  const data=[];
-  let slot=0;
+  // A single draw can skip the whole effects tail, including the footprints
+  // under static cover. Build the two ranges only when creating the mesh.
+  const data=[],effects=[];
+  let slot=0,footprint=false;
   function tri(a,b,c,rgb){
-    data.push(...a,...rgb,slot,...b,...rgb,slot,...c,...rgb,slot);
+    const actor=slot>0&&slot<VM?(slot-1)%STRIDE:-1;
+    const optional=footprint||actor===0||actor===17||slot===VM+4||slot>=IMPACT;
+    (optional?effects:data).push(...a,...rgb,slot,...b,...rgb,slot,...c,...rgb,slot);
   }
   function quad(a,b,c,d,col,k=1){
     const rgb=shade(col,k);tri(a,b,c,rgb);tri(a,c,d,rgb);
@@ -178,26 +182,30 @@ export function vertices(){
         const pt=(u,y,scale=1)=>[x+(e.x+e.dx*u-x)*scale,y,z+(e.z+e.dz*u-z)*scale];
         const strip=(a,c,y0,y1,col,k)=>quad(pt(a,y0),pt(c,y0),pt(c,y1),pt(a,y1),col,k);
         const k=.86+.126*e.nz-.093*e.nx;
-        const rim=.032*Math.sqrt(e.inv);
-        strip(0,1,0,.052,frame,1);
-        strip(0,1,h-.052,h,frame,1);
-        for(const u of [0,1-rim])strip(u,u+rim,.052,h-.052,frame,.95);
-        strip(rim,1-rim,.052,h*.5-.01,0xe2e1dc,k);
+        const rim=b.rim*Math.sqrt(e.inv);
+        strip(0,1,0,BAND,frame,1);
+        strip(0,1,h-BAND,h,frame,1);
+        for(const u of [0,1-rim])strip(u,u+rim,BAND,h-BAND,frame,.95);
+        strip(rim,1-rim,BAND,h*.5-.01,0xe2e1dc,k);
         strip(rim,1-rim,h*.5-.01,h*.5+.01,0xc7c7c2,k);
-        strip(rim,1-rim,h*.5+.01,h-.052,0xe2e1dc,k);
+        strip(rim,1-rim,h*.5+.01,h-BAND,0xe2e1dc,k);
         tri([x,h,z],pt(0,h),pt(1,h),shade(0xf1efe9,1));
+        footprint=true;
         tri([x,.003,z],pt(0,.003,1.057),pt(1,.003,1.057),shade(0x434651,1));
+        footprint=false;
       }
       continue;
     }
     box(x,h*.5,z,w,h,d,0xe2e1dc);
     for(const j of [-1,1]){
-      box(x,h/2+j*(h/2-.026),z,w+.004,.052,d+.004,frame);
-      for(const k of [-1,1])box(x+j*(w/2-.015),h/2,z+k*(d/2-.015),.033,h,.033,frame);
+      box(x,h/2+j*((h-BAND)/2),z,w+.004,BAND,d+.004,frame);
+      for(const k of [-1,1])box(x+j*(w-b.rim)/2,h/2,z+k*(d-b.rim)/2,b.rim+.003,h,b.rim+.003,frame);
     }
     // Single central mould line and footprint are geometry, never textures.
     box(x,h*.5,z,w+.003,.02,d+.003,0xc7c7c2);
+    footprint=true;
     quad([x-w/2-.094,.003,z-d/2-.085],[x+w/2+.064,.003,z-d/2-.085],[x+w/2+.064,.003,z+d/2+.05],[x-w/2-.094,.003,z+d/2+.05],0x434651);
+    footprint=false;
     if(b.rot)for(let i=start;i<data.length;i+=7){
       const u=data[i]-x,v=data[i+2]-z;
       data[i]=x+b.c*u+b.s*v;data[i+2]=z+b.c*v-b.s*u;
@@ -381,7 +389,10 @@ export function vertices(){
   box(0,-.145,-.119,.057,.012,.094,0x39434a);
   for(let i=IMPACT;i<TRACE;i++){slot=i;disk(0,0,0,.024,.024,0x393d42,7,true)}
   for(let i=TRACE;i<SLOTS;i++){slot=i;streakMesh(i-TRACE,quad)}
-  return new Float32Array(data);
+  const mesh=new Float32Array(data.length+effects.length);
+  mesh.set(data);mesh.set(effects,data.length);
+  mesh.leanCount=data.length/7;
+  return mesh;
 }
 const origin=[0,0,0],one=[1,1,1],up=[0,1,0],forward=[0,0,1];
 const q=quat.create(),delta=vec3.create(),pivot=vec3.create(),stretch=vec3.create();
@@ -406,6 +417,11 @@ export class FlatScene{
     this.sx=this.sy=0;this.time=0;this.mark=0;this.trails.clear();
     this.data.fill(0);
   }
+  setLean(enabled){
+    if(this.leanMode===!!enabled)return;
+    this.leanMode=!!enabled;this.mark=0;this.trails.clear();
+    this.data.fill(0,IMPACT*16);
+  }
   sway(x,y){
     this.sx=clamp(this.sx+x*.39,-.119,.119);
     this.sy=clamp(this.sy+y*.39,-.119,.119);
@@ -419,14 +435,17 @@ export class FlatScene{
     mat4.multiply(out,base,out);
   }
   shot(p,hit,ray,enabled=true,left=false){
-    if(!hit.target&&hit.t<53){
-      const n=hit.normal,i=this.mark++%(TRACE-IMPACT);
-      const point=[hit.x+n[0]*.008,hit.y+n[1]*.008,hit.z+n[2]*.008];
+    if(this.leanMode)return;
+    for(const face of hit.marks||[hit]){
+      if(face.target||face.t>=53)continue;
+      const n=face.normal,i=this.mark++%(TRACE-IMPACT);
+      const point=[face.x+n[0]*.008,face.y+n[1]*.008,face.z+n[2]*.008];
       quat.rotationTo(q,forward,n);
-      const mark=mat4.create();mat4.fromRotationTranslation(mark,q,point);
-      (this.scars??=[])[i]=mark;
+      this.scars??=[];
+      const mark=this.scars[i]??=mat4.create();
+      mat4.fromRotationTranslation(mark,q,point);
     }
-    if(enabled)this.trails.enqueue(p,hit,ray,this,this.m[VM+(p.weapon==='awp'?11:p.weapon==='deagle'?10:0)],left);
+    if(enabled)this.trails.enqueue(p,hit.end||hit,ray,this,this.m[VM+(p.weapon==='awp'?11:p.weapon==='deagle'?10:0)],left);
   }
   actor(a,id){
     const root=this.model,base=1+id*STRIDE,m=this.m;
@@ -434,7 +453,7 @@ export class FlatScene{
     const f=clamp(a.dead/.418,0,1),down=f*(2-f);
     local(root,a.x,a.y+down*.169-Math.max(0,a.dead-.418)*3.34,a.z,down*1.401,-a.yaw,(id%2?.44:-.35)*down);
     mat4.multiply(root,this.world,root);
-    if(!down)mat4.copy(m[base],root);else m[base].fill(0);
+    if(!down&&!this.leanMode)mat4.copy(m[base],root);else m[base].fill(0);
     const {head,chest,hip,legs,arms,gun}=pose(a);
     const piece=(i,pos,rx=0,ry=0,rz=0)=>{
       local(this.temp,...pos,rx,ry,rz);
@@ -453,7 +472,7 @@ export class FlatScene{
     }
     gun[1]-=.139*reload;
     piece(16,gun,a.pitch+.072*a.kick-reload*.47,.08,-.025-reload*.58);
-    if(a.flash>0&&a.hp>0)mat4.translate(m[base+17],m[base+16],[0,.012,-.608]);
+    if(!this.leanMode&&a.flash>0&&a.hp>0)mat4.translate(m[base+17],m[base+16],[0,.012,-.608]);
     else m[base+17].fill(0);
   }
   blade(p,proj,side,w){
@@ -524,7 +543,7 @@ export class FlatScene{
         vec3.set(pivot,.038*d,-.098,d<0?.008:.048);vec3.transformMat4(pivot,pivot,root);
         this.segment(m[VM+(d<0?7:8)],proj,[d*.245*side,-.33,-.195],pivot);
       }
-      if(p.flash>.007)mat4.translate(m[VM+4],body,profile.tip);
+      if(!this.leanMode&&p.flash>.007)mat4.translate(m[VM+4],body,profile.tip);
       this.sx*=Math.exp(-dt*15);this.sy*=Math.exp(-dt*15);
       return;
     }
@@ -540,7 +559,7 @@ export class FlatScene{
     local(this.temp,dx,dy,dz,-.064*grab,0,.123*grab);mat4.multiply(m[VM+2],body,this.temp);
     vec3.set(pivot,dx-.034,dy-.057,dz-.212);vec3.transformMat4(pivot,pivot,root);
     this.segment(m[VM+3],proj,[-.125*side,-.371,-.217],pivot);
-    if(p.flash>.007)mat4.translate(m[VM+4],body,profile.tip);
+    if(!this.leanMode&&p.flash>.007)mat4.translate(m[VM+4],body,profile.tip);
     else m[VM+4].fill(0);
     this.sx*=Math.exp(-dt*15);this.sy*=Math.exp(-dt*15);
   }
@@ -549,8 +568,10 @@ export class FlatScene{
     const m=this.m,cam=this.camera;
     const fall=clamp(p.dead/.438,0,1);
     const drop=fall*(2-fall);
-    const pitch=p.pitch+p.camY-p.hurt*.003+drop*.178;
-    const yaw=p.yaw+p.camX;
+    // Under magnification even a small camera-only damage kick displaces
+    // the reticle. Keep the optical centre on the pre-spread shot axis.
+    const pitch=p.pitch+(p.zoom?p.ry:p.camY-p.hurt*.003)+drop*.178;
+    const yaw=p.yaw+(p.zoom?p.rx:p.camX);
     local(cam,p.x,eye(p)-drop*.935,p.z,pitch,-yaw,-drop*.186);
     mat4.invert(this.view,cam);
     const scale=frameScale(aspect,mode),source=aspect/(horizontalScale(mode)*scale);
@@ -562,6 +583,7 @@ export class FlatScene{
     for(let i=0;i<actors.length;i++)this.actor(actors[i],i);
     if(actors.length<5)this.data.fill(0,(1+actors.length*STRIDE)*16,VM*16);
     this.weapon(p,source,t,dt,mirrored,menu);
+    if(this.leanMode)return this.data;
     if(this.mark>0)for(let i=0;i<Math.min(this.mark,TRACE-IMPACT);i++)mat4.multiply(m[IMPACT+i],this.world,this.scars[i]);
     this.trails.paint(m,TRACE,this.world,aspect,dt);
     return this.data;

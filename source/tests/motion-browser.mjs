@@ -1,0 +1,61 @@
+import {visit} from './visit.mjs';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+const {page,browser}=await visit(1280,720);
+fs.mkdirSync('shots',{recursive:true});
+const errors=[];
+page.on('pageerror',e=>errors.push(e.message));
+const ready=()=>page.waitForFunction(()=>window.D?.t>4);
+const near=(x,y,e=1e-5)=>assert(Math.abs(x-y)<e,JSON.stringify({x,y,e}));
+try{
+  await ready();
+  await page.click('#loadout [data-primary="awp"]');
+  await page.click('#settingsBtn');
+  await page.click('#scopeOptions summary');
+  const values=()=>page.evaluate(()=>[D.prefs.scope1,D.prefs.scope2,D.prefs.wheelJump,D.prefs.airCoach]);
+  assert.deepEqual(await values(),[1,1,false,true]);
+  await page.fill('#scope1','0.650');await page.locator('#scope1').blur();near((await values())[0],.65);
+  await page.click('#scopeDefault');assert.deepEqual(await values(),[1,1,false,true]);
+  await page.click('#scopeMatch');
+  const [one,two]=await values();
+  near(one,.819,.0005);near(two,.787,.0005);
+  await page.waitForTimeout(250);
+  await page.screenshot({path:'shots/flick110.png'});
+  await page.check('#wheelJump');await page.click('#apply');
+  await page.reload();await ready();
+  assert.deepEqual(await values(),[one,two,true,true]);
+  await page.click('#start');await page.waitForFunction(()=>D.owned());
+  await page.evaluate(()=>{D.game.freeze=0;D.game.think=()=>{}});
+  await page.mouse.move(640,360);
+  await page.mouse.click(640,360,{button:'right'});
+  await page.waitForFunction(()=>D.user.zoom===1&&D.user.focus===0);
+  const [yaw,pitch,sens]=await page.evaluate(()=>[D.user.yaw,D.user.pitch,D.prefs.sensitivity]);
+  await page.mouse.move(820,310);
+  await page.mouse.down();await page.mouse.move(635,375);await page.mouse.up();
+  const s=await page.evaluate(()=>({aim:D.game.lastShot?.aim,shots:D.game.stats.shots,mag:D.user.mag}));
+  console.log('browser shot',s,{yaw,pitch,sens});
+  const k=.022*Math.PI/180*sens*40/90*one;
+  assert.equal(s.shots,1);assert.equal(s.mag,10);assert.equal(s.aim.zoom,1);
+  near(s.aim.yaw-yaw,180*k);near(s.aim.pitch-pitch,50*k);
+  await page.mouse.wheel(0,120);await page.waitForFunction(()=>D.user.y>0,null,{timeout:2500});
+  await page.keyboard.press('y');
+  await page.evaluate(()=>{
+    const g=D.game;g.freeze=0;g.think=()=>{};
+    Object.assign(g.player,{x:-6,z:6,yaw:0,vz:-215,pitch:-.08});
+    g.input.jump=true;g.input.s=1;
+    for(let i=0;i<390;i++){g.player.yaw=i*Math.PI/1510;g.step()}
+    D.ui.render();D.freeze();D.paint();
+  });
+  assert.match(await page.innerText('#airGuide'),/右旋/);
+  await page.waitForTimeout(170);
+  await page.screenshot({path:'shots/air110.png'});
+  await page.evaluate(()=>{
+    const g=D.game;
+    while(!g.player.ground)g.step();
+    g.triggerDown();D.ui.render();
+  });
+  assert(await page.isVisible('#airGuide'));assert(await page.isVisible('#feedback'));
+  assert.match(await page.innerText('#feedback'),/落地/);
+  assert.deepEqual(errors,[]);
+  console.log('PASS scope prefs, browser pointer lock flick, wheel, air turn HUD');
+}finally{await browser.close()}

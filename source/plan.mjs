@@ -32,7 +32,7 @@ try{
       c.fillStyle='#20303c';c.fillRect(tx(x)-40,y-14,80,28);
       label(text,tx(x),y,16,col,'center',700);
     };
-    label('AK RUSH    /    10.5',60,43,18,warm,'left',700);
+    label('AK RUSH    /    10.10',60,43,18,warm,'left',700);
     label('1.5  白箱场地',58,87,34);
     label('场地外框   '+(X*2).toFixed(2)+' × '+(Z*2).toFixed(2)+' 米',838,60,18,light,'right');
     label('俯视图  ·  每格 1 米',838,90,16,muted,'right',500);

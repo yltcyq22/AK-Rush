@@ -4,7 +4,7 @@ const {page,browser,shot}=await visit(1280,800);
 const report={};
 try{
  await page.waitForFunction(()=>window.D?.t>4,null,{timeout:12000});
- await page.click('#settingsBtn');await page.fill('#sensNumber','0.87');await page.keyboard.press('Tab');
+ await page.click('#settingsBtn');await page.uncheck('#infinite');await page.fill('#sensNumber','0.87');await page.keyboard.press('Tab');
  for(const k of ['follow','leftHand','fps'])await page.check('#'+k);
  await page.click('#colors button:nth-child(2)');await page.selectOption('#quality','0');
  await page.click('#apply');await page.reload();await page.waitForFunction(()=>window.D?.t>5);

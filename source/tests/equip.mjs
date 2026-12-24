@@ -3,6 +3,7 @@ import {visit} from './visit.mjs';
 const {page,browser,shot}=await visit(1440,810);
 try{
  await page.waitForFunction(()=>window.D?.t>4);
+ await page.click('#settingsBtn');await page.uncheck('#infinite');await page.click('#apply');
  await page.click('#difficulty button:first-child');
  await page.click('#start');await page.waitForFunction(()=>D.owned());
  await page.keyboard.press('Digit3');await page.waitForFunction(()=>D.user.weapon==='knife'&&!D.user.draw);

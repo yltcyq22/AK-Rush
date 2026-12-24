@@ -36,7 +36,7 @@ export class Display{
     gl.attachShader(program,vs);gl.attachShader(program,fs);gl.linkProgram(program);
     if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));
     gl.deleteShader(vs);gl.deleteShader(fs);gl.useProgram(program);
-    const mesh=vertices();this.count=mesh.length/7;
+    const mesh=vertices();this.count=mesh.length/7;this.leanCount=mesh.leanCount;
     this.renderer.info.programs=[program];this.renderer.info.render.triangles=this.count/3;
     this.vao=gl.createVertexArray();gl.bindVertexArray(this.vao);
     const buffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,mesh,gl.STATIC_DRAW);
@@ -122,12 +122,15 @@ export class Display{
       p.yaw=.066+Math.sin(t*.19)*.013;p.pitch=.013;
       for(const b of bots){b.bob=t*1.14+b.id*1.2;b.stride=.122;b.pitch=.017*Math.sin(t*1.12+b.id)-.034}
     }
+    this.fx.setLean(prefs.leanMode);
     const data=this.fx.update(p,bots,this.aspect,dt,t,prefs.leftHand,menu,prefs.viewMode);
     const gl=this.gl;
     const target=this.target;
     if(target)gl.bindFramebuffer(gl.FRAMEBUFFER,target.frame);
     gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.bufferSubData(gl.UNIFORM_BUFFER,0,data);
-    gl.drawArrays(gl.TRIANGLES,0,this.count);
+    const count=this.fx.leanMode?this.leanCount:this.count;
+    this.renderer.info.render.triangles=count/3;
+    gl.drawArrays(gl.TRIANGLES,0,count);
     if(target){
       const {w,h}=target;
       gl.invalidateFramebuffer(gl.FRAMEBUFFER,[gl.DEPTH_ATTACHMENT]);

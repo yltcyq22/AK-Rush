@@ -1,0 +1,53 @@
+import {visit} from './visit.mjs';
+import assert from 'node:assert/strict';
+const {page,browser}=await visit(1440,810);
+const errors=[];
+page.on('pageerror',e=>errors.push(e.message));
+try{
+  const ready=()=>page.waitForFunction(()=>window.D?.t>4);
+  await ready();
+  await page.click('#settingsBtn');
+  assert(await page.isChecked('#infinite'));
+  await page.screenshot({path:'shots/settings107.png'});
+  await page.click('#apply');
+  await page.click('#start');await page.waitForFunction(()=>D.owned()&&!D.game.freeze);
+  await page.evaluate(()=>{
+    // Put live actors on either side of a metal-to-concrete crossing.
+    const g=D.game;
+    g.rng=()=>0;g.think=()=>{};
+    Object.assign(g.player,{x:.24,z:5,yaw:0,pitch:0});
+    Object.assign(g.bots[2],{x:.24,z:0,yaw:Math.PI});
+  });
+  await page.mouse.down();await page.mouse.up();
+  console.log('first shot',await page.evaluate(()=>[D.user.yaw,D.user.pitch,D.ui.pierced,D.game.stats.shots,D.game.stats.dmg,D.display.fx.mark]));
+  await page.waitForSelector('#pierce',{state:'visible',timeout:1250});
+  const read=()=>page.evaluate(()=>[D.user.mag,D.game.stats.shots,D.game.stats.hits,D.game.bots[2].hp,document.querySelector('#pierce').textContent]);
+  assert.deepEqual(await read(),[30,1,1,60,'穿射 · 40']);
+  assert.equal(await page.innerText('#storage'),'∞');
+  assert.equal(await page.evaluate(()=>D.display.fx.mark),2);
+  await page.waitForFunction(()=>D.user.seq===0);
+  await page.mouse.down();await page.mouse.up();
+  await page.waitForFunction(()=>D.user.seq===0);
+  await page.mouse.down();await page.mouse.up();
+  await page.waitForSelector('.pierceTag',{timeout:1200});
+  await page.waitForTimeout(224);
+  await page.screenshot({path:'shots/pierce107.png'});
+  assert.deepEqual(await read(),[30,3,3,0,'穿射 · 40']);
+  await page.mouse.down();
+  await page.waitForFunction(()=>D.user.seq>=37,null,{timeout:7500});
+  await page.mouse.up();await page.keyboard.press('KeyR');
+  await page.waitForTimeout(55);
+  assert.deepEqual(await page.evaluate(()=>[D.user.mag,D.user.reload,D.user.reserve,Number.isFinite(D.user.ry)]),[30,0,3,true]);
+  assert.equal(await page.innerText('#ammo'),'30');
+  await page.keyboard.press('KeyP');await page.click('#settingsBtn');await page.uncheck('#infinite');await page.click('#apply');
+  await page.click('#start');await page.waitForFunction(()=>D.owned()&&!D.user.cool);
+  await page.mouse.down();await page.mouse.up();await page.waitForTimeout(80);
+  assert.deepEqual(await page.evaluate(()=>[D.user.mag,D.user.infinite]),[29,false]);
+  assert.equal(await page.innerText('#storage'),'3');
+  await page.keyboard.press('KeyP');await page.reload();await ready();
+  assert.equal(await page.evaluate(()=>D.user.infinite),false);
+  await page.click('#settingsBtn');await page.click('#restore');await page.click('#apply');
+  assert.equal(await page.evaluate(()=>D.user.infinite),true);
+  assert.deepEqual(errors,[]);
+  console.log('PASS metal to concrete, HUD damage, kill feed, 37-round spray without reload, finite toggle, persistence and reset');
+}finally{await browser.close()}

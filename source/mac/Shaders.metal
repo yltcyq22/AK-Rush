@@ -19,7 +19,9 @@ vertex HUD hudVS(uint i [[vertex_id]], device const ScreenVertex *glyphs [[buffe
 }
 fragment half4 hudFS(HUD v [[stage_in]],texture2d<half> font [[texture(0)]]) {
     constexpr sampler coverage(coord::normalized,filter::linear,address::clamp_to_edge);
-    half mask=v.st.x<0 ? 1.0h : font.sample(coverage,v.st).r;
+    // Solid pixels carry -1. An MSAA fragment at the first glyph edge
+    // can interpolate a few texels below zero, but is still a text sample.
+    half mask=v.st.x < -0.5f ? 1.0h : font.sample(coverage,v.st).r;
     return half4(v.c.rgb,v.c.a*mask);
 }
 

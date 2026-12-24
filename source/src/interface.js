@@ -1,6 +1,7 @@
 import {bindShots} from './shotFiles.js';
-import {clamp,angle,wrap,MAX,LIMIT} from './arena.js';
-import {speed,steady,stanceLabel,sight,guns,DEFAULT_RECOIL} from './physics.js';
+import {clamp,angle,wrap,MAX} from './arena.js';
+import {turnTip,statRows,modeName,recordCount,shotTip,shotColor,pierceTip,plotReview,reviewText,reviewColors,endNote} from './training.js';
+import {centerRatio,speed,speedLimit,readyToAim,scopeBlur,stanceLabel,sight,guns,DEFAULT_RECOIL} from './physics.js';
 import {difficulties} from './match.js';
 import {aimScale,horizontalScale,crossShape} from './view.js';
 export const $=id=>document.getElementById(id);
@@ -14,8 +15,8 @@ export const clockText=s=>fmt(Math.floor(s/60))+':'+fmt(Math.floor(s)%60)+'.'+Ma
 const ratio=(v,t)=>t?Math.round(v/t*100)+'%':'—';
 const svg=(id,cls='')=>'<svg class="ic '+cls+'"><use href="#'+id+'"/></svg>';
 const palette=['#78ff79','#72f5ff','#fff','#ffe345','#ff699c'];
-const options=['tracers','linkCross','coach','autoNext','leftHand','follow','marker','fps'];
-export const defaults={count:5,primary:'ak',recoil:DEFAULT_RECOIL,tracers:true,viewMode:1,sensitivity:1.20,volume:.52,msaa:4,quality:window.akMetal?2:1,fpsCap:360,cross:5,crossY:5,crossBase:5,linkCross:true,color:0,level:1,coach:true,autoNext:true,marker:true,leftHand:false,follow:false,fps:true};
+const options=['airCoach','wheelJump','headOnly','leanMode','review','infinite','tracers','linkCross','coach','autoNext','leftHand','follow','marker','fps'];
+export const defaults={scope1:1,scope2:1,airCoach:true,wheelJump:false,behavior:0,headOnly:false,leanMode:false,review:true,count:5,primary:'ak',infinite:true,recoil:DEFAULT_RECOIL,tracers:true,viewMode:1,sensitivity:1.20,volume:.52,msaa:4,quality:window.akMetal?2:1,fpsCap:360,cross:5,crossY:5,crossBase:5,linkCross:true,color:0,level:1,coach:true,autoNext:true,marker:true,leftHand:false,follow:false,fps:true};
 const key='akRush.warehouse.01';
 export function load(){
   let saved={};
@@ -24,6 +25,7 @@ export function load(){
   for(const k in defaults)if(typeof saved[k]===typeof defaults[k])prefs[k]=saved[k];
   prefs.viewMode=prefs.viewMode===0?0:1;
   prefs.recoil=clamp(Math.round(prefs.recoil*20)/20,.25,1);
+  for(const k of ['scope1','scope2'])prefs[k]=clamp(prefs[k],.01,3);
   prefs.sensitivity=clamp(prefs.sensitivity,.01,15);prefs.level=clamp(Math.round(prefs.level),0,2);
   if(![0,180,240,360].includes(prefs.fpsCap))prefs.fpsCap=360;
   if(![0,2,4].includes(prefs.msaa))prefs.msaa=4;
@@ -33,8 +35,9 @@ export function load(){
   prefs.crossBase=clamp(prefs.crossBase,2,12);
   prefs.color=clamp(Math.round(prefs.color),0,palette.length-1);
   prefs.primary=prefs.primary==='awp'?'awp':'ak';
+  if(![0,1,2].includes(prefs.behavior))prefs.behavior=0;
   if(![3,4,5].includes(prefs.count))prefs.count=5;
-  prefs.best=Array.from({length:18},(_,i)=>Number(saved.best?.[i])||0);
+  prefs.best=Array.from({length:recordCount},(_,i)=>Number(saved.best?.[i])||0);
   return prefs;
 }
 export const save=prefs=>{try{localStorage.setItem(key,JSON.stringify(prefs))}catch{}};
@@ -66,12 +69,24 @@ export class UI{
     $('prefs').addEventListener('click',e=>{if(e.target===$('prefs'))this.settings(false)});
     $('restore').onclick=()=>{
       const {level,count,primary}=prefs;Object.assign(prefs,defaults,{level,count,primary});
+      if(this.match.configure(prefs)){this.match.nativeRestart=true;this.match.resetSession();this.match.reset()}
       this.refresh();notice('已恢复默认设置',1100);
     };
     $('sensNumber').oninput=e=>{if(+e.target.value>0){prefs.sensitivity=clamp(+e.target.value,.01,15);$('sensitivity').value=prefs.sensitivity;save(prefs)}};
     $('sensNumber').onchange=e=>{prefs.sensitivity=clamp(+e.target.value||prefs.sensitivity,.01,15);this.refresh()};
     for(const k of ['sensitivity','recoil','volume','cross','crossY','quality','msaa','fpsCap','viewMode'])$(k).oninput=e=>{prefs[k]=Number(e.target.value);if(k==='crossY'&&prefs.linkCross)prefs.cross=prefs.crossY;this.refresh()};
     for(const k of options)$(k).onchange=e=>{prefs[k]=e.target.checked;this.refresh()};
+    for(const key of ['scope1','scope2']){
+      $(key).onchange=()=>{
+        const v=$(key).valueAsNumber;
+        if(Number.isFinite(v))prefs[key]=clamp(v,.01,3);
+        this.refresh();
+      };
+    }
+    $('scopeMatch').onclick=()=>{prefs.scope1=centerRatio(40);prefs.scope2=centerRatio(10);this.refresh()};
+    $('scopeDefault').onclick=()=>{prefs.scope1=prefs.scope2=1;this.refresh()};
+    $('behavior').onchange=e=>this.choose('behavior',+e.target.value);
+    $('headOnly').onchange=e=>this.choose('headOnly',e.target.checked);
     $('soundBtn').onclick=()=>{
       if(prefs.volume>0){this.lastVol=prefs.volume;prefs.volume=0}else prefs.volume=this.lastVol;
       this.refresh();
@@ -104,10 +119,20 @@ export class UI{
     const p=this.prefs;
     if(p.linkCross)p.crossBase=p.crossY=p.cross;
     for(const k of options)$(k).checked=p[k];
+    $('behavior').value=p.behavior;
+    $('tracers').disabled=p.leanMode;
+    $('tracers').closest('label').classList.toggle('inactive',p.leanMode);
+    put('practiceLabel',modeName(this.match));
+    this.display.fx.setLean(p.leanMode);
+    document.body.classList.toggle('leanMode',p.leanMode);
     for(const k of ['sensitivity','recoil','volume','cross','crossY','quality','msaa','fpsCap','viewMode'])$(k).value=p[k];
     $('sensNumber').value=p.sensitivity.toFixed(2);
+    for(const k of ['scope1','scope2'])$(k).value=p[k].toFixed(3);
+    put('scopeValues','一档 '+p.scope1.toFixed(3)+' · 二档 '+p.scope2.toFixed(3));
     put('recoilText',p.recoil.toFixed(2)+'×');
     this.match.setRecoil(p.recoil);
+    this.match.setInfinite(p.infinite);
+    if(this.match.ended)this.drawReview(this.match);
     put('volText',Math.round(p.volume*100)+'%');
     $('soundBtn').querySelector('use').setAttribute('href',p.volume?'#sound':'#muted');
     $('soundBtn').title=getHint(p);$('soundBtn').setAttribute('aria-label',getHint(p));
@@ -158,11 +183,7 @@ export class UI{
     if(on)this.updateStats();
   }
   updateStats(){
-    const m=this.match,t=m.session,r=m.ended?{}:m.stats;
-    const get=k=>t[k]+(r[k]||0);
-    const rows=[['完成回合',t.rounds],['胜场',t.wins],['最快清场',isFinite(t.best)?t.best.toFixed(2)+'s':'—'],
-      ['击杀',get('kills')],['爆头率',ratio(get('hs'),get('kills'))],['停稳率',ratio(get('good'),get('first'))],
-      ['开火',get('shots')],['命中率',ratio(get('hits'),get('shots'))],['最高连胜',t.top]];
+    const m=this.match,rows=statRows(m);
     const html=rows.map(([l,n])=>'<span><b>'+n+'</b>'+l+'</span>').join('');
     if(this.statHtml!==html){this.statHtml=html;$('sessionData').innerHTML=html}
     put('statDifficulty',difficulties[m.level].name+'　/　1 V '+m.count+'　/　'+guns[m.primary].name);
@@ -170,6 +191,7 @@ export class UI{
   round(){
     const g=this.match;
     this.hitAt=this.hurtAt=this.feedbackAt=-6;
+    this.pierced=false;see('pierce',false);see('pierceDetail',false);see('analysis',false);see('wallResult',false);
     this.record=false;
     $('feed').replaceChildren();
     if($('enemies').childElementCount!==g.count)$('enemies').innerHTML=Array.from({length:g.count},()=>'<span class="botMark">'+svg('bot')+'</span>').join('');
@@ -177,27 +199,50 @@ export class UI{
     this.activeWeapon=null;see('scope',false);
     for(const a of $('enemies').children)a.classList.remove('lost');
     put('rndLabel','第 '+String(g.session.rounds+1).padStart(2,'0')+' 回合');
-    put('levelLabel',difficulties[g.level].name);
+    put('levelLabel',difficulties[g.level].name+' · '+modeName(g));
     this.lastSpeed=null;this.hp=-1;this.mag=-1;this.reserve=-1;
     see('end',false);see('aimPoint',true);see('flashTip',false);
   }
-  event(type,a,b,c){
+  drawReview(m){
+    const r=m.summary,enabled=this.prefs.review&&!!r;
+    see('analysis',enabled);
+    const last=m.lastBrake;
+    see('brakeResult',this.prefs.coach&&last?.offset!=null);
+    if(last?.offset!=null){
+      put('brakeResult','末次'+shotTip(last));
+      $('brakeResult').style.color='#'+shotColor(last).toString(16);
+    }
+    see('wallResult',this.prefs.marker&&!!m.pierce);
+    if(m.pierce)put('wallResult','末次穿射 · '+pierceTip(m.pierce));
+    if(!enabled)return;
+    const ctx=$('plot').getContext('2d');
+    const color=n=>'#'+n.toString(16).padStart(6,'0');
+    ctx.setTransform(2,0,0,2,0,0);ctx.clearRect(0,0,220,220);
+    plotReview(r,220,(x,y,u,v,w,c)=>{
+      ctx.strokeStyle=color(c);ctx.lineWidth=w;ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(u,v);ctx.stroke();
+    },(x,y,w,c)=>{ctx.fillStyle=color(c);ctx.fillRect(x-w/2,y-w/2,w,w)});
+    $('plotKey').replaceChildren(...reviewText(r).map((s,i)=>{
+      const row=document.createElement('div');row.style.color=color(reviewColors[i]);row.textContent=s;return row;
+    }));
+  }
+  event(type,a,b,c,d,passes,detail){
     const m=this.match;
     switch(type){
       case 'reset':this.round();break;
+      case 'review':this.drawReview(m);break;
       case 'equip':this.feedbackAt=-6;break;
       case 'accuracy':
-        if(a.moved||!a.ok||a.bullet>1){
+        if(a.recover||a.moved||!a.ok||a.bullet>1){
           this.feedbackAt=m.clock;
-          const v=a.bullet>1?'第 '+a.bullet+' 发':Math.round(a.v)+' u/s';
-          const tip=!a.ground?'空中开火':a.ok?(a.opposite?'急停成功 · '+a.ms+' ms · '+v:(a.crouched?'蹲姿稳定':'已停稳')+' · '+v):'移动开火 · '+v;
-          put('feedback',tip);$('feedback').style.color=a.ok?'var(--good)':'var(--bad)';
+          put('feedback',shotTip(a));$('feedback').style.color='#'+shotColor(a).toString(16);
         }
         break;
       case 'hit':
         if(!a.id){
           this.hitAt=m.clock;
           this.isKill=b.hp<=0;
+          this.pierced=passes>0;
+          if(this.pierced){put('pierce','穿射 · '+d);put('pierceDetail',pierceTip(detail))}
           $('confirm').style.color=c==='head'?'#ffd248':this.isKill?'#ff7252':'#fff';
         }else{this.hurtAt=m.clock;this.hitAngle=angle(m.player,a)}
         break;
@@ -206,7 +251,7 @@ export class UI{
         const item=document.createElement('div');
         item.className='kill'+(!b.id?' died':'');
         const name=x=>x.id?'<em>'+x.name+'</em>':'<b>你</b>';
-        item.innerHTML=name(a)+svg(c==='knife'?'blade':a.weapon,'ak')+(c==='head'?svg('hs','hs'):'')+name(b);
+        item.innerHTML=name(a)+svg(c==='knife'?'blade':a.weapon,'ak')+(d>0?'<span class="pierceTag">穿射</span>':'')+(c==='head'?svg('hs','hs'):'')+name(b);
         $('feed').appendChild(item);item.addEventListener('animationend',()=>item.remove());
         if($('feed').childElementCount>5)$('feed').firstElementChild.remove();
         break;
@@ -215,12 +260,10 @@ export class UI{
         const p=this.prefs;
         if(m.win&&(!p.best[m.recordIndex]||m.clock<p.best[m.recordIndex])){p.best[m.recordIndex]=m.clock;this.record=true;save(p)}
         const s=m.stats;
-        see('end',true);see('aimPoint',false);
+        see('end',true);see('aimPoint',false);this.drawReview(m);
         put('result',a?m.clearTitle:m.lastEnemy&&m.player.hp<=0?'本回合落败':'弹药耗尽');
         $('result').style.color=a?'var(--gold)':'#fff';put('resultTime',m.clock.toFixed(2)+' s');
         $('resultStats').innerHTML='击杀 <b>'+s.kills+'/'+m.count+'</b> 爆头 <b>'+s.hs+'</b> 停稳率 <b>'+ratio(s.good,s.first)+'</b>';
-        const note=(a?(this.record?'刷新最佳纪录':'连胜 '+m.session.streak):'')+(a?'　·　':'');
-        this.resultNote=note;
         break;
       }
     }
@@ -240,7 +283,12 @@ export class UI{
     }
     const knife=p.weapon==='knife',gun=guns[p.weapon];
     const scoped=!!p.zoom&&!g.ended;
-    show(el.scope,scoped);show(el.aimPoint,!g.ended&&p.weapon!=='awp');
+    show(el.scope,scoped);
+    if(scoped){
+      const blur=scopeBlur(p);
+      if(blur!==this.scopeBlur){this.scopeBlur=blur;el.scope.style.setProperty('--soft',blur)}
+    }
+    show(el.aimPoint,!g.ended&&p.weapon!=='awp');
     if(this.activeWeapon!==p.weapon){
       this.activeWeapon=p.weapon;this.mag=-1;
       if(!knife){
@@ -253,15 +301,24 @@ export class UI{
       show(el.knifePanel,knife);
       show(el.weapon,!knife);show(el.count,!knife);show(el.magTrack,!knife);
     }
-    if(!knife&&(this.mag!==p.mag||this.reserve!==p.reserve)){
-      this.mag=p.mag;this.reserve=p.reserve;text(el.ammo,p.mag);text(el.storage,p.reserve);
+    if(!knife&&(this.mag!==p.mag||this.reserve!==p.reserve||this.infinite!==p.infinite)){
+      this.infinite=p.infinite;this.mag=p.mag;this.reserve=p.reserve;
+      text(el.ammo,p.mag);text(el.storage,p.infinite?'∞':p.reserve);
+      el.count.classList.toggle('unlimited',p.infinite);
+      show(el.count.querySelector('em'),!p.infinite);
       el.count.parentElement.classList.toggle('low',p.mag<=Math.ceil(gun.size*.2));
       el.bullets.style.transform='scaleX('+p.mag/gun.size+')';
       [...el.count.querySelectorAll('u')].forEach((u,i)=>u.classList.toggle('spent',i>=p.reserve));
     }
-    show(el.stop,s.coach&&!knife);
-    if(s.coach&&!knife){
-      const raw=speed(p),v=Math.round(raw),ready=steady(p),state=stanceLabel(p);
+    const turn=s.airCoach&&!g.ended&&turnTip(p);
+    const coach=s.coach&&!knife;
+    show(el.stop,coach||!!turn);show(el.airGuide,!!turn);
+    if(turn)text(el.airGuide,turn);
+    show(el.feedback,coach&&now<this.feedbackAt+.89);
+    if(coach||turn){
+      const raw=speed(p),v=Math.round(raw),ready=readyToAim(p),state=stanceLabel(p);
+      const limit=speedLimit(p);
+      if(this.limit!==limit){this.limit=limit;el.speedBase.querySelector('i').style.left=100*limit/MAX+'%'}
       if(v!==this.lastSpeed||state!==this.lastState){
         this.lastSpeed=v;this.lastState=state;
         text(el.v,v);text(el.speedState,state);
@@ -276,6 +333,9 @@ export class UI{
     if(hurt>0)el.hurtAngle.style.transform='rotate('+wrap(this.hitAngle-p.yaw)+'rad)';
     style(el.damageEdge,'opacity',String(hurt*.91));style(el.hurtAngle,'opacity',String(hurt));
     const ht=now-this.hitAt;
+    const wallbang=s.marker&&this.pierced&&ht>=0&&ht<.60&&!g.ended;
+    show(el.pierce,!!wallbang);show(el.pierceDetail,!!wallbang);
+    if(wallbang)for(const e of [el.pierce,el.pierceDetail])style(e,'opacity',String(clamp((.60-ht)*6,0,1)));
     style(el.confirm,'opacity',s.marker&&ht>=0?String(clamp(((this.isKill?.229:.141)-ht)*12,0,1)):'0');
     if(ht<.29)el.confirm.style.transform='rotate(45deg) scale('+(1+clamp(1-ht*7,0,1)*.34)+')';
     if(s.follow&&!knife&&p.weapon!=='awp'){
@@ -292,7 +352,7 @@ export class UI{
     if(g.ended){
       const rest=clamp(1-g.after/delay(g),0,1);
       show(el.progress,s.autoNext);el.progress.style.transform='scaleX('+rest+')';
-      text(el.nextLabel,this.resultNote+(s.autoNext?'即将进入下一局　·　按 T 立即重开':'按 T 或回车进入下一局'));
+      text(el.nextLabel,endNote(g,s,this.record));
     }
   }
 }

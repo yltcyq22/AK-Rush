@@ -1,5 +1,6 @@
-import {angle,wrap,clamp,LIMIT,MAX} from './arena.js';
-import {speed,steady,stanceLabel,sight,guns} from './physics.js';
+import {angle,wrap,clamp,MAX} from './arena.js';
+import {turnTip,statRows,modeName,shotTip,shotColor,pierceTip,plotReview,reviewText,reviewColors,endNote} from './training.js';
+import {speed,speedLimit,readyToAim,scopeBlur,stanceLabel,sight,guns} from './physics.js';
 import {difficulties} from './match.js';
 import {aimScale,horizontalScale} from './view.js';
 import glyphs from '../mac/glyphs.json';
@@ -20,19 +21,19 @@ export class HUD{
     this.flash=this.hurt=this.tipAt=-100;
     this.tip='';this.deadMask=0;this.feed=[];this.record=false;this.top='';
   }
-  event(g,prefs,type,a,b,c,d){
-    if(type==='accuracy'&&(a.moved||!a.ok||a.bullet>1)){
-      this.tipAt=g.clock;this.tipColor=a.ok?good:bad;
-      this.tip=(!a.ground?'空中开火':a.ok?(a.opposite?'急停成功'+dot+a.ms+' ms':a.crouched?'蹲姿稳定':'已停稳'):'移动开火')+dot+(a.bullet>1?'第 '+a.bullet+' 发':Math.round(a.v)+' u/s');
+  event(g,prefs,type,a,b,c,d,passes,detail){
+    if(type==='accuracy'&&(a.recover||a.moved||!a.ok||a.bullet>1)){
+      this.tipAt=g.clock;this.tipColor=shotColor(a);
+      this.tip=shotTip(a);
     }
     if(type==='equip')this.tipAt=-100;
     if(type==='hit'){
-      if(!a.id){this.flash=g.clock;this.kill=b.hp<=0;this.head=c==='head'}
+      if(!a.id){this.flash=g.clock;this.kill=b.hp<=0;this.head=c==='head';this.pierce=passes>0?pierceTip(detail):''}
       else{this.hurt=g.clock;this.from=angle(g.player,a)}
     }
     if(type==='kill'){
       if(b.id)this.deadMask|=1<<(b.id-1);
-      this.feed.push({t:g.clock,from:a.id?a.name:'你',to:b.id?b.name:'你',head:c==='head',gun:a.weapon,user:b.id>0});
+      this.feed.push({t:g.clock,from:a.id?a.name:'你',to:b.id?b.name:'你',head:c==='head',gun:a.weapon,user:b.id>0,pierced:d>0});
     }
     if(type==='end'){
       this.record=g.win&&(!prefs.best[g.recordIndex]||g.clock<prefs.best[g.recordIndex]);
@@ -55,6 +56,7 @@ export class HUD{
     this.pt(x3,y3,-1,-1,col,a);this.pt(x4,y4,-1,-1,col,a);this.pt(x1,y1,-1,-1,col,a);
   }
   line(x,y,X,Y,w,col,a=1){
+    if(x===X&&y===Y)return;
     const f=w*.5/Math.sqrt((x-X)**2+(y-Y)**2);
     const dx=(y-Y)*f,dy=(X-x)*f;
     this.poly(x+dx,y+dy,X+dx,Y+dy,X-dx,Y-dy,x-dx,y-dy,col,a);
@@ -109,7 +111,7 @@ export class HUD{
       this.line(x+9,y+1,x+7,y+8,3,c);this.rect(x+16,y-1,8,6,c);
     }
   }
-  scope(x,y,scale){
+  scope(x,y,scale,blur){
     const r=Math.min(x,y)*.93,c=0x040509;
     this.rect(0,0,x-r,2*y,c);this.rect(x+r,0,x-r,2*y,c);
     for(let j=0;j<96;j++){
@@ -120,14 +122,20 @@ export class HUD{
     // In an even-sized framebuffer the optical axis falls between pixels.
     // Keep a full pixel on either side even at the lowest render quality.
     const half=Math.max(1,Math.round(Math.min(x,y)*2*scale/1080))/scale;
-    this.rect(x-r,y-half,2*r,2*half,c);
-    this.rect(x-half,y-r,2*half,2*r,c);
+    if(blur>0){
+      for(let j=1;j<=3;j++){
+        const h=half+j*blur;
+        this.rect(x-r,y-h,2*r,2*h,c,.14*blur);this.rect(x-h,y-r,2*h,2*r,c,.14*blur);
+      }
+    }
+    this.rect(x-r,y-half,2*r,2*half,c,1-.48*blur);
+    this.rect(x-half,y-r,2*half,2*r,c,1-.48*blur);
   }
   paint(g,s,pw,ph,fps){
     const scale=Math.min(ph/870,pw/1210),w=pw/scale,h=ph/scale,x=w*.5,y=h*.5;
     this.sx=2/w;this.sy=2/h;this.i=0;
     const p=g.player,now=g.clock+g.after,st=g.stats,ss=g.session;
-    if(p.zoom&&!g.ended)this.scope(x,y,scale);
+    if(p.zoom&&!g.ended)this.scope(x,y,scale,scopeBlur(p));
     const grd=(y,h,c,a,b)=>this.rect(0,y,w,h,c,a,-1,-1,-1,-1,b);
     grd(h-163,163,0x09131e,0,.57);grd(0,104,0x0f1824,.33,0);
     const hurt=clip((.48-now+this.hurt)*2.95);
@@ -140,7 +148,7 @@ export class HUD{
     }
     const rnd=ss.rounds+(g.ended?0:1);
     this.line(43,47,53,30,5,gold);this.line(53,47,63,30,5,gold);
-    this.label('第 '+pad(rnd)+' 回合   /   '+difficulties[g.level].name,77,39,15,white,0,1,true);
+    this.label('第 '+pad(rnd)+' 回合   /   '+difficulties[g.level].name+dot+modeName(g),77,39,15,white,0,1,true);
     for(let j=0;j<g.count;j++){
       const q=x+(j-(g.count-1)/2)*41,dead=this.deadMask&(1<<j);
       this.poly(q-15,21,q+19,21,q+15,55,q-19,55,ink,dead?.52:.83);
@@ -159,11 +167,12 @@ export class HUD{
     for(const mark of this.feed){
       const a=clip((mark.t+3.15-now)*3.5);
       if(!a)continue;
-      const q=w-125;
-      this.rect(q-93,feedY-16,186,32,ink,.86*a);
+      const q=w-125,extra=mark.pierced?42:0;
+      this.rect(q-93-extra,feedY-16,186+extra,32,ink,.86*a);
       this.rect(q+90,feedY-16,3,32,mark.user?gold:bad,a);
-      this.label(mark.from,q-37,feedY,14,mark.user?gold:white,1,a);
-      this.silhouette(mark.gun,q-3,feedY,white);
+      this.label(mark.from,q-37-extra,feedY,14,mark.user?gold:white,1,a);
+      this.silhouette(mark.gun,q-3-extra,feedY,white);
+      if(mark.pierced)this.label('穿射',q+2,feedY,13,gold,.5,a);
       if(mark.head)this.label('×',q+30,feedY,19,gold,.5,a);
       this.label(mark.to,q+40,feedY,14,mark.user?white:bad,0,a);
       feedY+=36;
@@ -184,31 +193,40 @@ export class HUD{
     }else{
     this.silhouette(p.weapon,w-130,h-116,white);this.label(gun.name,w-39,h-116,16,white,1,1,true);
     this.label(p.mag,w-107,h-75,42,ammo,1,1,true);
-    this.label('/ '+p.reserve,w-100,h-73,23,white,0,1,true);
-    for(let j=0;j<3;j++){
+    this.label('/',w-100,h-73,23,white,0,1,true);
+    if(p.infinite)this.label('∞',w-71,h-74,34,gold,.5,1,true);
+    else this.label(p.reserve,w-86,h-73,23,white,0,1,true);
+    if(!p.infinite)for(let j=0;j<3;j++){
       const q=w-62+7.7*j;this.line(q,h-64,q+4,h-81,4,white,j<p.reserve?1:.2)
     }
     for(let i=0;i<gun.size;i++)this.rect(w-187+i*150/gun.size,h-42,150/gun.size-1,5.1,gold,i<p.mag?1:.17);
     }
-    if(s.coach&&!knife){
-      const ok=steady(p),col=ok?good:bad,v=speed(p);
+    const turn=s.airCoach&&!g.ended&&turnTip(p);
+    if(turn||s.coach&&!knife){
+      const ok=readyToAim(p),col=ok?good:bad,v=speed(p);
       this.rect(x-74,h-66,148,38,ink,.32);
       this.label(Math.round(v)+' u/s',x-67,h-51,15,white,0,1,true);
       this.label(stanceLabel(p),x+67,h-51,13,col,1,1,true);
       this.rect(x-67,h-37,134,4,white,.26);this.rect(x-67,h-37,134*clip(v/MAX),4,col);
-      this.rect(x-67+134*LIMIT/MAX,h-39,2,8,white);
+      this.rect(x-67+134*speedLimit(p)/MAX,h-39,2,8,white);
       for(const d of [-1,1]){
         const q=x+d*95,on=d===g.input.s;
         this.rect(q-13,h-61,26,26,on?gold:ink,on?1:.64);
         this.label(d<0?'A':'D',q,h-48,14,on?ink:white,.5);
       }
       const alpha=clip((this.tipAt+.89-now)*5);
-      if(alpha){
-        this.rect(x-119,h-104,238,30,ink,.83*alpha);
+      const feedback=s.coach&&!knife&&alpha>0;
+      if(turn){
+        const top=h-(feedback?139:104);
+        this.rect(x-111,top,222,30,ink,.83);
+        this.label(turn,x,top+15,15,gold,.5);
+      }
+      if(feedback){
+        this.rect(x-138,h-104,276,30,ink,.83*alpha);
         this.label(this.tip,x,h-89,14,this.tipColor,.5,alpha);
       }
     }
-    if(s.fps&&fps)this.label(fps+' FPS',11,h-14,12,0xa1f49a,0,1,true);
+    if(s.fps&&fps)this.label(fps,11,h-14,12,0xa1f49a,0,1,true);
     if(p.reload>0&&!g.ended){
       this.label('换弹中',x,y+69,15,white,.5,1,true);
       this.rect(x-58,y+85,116,4,ink,.61);this.rect(x-58,y+85,116*(1-p.reload/gun.reload),4,gold);
@@ -227,29 +245,44 @@ export class HUD{
         }
       }
       const ht=now-this.flash,alpha=s.marker?clip(((this.kill?.229:.141)-ht)*12):0;
+      if(s.marker&&this.pierce&&ht>=0&&ht<.60){
+        const a=clip((.60-ht)*6);
+        this.rect(x-147,y+36,294,26,ink,.80*a);
+        this.label('穿射 · '+this.pierce,x,y+49,14,gold,.5,a);
+      }
       if(alpha)for(const i of [-1,1])for(const j of [-1,1]){
         const b=10+3*clip(1-ht*7);
         this.line(q+i*b,r+j*b,q+i*(b+5),r+j*(b+5),2,this.head?gold:this.kill?bad:white,alpha);
       }
     }else{
-      const top=h*.33;
-      this.rect(x-202,top-68,404,143,ink,.92);
-      this.rect(x-202,top-68,404,3,g.win?gold:bad);
-      this.label(g.win?g.clearTitle:p.hp<=0?'本回合落败':'弹药耗尽',x-173,top-33,26,g.win?gold:white);
-      this.label(g.clock.toFixed(2)+' s',x+173,top-33,20,white,1);
-      this.label('击杀  '+st.kills+'/'+g.count+'      爆头  '+st.hs+'      停稳率  '+rate(st.good,st.first),x,top+3,16,white,.5);
-      const note=g.win?(this.record?'刷新最佳纪录':'连胜 '+ss.streak)+dot:'';
-      this.label(note+(s.autoNext?'即将进入下一局'+dot+'按 T 立即重开':'按 T 或回车进入下一局'),x,top+44,14,dim,.5);
-      if(s.autoNext)this.rect(x-202,top+72,404*clip(1-g.after/(g.win?2.15:1.79)),3,gold);
+      const r=s.review&&g.summary,wall=s.marker&&g.pierce;
+      const brake=s.coach&&g.lastBrake?.offset!=null;
+      const height=149+(r?226:0)+(wall?30:0)+(brake?28:0),top=y-height*.5-20;
+      this.rect(x-222,top,444,height,ink,.96);
+      this.rect(x-222,top,444,3,g.win?gold:bad);
+      this.label(g.win?g.clearTitle:p.hp<=0?'本回合落败':'弹药耗尽',x-192,top+34,26,g.win?gold:white);
+      this.label(g.clock.toFixed(2)+' s',x+192,top+34,20,white,1);
+      this.rect(x-192,top+61,384,1,white,.18);
+      this.label('击杀  '+st.kills+'/'+g.count+'      爆头  '+st.hs+'      停稳率  '+rate(st.good,st.first),x,top+83,16,white,.5);
+      if(r){
+        const X=x-192,Y=top+110;
+        this.rect(X,Y,208,208,0x0b131c);
+        plotReview(r,208,(a,b,u,v,l,c)=>this.line(X+a,Y+b,X+u,Y+v,l,c),
+          (a,b,w,c)=>this.rect(X+a-w/2,Y+b-w/2,w,w,c));
+        reviewText(r).forEach((s,i)=>this.label(s,x+45,Y+22+i*28+(i>=3?14:0),i?14:17,reviewColors[i]));
+      }
+      if(brake)this.label('末次'+shotTip(g.lastBrake),x,top+height-57-(wall?30:0),14,shotColor(g.lastBrake),.5);
+      if(wall)this.label('末次穿射'+dot+pierceTip(wall),x,top+height-57,14,gold,.5);
+      this.label(endNote(g,s,this.record),x,top+height-25,14,dim,.5);
+      if(s.autoNext)this.rect(x-222,top+height-3,444*clip(1-g.after/(g.win?2.15:1.79)),3,gold);
     }
     if(this.tab){
-      this.rect(x-262,y-177,524,354,ink,.965);
-      this.label(difficulties[g.level].name+'   /   1 V '+g.count+'   /   '+guns[g.primary].name,x-225,y-141,19,gold);
-      this.rect(x-224,y-112,448,1,white,.23);
-      const sum=k=>ss[k]+(g.ended?0:st[k]);
-      const rows=[['完成回合',ss.rounds],['胜场',ss.wins],['最快清场',isFinite(ss.best)?ss.best.toFixed(2)+'s':'—'],['击杀',sum('kills')],['爆头率',rate(sum('hs'),sum('kills'))],['停稳率',rate(sum('good'),sum('first'))],['开火',sum('shots')],['命中率',rate(sum('hits'),sum('shots'))],['最高连胜',ss.top]];
+      this.rect(x-262,y-235,524,470,ink,.975);
+      this.label(difficulties[g.level].name+'   /   1 V '+g.count+'   /   '+guns[g.primary].name,x-225,y-205,19,gold);
+      this.rect(x-224,y-178,448,1,white,.23);
+      const rows=statRows(g);
       rows.forEach(([k,n],i)=>{
-        const X=x+((i%3)-1)*158,Y=y-69+88*(i/3|0);
+        const X=x+((i%3)-1)*158,Y=y-141+74*(i/3|0);
         this.label(n,X,Y,25,white,.5);this.label(k,X,Y+29,14,dim,.5);
       });
     }

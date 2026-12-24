@@ -1,22 +1,24 @@
+import {FrameMeter} from './training.js';
+const meter=new FrameMeter();
 import recordings from './recordings.js';
 import {Display} from './display.js';
 import {Match,emptyInput} from './match.js';
 import {Sound} from './audio.js';
 import {UI,load,save,$,see,notice,delay,winHost} from './interface.js';
 import {clamp,wrap} from './arena.js';
-import {STEP,DEG,zoomScale} from './physics.js';
+import {STEP,turnView} from './physics.js';
 
 const canvas=$('game'),prefs=load(),sound=new Sound(recordings),held=new Set();
 let display,ui,mode='loading',ready=false,running=false,asking=false,epoch=0,free=false,dragging=false;
-let simTime=0,budget=0,prev=0,lastPaint=-300,refresh=true,lastFps=0,nframe=0,nextPaint=0;
+let simTime=0,budget=0,prev=0,lastPaint=-300,refresh=true,nextPaint=0;
 const host=location.protocol==='file:'&&window.webkit?.messageHandlers?.akRush;
 let hostLocked=false,hostFull=false,metalPlaying=false;
 const embedded=window!==window.top&&window.origin==='null';
-let firstMotion=false,edgeX=0,edgeY=0,freeHint=0;
+let firstMotion=false,edgeX=0,edgeY=0,freeHint=0,lastRaw=-Infinity;
 const live=()=>mode==='active'||mode==='locked';
 const owned=()=>hostLocked||document.pointerLockElement===canvas||document.webkitPointerLockElement===canvas;
 function setMode(next){
-  mode=next;ui.screen(next);nframe=0;lastFps=performance.now();$('fpsValue').textContent='';refresh=true;see('fallback',live()&&free);
+  mode=next;ui.screen(next);meter.reset();$('fpsValue').textContent='';refresh=true;see('fallback',live()&&free);
   if(free)freeHint=performance.now()+4250;
 }
 function emit(type,...args){
@@ -29,12 +31,12 @@ function emit(type,...args){
 const game=new Match(emit);
 game.configure(prefs);game.reset();
 function clearInput(){
-  game.input=emptyInput();held.clear();dragging=false;edgeX=edgeY=0;
+  game.input=emptyInput();held.clear();lastRaw=-Infinity;dragging=false;edgeX=edgeY=0;
   ui?.tab(false);
 }
-function startRound(){
+function startRound(repeat=false){
   const keysStillDown=running?[...held]:[];
-  sound.stop();clearInput();game.reset();
+  sound.stop();clearInput();game.reset(repeat);
   for(const k of keysStillDown)held.add(k);
   readKeys();
   sound.play('rack',.19,1.078);
@@ -45,8 +47,8 @@ function advance(now){
   budget+=Math.min(.134,(now-simTime)/1000);simTime=now;
   while(budget+1e-10>=STEP){
     game.step();budget-=STEP;
-    if(game.ended&&prefs.autoNext&&game.after>=delay(game)){
-      startRound();
+    if(game.ended&&!game.pinned&&prefs.autoNext&&game.after>=delay(game)){
+      startRound('auto');
     }
   }
 }
@@ -143,13 +145,19 @@ function readKeys(){
   i.walk=held.has('ShiftLeft')||held.has('ShiftRight');
   i.duck=held.has('KeyC')||held.has('ControlLeft')||held.has('ControlRight');
 }
-const keys=new Set(['Digit1','Digit2','Digit3','KeyV','KeyQ','KeyA','KeyW','KeyS','KeyD','ControlLeft','ControlRight','ShiftLeft','ShiftRight','KeyC','KeyR','KeyT','Space','KeyP','KeyF','Tab','Enter','Escape']);
+const keys=new Set(['Digit1','Digit2','Digit3','KeyV','KeyQ','KeyA','KeyW','KeyS','KeyD','ControlLeft','ControlRight','ShiftLeft','ShiftRight','KeyC','KeyR','KeyT','KeyY','KeyH','ArrowLeft','ArrowRight','Space','KeyP','KeyF','Tab','Enter','Escape']);
+// Input event timestamps can precede delivery by several ms on busy frames.
+// Native host and synthetic events without a compatible clock use arrival time.
+function advanceInput(e){
+  const now=performance.now(),t=e.timeStamp;
+  advance(t>0&&t<=now&&now-t<134?Math.max(simTime,t):now);
+}
 function keyDown(e){
   if(!ready||e.metaKey||e.altKey)return;
   const k=e.code==='Numpad2'?'Digit2':e.code==='Numpad3'?'Digit3':e.code==='Numpad1'?'Digit1':e.code;
   if(!$('prefs').hidden){
     if(k==='Escape'){e.preventDefault();ui.settings(false)}
-    if(k==='Enter'&&e.target?.tagName==='INPUT'){e.preventDefault();ui.settings(false)}
+    if(k==='Enter'&&e.target?.tagName==='INPUT'){e.preventDefault();e.target.blur();ui.settings(false)}
     return;
   }
   if(k==='KeyF'&&!e.repeat){e.preventDefault();full();return}
@@ -160,8 +168,14 @@ function keyDown(e){
   }
   if(!keys.has(k))return;
   e.preventDefault();if(e.repeat)return;
-  advance(performance.now());
+  advanceInput(e);
   if(k==='Escape'||k==='KeyP'){pause();return}
+  if(k==='KeyY'){startRound(true);return}
+  if(k==='ArrowLeft'||k==='ArrowRight'){
+    if(prefs.review)game.browseReview(k==='ArrowRight'?1:-1);
+    return;
+  }
+  if(k==='KeyH'&&game.ended){game.pinned=!game.pinned;return}
   if(k==='KeyT'||(k==='Enter'&&game.ended)){startRound();return}
   if(k==='Tab'){ui.tab(true);return}
   if(k==='KeyV'){game.scope();return}
@@ -173,7 +187,7 @@ function keyDown(e){
 function keyUp(e){
   if(!ready||!live())return;
   if(keys.has(e.code))e.preventDefault();
-  advance(performance.now());
+  advanceInput(e);
   if(e.code==='Tab')ui.tab(false);
   held.delete(e.code);readKeys();
 }
@@ -184,14 +198,14 @@ function press(e){
   // Ctrl changes stance only. A secondary click can never own the trigger.
   if(e.button===2){
     if(game.player.weapon==='awp'){
-      advance(performance.now());game.scope();
+      advanceInput(e);game.scope();
     }else if(free){
       edgeX=edgeY=0;dragging=true;
     }
     return;
   }
   if(e.button!==0)return;
-  advance(performance.now());
+  advanceInput(e);
   // Resolve the first click at its input orientation, before a later mouse event
   // can change the ray. Sustained fire stays on the fixed-rate simulation.
   game.triggerDown();
@@ -200,7 +214,7 @@ function release(e){
   if(!live())return;
   if(e.button===2){dragging=false;return}
   if(e.button!==0)return;
-  advance(performance.now());
+  advanceInput(e);
   game.input.shoot=false;edgeX=edgeY=0;
 }
 function look(e){
@@ -212,11 +226,28 @@ function look(e){
   }
   const x=e.movementX||0,y=e.movementY||0;
   if(!x&&!y)return;
-  advance(performance.now());
-  const k=.022*DEG*prefs.sensitivity/zoomScale(game.player);
-  const p=game.player;
-  p.yaw=wrap(p.yaw+x*k);p.pitch=clamp(p.pitch-y*k,-1.547,1.547);
-  display.sway(x*k,y*k);
+  advanceInput(e);
+  turnView(game.player,x,y,prefs,display);
+}
+// Chromium reports the same mouse packet through the raw and compatibility
+// paths. Consume the raw samples in order, including turns just before a click.
+// A zero first raw packet is common when entering pointer lock.
+function rawMotion(e){
+  if(hostLocked||!running||!owned()||e.pointerType!=='mouse'||game.ended)return;
+  const samples=e.getCoalescedEvents?.();
+  if(samples?.length>1){
+    for(const sample of samples){
+      if(!sample.movementX&&!sample.movementY)continue;
+      look(sample);lastRaw=Math.max(lastRaw,sample.timeStamp,e.timeStamp);
+    }
+  }else if(e.movementX||e.movementY){
+    look(e);lastRaw=e.timeStamp;
+  }
+}
+function wheel(e){
+  if(!running||!live()||!prefs.wheelJump||e.deltaY<=0||e.ctrlKey||game.ended)return;
+  e.preventDefault();advanceInput(e);
+  if(!game.freeze&&game.player.ground)game.input.jump=true;
 }
 function frame(time){
   if(winHost&&!running)setTimeout(()=>requestAnimationFrame(frame),mode==='menu'?20:34);
@@ -239,11 +270,10 @@ function frame(time){
     display.render(game,mode,running?dt:Math.min((now-lastPaint)/1000,.1),now*.001,prefs);
     if(running)ui.render();
     lastPaint=now;refresh=false;
-    nframe++;
-  }
-  if(now-lastFps>525){
-    if(prefs.fps&&running)$('fpsValue').textContent=Math.round(nframe*1000/(now-lastFps))+' FPS';
-    lastFps=now;nframe=0;
+    if(prefs.fps&&running){
+      const status=meter.tick(now);
+      if(status!==$('fpsValue').textContent)$('fpsValue').textContent=status;
+    }
   }
 }
 function input(){
@@ -279,6 +309,7 @@ function input(){
         case 'fullscreen':hostFull=!!a;fullscreenChanged();break;
         case 'move':if(hostLocked)look({movementX:a,movementY:b});break;
         case 'scope':if(hostLocked){advance(performance.now());game.scope()}break;
+        case 'wheel':if(hostLocked&&prefs.wheelJump&&game.player.ground&&!game.freeze)game.input.jump=true;break;
         case 'mouse':if(hostLocked)(a?press:release)({button:0,target:canvas,preventDefault(){}});break;
         case 'key':if(hostLocked)(b?keyDown:keyUp)({code:a,preventDefault(){}});break;
       }
@@ -294,7 +325,11 @@ function input(){
   document.addEventListener('webkitpointerlockchange',syncLock);
   document.addEventListener('fullscreenchange',fullscreenChanged);
   document.addEventListener('webkitfullscreenchange',fullscreenChanged);
-  document.addEventListener('mousemove',e=>{if(!hostLocked)look(e)},{passive:true});
+  if('onpointerrawupdate' in window)document.addEventListener('pointerrawupdate',rawMotion,{passive:true});
+  document.addEventListener('mousemove',e=>{
+    if(!hostLocked&&(!owned()||e.timeStamp>lastRaw+.25))look(e);
+  },{passive:true});
+  window.addEventListener('wheel',wheel,{passive:false});
   canvas.addEventListener('mouseleave',()=>{edgeX=edgeY=0;if(free){firstMotion=true;game.input.shoot=false}});
   window.addEventListener('mousedown',press);
   window.addEventListener('mouseup',release);
@@ -310,7 +345,7 @@ function input(){
 async function setup(){
   display=new Display(canvas);await display.prepare();
   ui=new UI(prefs,game,display,sound);ui.round();input();
-  const now=performance.now();prev=now;lastFps=now;
+  const now=performance.now();prev=now;
   // Warm both renders before exposing the start button.
   display.render(game,'menu',.016,now*.001,prefs);
   display.render(game,'locked',.016,now*.001,prefs);
