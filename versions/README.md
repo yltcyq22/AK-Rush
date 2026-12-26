@@ -2,10 +2,12 @@
 
 按版本号从新到旧排列。日期是 GitHub 归档或发布的日期，不代表原始构建或首次发布的日期。
 
-10.7–10.9 和 1.0–10.1 历史构建归档正在上传；对应链接将在发布后生效。
+历史构建归档和最新版本可在 [Releases](https://github.com/yltcyq22/AK-Rush/releases) 下载；各版本的源码和构建情况见下表。
 
 | 版本 | 文件 | GitHub 归档日期 |
 | --- | --- | --- |
+| 10.11.1 | [Release：平台包及源码](https://github.com/yltcyq22/AK-Rush/releases/tag/v10.11.1) | 见 Release |
+| 10.11 | [Release：平台包及原版源码](https://github.com/yltcyq22/AK-Rush/releases/tag/v10.11) | 见 Release |
 | 10.10 | [Release：平台包及源码](https://github.com/yltcyq22/AK-Rush/releases/tag/v10.10) | 2026-12-24 |
 | 10.9 | [源码](src109.zip) · [历史构建归档](https://github.com/yltcyq22/AK-Rush/releases/tag/v10.7-10.9-archive) | 2026-12-24 |
 | 10.8 | [源码](src108.zip) · [历史构建归档](https://github.com/yltcyq22/AK-Rush/releases/tag/v10.7-10.9-archive) | 2026-12-24 |
