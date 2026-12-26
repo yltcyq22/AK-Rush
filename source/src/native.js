@@ -65,7 +65,7 @@ function begin(json,reset,newSession,now){
   cursor=previous=now;residual=0;active=true;held.clear();game.input=emptyInput();
   hud.tab=false;
   started=true;channels[0]=0;
-  if(reset||game.ended)restart();
+  if(reset||game.ended)restart(prefs.manualStart?'manual':false);
   return prefs.leanMode?mesh.leanCount:mesh.length/7;
 }
 function input(kind,x,y,time){
@@ -82,12 +82,16 @@ function input(kind,x,y,time){
   }else if(kind==='key'){
     if(x==='Tab'){hud.tab=!!y;return}
     if(y&&x==='KeyY'){restart(true);return}
+    if(y&&game.ended&&(x==='ArrowUp'||x==='ArrowDown'||x==='KeyR')){
+      if(prefs.review)game.splitReview(x==='KeyR'?0:x==='ArrowUp'?1:-1);
+      return;
+    }
     if(y&&(x==='ArrowLeft'||x==='ArrowRight')){
       if(prefs.review)game.browseReview(x==='ArrowRight'?1:-1);
       return;
     }
     if(y&&x==='KeyH'&&game.ended){game.pinned=!game.pinned;return}
-    if(y&&(x==='KeyT'||x==='Enter'&&game.ended)){restart();return}
+    if(y&&(x==='KeyT'||x==='Enter'&&game.ended)){restart(x==='KeyT'?'manual':false);return}
     if(y&&x==='KeyV'){game.scope();return}
     if(y&&(x==='Digit2'||x==='Digit3'||x==='Digit1'||x==='KeyQ')){game.weaponKey(x);return}
     if(y){held.add(x);if(x==='Space')game.input.jump=true;if(x==='KeyR')game.input.reload=true}

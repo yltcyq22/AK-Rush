@@ -3,6 +3,7 @@ import {ballistics,MAX_PASSES,downrange,through,armoredHit} from './ballistics.j
 export const STEP=.001, DEG=Math.PI/180, RELOAD=2.467, ROUND=30;
 export const DEFAULT_RECOIL=.5;
 export const KNIFE_SPEED=250,KNIFE_DRAW=.32,AK_DRAW=.55,SLASH=.44;
+export const TURN_THRESHOLD=10*DEG;
 export const guns={
   ak:{name:'AK-47',size:30,reload:RELOAD,interval:.100,draw:AK_DRAW,speed:MAX,tip:[0,.012,-.586]},
   deagle:{name:'沙鹰',size:7,reload:2.18,interval:.225,draw:.42,speed:230,tip:[0,.028,-.275]},
@@ -30,12 +31,16 @@ export const zoomScale=p=>!p.zoom&&!p.zoomTime?1:1/Math.tan(currentFov(p)*DEG*.5
 export function mouseGain(p,settings){
   if(!p.zoom&&!p.zoomTime)return 1;
   const k=zoomBlend(p),f=lerp(scopeFov(p),p.zoomFrom||90,k);
-  const one=zoomWeight(p,1,k)*40*((settings?.scope1??1)-1);
-  const two=zoomWeight(p,2,k)*10*((settings?.scope2??1)-1);
-  return (f+one+two)/90;
+  const one=zoomWeight(p,1,k),two=zoomWeight(p,2,k);
+  const a=settings?.scope1??1,b=settings?.scope2??1;
+  // Use the actual projection through the entire 50 ms zoom animation.
+  // Only contributing scopes matter, including during an interrupted zoom.
+  if((!one||a===MATCH_1)&&(!two||b===MATCH_2))return Math.tan(f*DEG*.5);
+  return (f+one*40*(a-1)+two*10*(b-1))/90;
 }
 // Equal small screen displacement near the crosshair for the same physical input.
 export const centerRatio=fov=>Math.tan(fov*DEG/2)*90/fov;
+const MATCH_1=centerRatio(40),MATCH_2=centerRatio(10);
 export function turnView(p,x,y,settings,scene){
   const k=.022*DEG*settings.sensitivity*mouseGain(p,settings);
   const dx=x*k,dy=y*k;
@@ -62,6 +67,10 @@ export const scopeBlur=p=>clamp(Math.max(p.focus/FOCUS,p.land/.185,
   p.ground?(speed(p)-speedLimit(p))/(topSpeed(p)-speedLimit(p)):1),0,1);
 export const readyToAim=p=>steady(p)&&!p.land&&!p.focus;
 export const stanceLabel=p=>!p.ground?'空中':p.land?'落地恢复':p.focus?'开镜恢复':!steady(p)?'移动中':p.duck===1?'蹲姿稳定':'已停稳';
+// Bolt readiness and scope accuracy are separate. A negative value hides
+// the strip, including while reloading or looking at the round summary.
+export const boltProgress=p=>p.weapon==='awp'&&p.cool>0&&p.mag>0&&!p.reload&&!p.draw
+  ?clamp(1-p.cool/guns.awp.interval,0,1):-1;
 export function person(id,name,x,z,yaw,primary='ak'){
   return {id,name,x,z,y:0,vx:0,vz:0,vy:0,yaw,pitch:0,ground:true,duck:0,hp:100,tag:0,land:0,
     recoil:id===0?DEFAULT_RECOIL:1,weapon:primary,primary,previous:'knife',zoomTime:0,zoom:0,rescope:0,focus:0,
@@ -193,7 +202,15 @@ function resolve(p,b){
   p.x+=nx*push;p.z+=nz*push;
   const dot=Math.min(0,p.vx*nx+p.vz*nz);p.vx-=dot*nx;p.vz-=dot*nz;
 }
+// The room hulls are static. At a two-wall contact, pushing into the corner
+// repeatedly can present the exact same input at 1000 Hz. Keep only one
+// expensive solution. Never match approximately or skip actor separation.
+let lastCorner=null;
 export function constrain(p){
+  const px=p.x,pz=p.z,py=p.y,vx=p.vx,vz=p.vz,q=lastCorner;
+  if(q&&q.px===px&&q.pz===pz&&q.py===py&&q.vx===vx&&q.vz===vz){
+    p.x=q.x;p.z=q.z;p.vx=q.outX;p.vz=q.outZ;return;
+  }
   if(Math.abs(p.x)>X-R){p.x=Math.sign(p.x)*(X-R);if(p.vx*p.x>0)p.vx=0}
   if(Math.abs(p.z)>Z-R){p.z=Math.sign(p.z)*(Z-R);if(p.vz*p.z>0)p.vz=0}
   // Solve the two contacts at a narrow throat together. Cancel pressure
@@ -211,7 +228,10 @@ export function constrain(p){
       for(const b of hulls){
         if(p.y<b.h-.0001&&Math.abs(p.x-b.x)<=b.extX+R&&Math.abs(p.z-b.z)<=b.extZ+R)resolve(p,b);
       }
-      if(Math.abs(p.x-x)+Math.abs(p.z-z)<1e-9)break;
+      if(Math.abs(p.x-x)+Math.abs(p.z-z)<1e-9){
+        if(pass>8)lastCorner={px,pz,py,vx,vz,x:p.x,z:p.z,outX:p.vx,outZ:p.vz};
+        break;
+      }
     }
   }
 }
@@ -222,7 +242,8 @@ export function move(p,dx,dz,walk,duck,jump,dt,emit){
     const v=speed(p),takeoff=Math.min(v,topSpeed(p)*1.1);
     if(takeoff<v){p.vx*=takeoff/v;p.vz*=takeoff/v}
     p.carry=0;p.vy=JUMP_IMPULSE;p.ground=false;p.jumpWait=.39;
-    if(!p.id)p.airTurn={start:takeoff,heading:takeoff>1?Math.atan2(p.vx,-p.vz):p.yaw,angle:0,gain:0,hold:0};
+    if(!p.id)p.airTurn={start:takeoff,heading:takeoff>1?Math.atan2(p.vx,-p.vz):p.yaw,angle:0,gain:0,hold:0,
+      base:0,peak:0,previous:0};
     emit?.('jump',p);
   }
   accelerate(p,dx,dz,walk,dt);
@@ -246,6 +267,16 @@ export function move(p,dx,dz,walk,duck,jump,dt,emit){
       const heading=Math.atan2(p.vx,-p.vz),turn=heading-a.heading;
       a.angle+=(turn>Math.PI?turn-2*Math.PI:turn<-Math.PI?turn+2*Math.PI:turn);
       a.heading=heading;
+      // Track direction of travel, not the camera. Require a full reversal
+      // threshold from the last extremum before opening another leg.
+      const leg=a.angle-a.base;
+      if(Math.abs(a.peak)<TURN_THRESHOLD||leg*Math.sign(a.peak)>Math.abs(a.peak)){
+        a.peak=leg;
+      }else if((a.peak-leg)*Math.sign(a.peak)>=TURN_THRESHOLD){
+        a.previous=a.peak;
+        a.base+=a.peak;
+        a.peak=a.angle-a.base;
+      }
     }
     a.gain=v-a.start;
     if(p.ground)a.hold=.68;

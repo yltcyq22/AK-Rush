@@ -25,16 +25,16 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     private var motionTimer: Timer?
     private var pendingX: Double = 0
     private var pendingY: Double = 0
-    private var rawX: Double = 0
-    private var rawY: Double = 0
-    private var rawAt: Double = -1
+    private var rawDevices = Set<ObjectIdentifier>()
+    private var rawRequested = true
+    private var usingRaw = false
     private var reloadCount = 0
     #if VERIFY
     private var displayTimer: Timer?
     #endif
     private var inputKeys: [UInt16: String] = [
         0: "KeyA", 1: "KeyS", 2: "KeyD", 3: "KeyF", 8:"KeyC", 13: "KeyW",
-        15:"KeyR", 17:"KeyT", 16:"KeyY", 4:"KeyH", 123:"ArrowLeft", 124:"ArrowRight", 35:"KeyP", 36:"Enter", 48:"Tab", 49:"Space",
+        15:"KeyR", 17:"KeyT", 16:"KeyY", 4:"KeyH", 123:"ArrowLeft", 124:"ArrowRight", 125:"ArrowDown", 126:"ArrowUp", 35:"KeyP", 36:"Enter", 48:"Tab", 49:"Space",
         53:"Escape", 76:"Enter", 12:"KeyQ", 18:"Digit1", 19:"Digit2", 20:"Digit3", 83:"Digit1", 84:"Digit2", 85:"Digit3", 9:"KeyV"
     ]
     private var modifiers: [UInt16: (NSEvent.ModifierFlags, String)] = [
@@ -165,21 +165,48 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
             return self.route(event)
         }
         NotificationCenter.default.addObserver(self,selector:#selector(mouseJoined(_:)),name:.GCMouseDidConnect,object:nil)
+        NotificationCenter.default.addObserver(self,selector:#selector(mouseLeft(_:)),name:.GCMouseDidDisconnect,object:nil)
         for mouse in GCMouse.mice() { setRawHandler(mouse) }
     }
     @objc func mouseJoined(_ notification:Notification){
         if let m=notification.object as? GCMouse { setRawHandler(m) }
     }
+    @objc func mouseLeft(_ notification:Notification){
+        guard let mouse=notification.object as? GCMouse else {return}
+        mouse.mouseInput?.mouseMovedHandler=nil
+        rawDevices.remove(ObjectIdentifier(mouse))
+        updateSource()
+    }
     private func setRawHandler(_ mouse:GCMouse){
+        guard let input=mouse.mouseInput else { return }
+        let id=ObjectIdentifier(mouse)
         mouse.handlerQueue = .main
-        mouse.mouseInput?.mouseMovedHandler = { [weak self] _,x,y in
-            guard let self=self,self.captured else { return }
-            self.rawAt=ProcessInfo.processInfo.systemUptime
-            if self.inMetal{
-                self.pendingX=0;self.pendingY=0
-                self.panel?.loop.send("move",Double(x),-Double(y))
-            }else{self.rawX+=Double(x);self.rawY-=Double(y)}
+        input.mouseMovedHandler = { [weak self] _,x,y in
+            guard let self=self,self.captured,self.usingRaw,self.rawDevices.contains(id) else {return}
+            self.rawMotion(Double(x),Double(y))
         }
+        rawDevices.insert(id)
+        updateSource()
+    }
+    // Select one stream per capture. Long pauses between flicks must never
+    // re-enable an AppKit copy of the first Game Controller movement.
+    private func updateSource(force:Bool=false){
+        guard captured else {return}
+        let next=rawRequested && !rawDevices.isEmpty
+        guard force || next != usingRaw else {return}
+        pendingX=0;pendingY=0
+        usingRaw=next
+        let source=usingRaw ? "raw":(rawRequested ? "fallback":"system")
+        command("'inputSource','\(source)'")
+    }
+    private func rawMotion(_ x:Double,_ y:Double){
+        guard captured,usingRaw else {return}
+        if inMetal {panel?.loop.send("move",x,-y)}
+        else {pendingX+=x;pendingY-=y}
+    }
+    private func systemMotion(_ x:Double,_ y:Double){
+        guard captured,!usingRaw else {return}
+        pendingX+=x;pendingY+=y
     }
     private func command(_ code:String){
         web.evaluateJavaScript("window.akHost && (window.akHost("+code+"),true)") { _,error in
@@ -197,11 +224,12 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
             RunLoop.main.add(timer,forMode:.common)
             motionTimer=timer
         }
+        let options=payload?["options"] as? String
+        let settings=options?.data(using:.utf8).flatMap { try? JSONSerialization.jsonObject(with:$0) as? [String:Any] }
+        rawRequested=settings?["rawInput"] as? Bool ?? payload?["rawInput"] as? Bool ?? true
         captured=true
-        if let options=payload?["options"] as? String,
-           let data=options.data(using:.utf8),
-           let prefs=try? JSONSerialization.jsonObject(with:data) as? [String:Any],
-           let panel=panel{
+        updateSource(force:true)
+        if let options=options,let prefs=settings,let panel=panel{
             let limit=prefs["fpsCap"] as? Int ?? 360
             let cap=[0,180,240,360].contains(limit) ? limit:360
             let enabled=(prefs["volume"] as? Double ?? 0)>0 && audio != nil
@@ -240,7 +268,7 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
                 panel?.isHidden=true
             }
         }
-        rawX=0;rawY=0;pendingX=0;pendingY=0;rawAt = -1
+        usingRaw=false;pendingX=0;pendingY=0
     }
     private func pause(){
         guard captured else { return }
@@ -258,9 +286,8 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     }
     private func flush(){
         guard captured else { return }
-        let raw = rawX != 0 || rawY != 0 || ProcessInfo.processInfo.systemUptime-rawAt<0.048
-        let x=raw ? rawX:pendingX, y=raw ? rawY:pendingY
-        rawX=0;rawY=0;pendingX=0;pendingY=0
+        let x=pendingX, y=pendingY
+        pendingX=0;pendingY=0
         if x != 0 || y != 0 {
             if inMetal{panel?.loop.send("move",x,y)}
             else{command("'move',\(x),\(y)")}
@@ -270,7 +297,7 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         guard captured, event.window == window || event.window == nil else { return event }
         switch event.type {
         case .mouseMoved,.leftMouseDragged,.rightMouseDragged,.otherMouseDragged:
-            pendingX+=Double(event.deltaX);pendingY+=Double(event.deltaY)
+            systemMotion(Double(event.deltaX),Double(event.deltaY))
         case .scrollWheel:
             if event.scrollingDeltaY<0 && event.momentumPhase.isEmpty {
                 flush()
@@ -308,7 +335,8 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     }
     func userContentController(_ userContentController:WKUserContentController,didReceive message:WKScriptMessage){
         guard message.frameInfo.isMainFrame,message.webView === web,web.url?.isFileURL==true else{return}
-        if let body=message.body as? [String:Any],body["action"] as? String=="metal"{capture(body);return}
+        if let body=message.body as? [String:Any],let action=body["action"] as? String,
+           action=="metal" || action=="capture" {capture(body);return}
         guard let action=message.body as? String else{return}
         switch action{
         case "pause":pause()
@@ -358,7 +386,8 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
             if let error=error {print("FAIL script",error);exit(3)}
             if let s=val as? String,s.hasPrefix("menu") {
                 print("READY",s)
-                if CommandLine.arguments.contains("--verify-buttons"){self.testScopeButtons()}
+                if CommandLine.arguments.contains("--verify-input"){self.testMouseRoute()}
+                else if CommandLine.arguments.contains("--verify-buttons"){self.testScopeButtons()}
                 else{self.testRound()}
             }else{
                 print("Loading",val ?? "-")
@@ -374,6 +403,77 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         let kind:NSEvent.EventType=right ? (down ? .rightMouseDown:.rightMouseUp) : (down ? .leftMouseDown:.leftMouseUp)
         guard let event=NSEvent.mouseEvent(with:kind, location:NSPoint(x:550,y:330),modifierFlags:control ? [.control]:[], timestamp:ProcessInfo.processInfo.systemUptime, windowNumber:window.windowNumber, context:nil,eventNumber:1,clickCount:1,pressure:1) else {exit(13)}
         if route(event) != nil {exit(14)}
+    }
+    // The test supplies distinct raw and AppKit deltas, then reads back the
+    // real native player's angles. No real mouse is captured or moved.
+    private func testMouseRoute(){
+        let device=ObjectIdentifier(self)
+        func readAngles(_ done:@escaping (Double,Double)->Void){
+            panel?.loop.check{state,_ in
+                guard let data=state.data(using:.utf8),
+                      let game=try? JSONSerialization.jsonObject(with:data) as? [String:Any],
+                      let p=game["player"] as? [String:Any],
+                      let yaw=p["yaw"] as? Double,let pitch=p["pitch"] as? Double
+                else {print("FAIL read angles",state.prefix(260));exit(61)}
+                done(yaw,pitch)
+            }
+        }
+        func check(_ source:String,_ next:@escaping ()->Void){
+            guard self.captured,self.inMetal,self.usingRaw==(source=="raw") else {print("FAIL route",source);exit(62)}
+            readAngles {x,y in
+                // Long enough to have re-enabled the former 48 ms fallback.
+                DispatchQueue.main.asyncAfter(deadline:.now()+0.075){
+                    self.systemMotion(7,3)
+                    self.flush()
+                    self.rawMotion(16,2)
+                    self.rawMotion(14,6)
+                    self.flush()
+                    readAngles{xx,yy in
+                        let gain=0.022*1.2*Double.pi/180
+                        let dx=atan2(sin(xx-x),cos(xx-x))/gain,dy=(yy-y)/gain
+                        guard abs(dx-(source=="raw" ? 30:7))<0.001,abs(dy-(source=="raw" ? 8: -3))<0.001
+                        else{print("FAIL duplicated or lost delta",source,dx,dy);exit(63)}
+                        self.web.evaluateJavaScript("document.getElementById('rawState').dataset.source"){value,_ in
+                            guard value as? String==source else{print("FAIL input label",value ?? "-");exit(64)}
+                            print("PASS Mac mouse",source,dx,dy)
+                            next()
+                        }
+                    }
+                }
+            }
+        }
+        web.evaluateJavaScript("document.querySelector('#start').click();true"){_,_ in
+            DispatchQueue.main.asyncAfter(deadline:.now()+0.3){
+                guard self.rawRequested else {exit(65)}
+                check("fallback"){
+                    self.systemMotion(91,84)
+                    self.rawDevices.insert(device)
+                    self.updateSource()
+                    check("raw"){
+                        self.rawDevices.remove(device)
+                        self.updateSource()
+                        check("fallback"){
+                            self.pause()
+                            DispatchQueue.main.asyncAfter(deadline:.now()+0.25){
+                                self.rawDevices.insert(device)
+                                let change="for(const id of ['settingsBtn','rawInput','apply','start'])document.getElementById(id).click();true"
+                                self.web.evaluateJavaScript(change){_,error in
+                                    if let error=error {print(error);exit(66)}
+                                    DispatchQueue.main.asyncAfter(deadline:.now()+0.3){
+                                        guard !self.rawRequested else {exit(67)}
+                                        check("system"){
+                                            self.releaseMouse()
+                                            print("PASS Mac raw opt-in, hotplug, duplicate filtering, user toggle and resumed round")
+                                            exit(0)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
     private func testScopeButtons(){
         let begin="document.querySelector('[data-primary=awp]').click();document.querySelector('#start').click();true"

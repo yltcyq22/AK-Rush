@@ -1,7 +1,7 @@
 import {bindShots} from './shotFiles.js';
 import {clamp,angle,wrap,MAX} from './arena.js';
-import {turnTip,statRows,modeName,recordCount,shotTip,shotColor,pierceTip,plotReview,reviewText,reviewColors,endNote} from './training.js';
-import {centerRatio,speed,speedLimit,readyToAim,scopeBlur,stanceLabel,sight,guns,DEFAULT_RECOIL} from './physics.js';
+import {turnTip,statRows,modeName,recordCount,shotTip,shotColor,pierceTip,plotReview,reviewText,reviewColor,endNote} from './training.js';
+import {boltProgress,centerRatio,speed,speedLimit,readyToAim,scopeBlur,stanceLabel,sight,guns,DEFAULT_RECOIL} from './physics.js';
 import {difficulties} from './match.js';
 import {aimScale,horizontalScale,crossShape} from './view.js';
 export const $=id=>document.getElementById(id);
@@ -15,8 +15,9 @@ export const clockText=s=>fmt(Math.floor(s/60))+':'+fmt(Math.floor(s)%60)+'.'+Ma
 const ratio=(v,t)=>t?Math.round(v/t*100)+'%':'—';
 const svg=(id,cls='')=>'<svg class="ic '+cls+'"><use href="#'+id+'"/></svg>';
 const palette=['#78ff79','#72f5ff','#fff','#ffe345','#ff699c'];
-const options=['airCoach','wheelJump','headOnly','leanMode','review','infinite','tracers','linkCross','coach','autoNext','leftHand','follow','marker','fps'];
-export const defaults={scope1:1,scope2:1,airCoach:true,wheelJump:false,behavior:0,headOnly:false,leanMode:false,review:true,count:5,primary:'ak',infinite:true,recoil:DEFAULT_RECOIL,tracers:true,viewMode:1,sensitivity:1.20,volume:.52,msaa:4,quality:window.akMetal?2:1,fpsCap:360,cross:5,crossY:5,crossBase:5,linkCross:true,color:0,level:1,coach:true,autoNext:true,marker:true,leftHand:false,follow:false,fps:true};
+const options=['rawInput','airCoach','wheelJump','headOnly','leanMode','review','infinite','tracers','linkCross','coach','autoNext','leftHand','follow','marker','fps'];
+const inputLabels={ready:'绕过系统鼠标加速',raw:'上次训练已使用原始输入',system:'使用系统鼠标输入',fallback:'暂不可用，已切回系统输入',unknown:'浏览器未确认原始输入'};
+export const defaults={rawInput:true,scope1:1,scope2:1,airCoach:true,wheelJump:false,behavior:0,headOnly:false,leanMode:false,review:true,count:5,primary:'ak',infinite:true,recoil:DEFAULT_RECOIL,tracers:true,viewMode:1,sensitivity:1.20,volume:.52,msaa:4,quality:window.akMetal?2:1,fpsCap:360,cross:5,crossY:5,crossBase:5,linkCross:true,color:0,level:1,coach:true,autoNext:true,marker:true,leftHand:false,follow:false,fps:true};
 const key='akRush.warehouse.01';
 export function load(){
   let saved={};
@@ -115,8 +116,18 @@ export class UI{
     see('pb',Number(t)>0);
     if(t)text($('pb').querySelector('span'),'最佳 '+Number(t).toFixed(2)+' s');
   }
+  // Show the last capture, not a prediction based on the user's preference.
+  inputSource(source){
+    const el=$('rawState');
+    el.dataset.source=source;
+    text(el,inputLabels[source]);
+  }
   refresh(){
     const p=this.prefs;
+    if(this.rawRequested!==p.rawInput){
+      this.rawRequested=p.rawInput;
+      this.inputSource(p.rawInput?'ready':'system');
+    }
     if(p.linkCross)p.crossBase=p.crossY=p.cross;
     for(const k of options)$(k).checked=p[k];
     $('behavior').value=p.behavior;
@@ -221,8 +232,9 @@ export class UI{
     plotReview(r,220,(x,y,u,v,w,c)=>{
       ctx.strokeStyle=color(c);ctx.lineWidth=w;ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(u,v);ctx.stroke();
     },(x,y,w,c)=>{ctx.fillStyle=color(c);ctx.fillRect(x-w/2,y-w/2,w,w)});
+    $('plotKey').classList.toggle('split',!!r.cut);
     $('plotKey').replaceChildren(...reviewText(r).map((s,i)=>{
-      const row=document.createElement('div');row.style.color=color(reviewColors[i]);row.textContent=s;return row;
+      const row=document.createElement('div');row.style.color=color(reviewColor(r,i));row.textContent=s;return row;
     }));
   }
   event(type,a,b,c,d,passes,detail){
@@ -232,7 +244,7 @@ export class UI{
       case 'review':this.drawReview(m);break;
       case 'equip':this.feedbackAt=-6;break;
       case 'accuracy':
-        if(a.recover||a.moved||!a.ok||a.bullet>1){
+        if(a.offset!=null||a.recover||a.moved||!a.ok||a.bullet>1){
           this.feedbackAt=m.clock;
           put('feedback',shotTip(a));$('feedback').style.color='#'+shotColor(a).toString(16);
         }
@@ -310,6 +322,9 @@ export class UI{
       el.bullets.style.transform='scaleX('+p.mag/gun.size+')';
       [...el.count.querySelectorAll('u')].forEach((u,i)=>u.classList.toggle('spent',i>=p.reserve));
     }
+    const bolt=g.ended?-1:boltProgress(p);
+    show(el.boltTrack,bolt>=0);
+    if(bolt>=0)el.boltBar.style.transform='scaleX('+bolt+')';
     const turn=s.airCoach&&!g.ended&&turnTip(p);
     const coach=s.coach&&!knife;
     show(el.stop,coach||!!turn);show(el.airGuide,!!turn);

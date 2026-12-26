@@ -1,6 +1,6 @@
 import {angle,wrap,clamp,MAX} from './arena.js';
-import {turnTip,statRows,modeName,shotTip,shotColor,pierceTip,plotReview,reviewText,reviewColors,endNote} from './training.js';
-import {speed,speedLimit,readyToAim,scopeBlur,stanceLabel,sight,guns} from './physics.js';
+import {turnTip,statRows,modeName,shotTip,shotColor,pierceTip,plotReview,reviewText,reviewColor,endNote} from './training.js';
+import {boltProgress,speed,speedLimit,readyToAim,scopeBlur,stanceLabel,sight,guns} from './physics.js';
 import {difficulties} from './match.js';
 import {aimScale,horizontalScale} from './view.js';
 import glyphs from '../mac/glyphs.json';
@@ -22,7 +22,7 @@ export class HUD{
     this.tip='';this.deadMask=0;this.feed=[];this.record=false;this.top='';
   }
   event(g,prefs,type,a,b,c,d,passes,detail){
-    if(type==='accuracy'&&(a.recover||a.moved||!a.ok||a.bullet>1)){
+    if(type==='accuracy'&&(a.offset!=null||a.recover||a.moved||!a.ok||a.bullet>1)){
       this.tipAt=g.clock;this.tipColor=shotColor(a);
       this.tip=shotTip(a);
     }
@@ -200,6 +200,11 @@ export class HUD{
       const q=w-62+7.7*j;this.line(q,h-64,q+4,h-81,4,white,j<p.reserve?1:.2)
     }
     for(let i=0;i<gun.size;i++)this.rect(w-187+i*150/gun.size,h-42,150/gun.size-1,5.1,gold,i<p.mag?1:.17);
+    const bolt=g.ended?-1:boltProgress(p);
+    if(bolt>=0){
+      this.rect(w-187,h-33,150,3,ink,.65);
+      this.rect(w-187,h-33,150*bolt,3,0x83e4d8);
+    }
     }
     const turn=s.airCoach&&!g.ended&&turnTip(p);
     if(turn||s.coach&&!knife){
@@ -218,8 +223,9 @@ export class HUD{
       const feedback=s.coach&&!knife&&alpha>0;
       if(turn){
         const top=h-(feedback?139:104);
-        this.rect(x-111,top,222,30,ink,.83);
-        this.label(turn,x,top+15,15,gold,.5);
+        const width=p.airTurn.previous?262:222;
+        this.rect(x-width/2,top,width,30,ink,.83);
+        this.label(turn,x,top+15,p.airTurn.previous?14:15,gold,.5);
       }
       if(feedback){
         this.rect(x-138,h-104,276,30,ink,.83*alpha);
@@ -269,7 +275,7 @@ export class HUD{
         this.rect(X,Y,208,208,0x0b131c);
         plotReview(r,208,(a,b,u,v,l,c)=>this.line(X+a,Y+b,X+u,Y+v,l,c),
           (a,b,w,c)=>this.rect(X+a-w/2,Y+b-w/2,w,w,c));
-        reviewText(r).forEach((s,i)=>this.label(s,x+45,Y+22+i*28+(i>=3?14:0),i?14:17,reviewColors[i]));
+        reviewText(r).forEach((s,i)=>this.label(s,x+38,Y+19+i*26+(i>=3?10:0),i?14:17,reviewColor(r,i)));
       }
       if(brake)this.label('末次'+shotTip(g.lastBrake),x,top+height-57-(wall?30:0),14,shotColor(g.lastBrake),.5);
       if(wall)this.label('末次穿射'+dot+pierceTip(wall),x,top+height-57,14,gold,.5);

@@ -131,7 +131,12 @@ export function circleBox(x,z,r,b){
   return dx*dx+dz*dz<r*r;
 }
 export function isFree(x,z,r=R){
-  return Math.abs(x)<=X-r&&Math.abs(z)<=Z-r&&!hulls.some(b=>circleBox(x,z,r,b));
+  if(!(Math.abs(x)<=X-r&&Math.abs(z)<=Z-r))return false;
+  for(const b of hulls){
+    if(Math.abs(x-b.x)>b.extX+r||Math.abs(z-b.z)>b.extZ+r)continue;
+    if(circleBox(x,z,r,b))return false;
+  }
+  return true;
 }
 // Slab test. Ray is a direction vector. For segment visibility maxT = 1.
 export function slab(x,y,z,dx,dy,dz,b,maxT=Infinity,pad=0,span=null){
@@ -186,13 +191,24 @@ export function slab(x,y,z,dx,dy,dz,b,maxT=Infinity,pad=0,span=null){
   if(span)span.exit=t1;
   return t0;
 }
-export function canSee(a,ay,b,by){
-  for(const box of hulls)if(slab(a.x,ay,a.z,b.x-a.x,by-ay,b.z-a.z,box,1)!==Infinity)return false;
+function clearSegment(a,ay,b,by,pad){
+  // Only visit boxes touched by the segment's bounds. Expanding both local
+  // axes by pad moves the corner of a rotated rectangle by at most sqrt(2)*pad.
+  const margin=Math.SQRT2*pad+1e-8;
+  const left=Math.min(a.x,b.x)-margin,right=Math.max(a.x,b.x)+margin;
+  const near=Math.min(a.z,b.z)-margin,far=Math.max(a.z,b.z)+margin;
+  const dx=b.x-a.x,dy=by-ay,dz=b.z-a.z;
+  for(const box of hulls){
+    if(box.x-box.extX>right||box.x+box.extX<left||box.z-box.extZ>far||box.z+box.extZ<near)continue;
+    if(slab(a.x,ay,a.z,dx,dy,dz,box,1,pad)!==Infinity)return false;
+  }
   return true;
 }
+export function canSee(a,ay,b,by){
+  return clearSegment(a,ay,b,by,0);
+}
 export function pathFree(a,b,r=R+.045){
-  for(const box of hulls)if(slab(a.x,.3,a.z,b.x-a.x,0,b.z-a.z,box,1,r)!==Infinity)return false;
-  return true;
+  return clearSegment(a,.3,b,.3,r);
 }
 export function surfaceNormal(b,x,y,z){
   if(!b||Math.abs(y-b.h)<1e-8)return [0,1,0];
