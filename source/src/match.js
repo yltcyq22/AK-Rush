@@ -57,12 +57,15 @@ export class Match {
   reset(repeat=false){
     // Do not let shots, time spent in a duel or retries reroll the next start.
     const replay=this.freeze>0&&repeat===true&&this.previousRound;
-    this.previousRound=repeat==='auto'?{seed:this.roundSeed,central:this.central}:null;
+    this.previousRound=repeat==='auto'?{seed:this.roundSeed,central:this.central,skip:this.skipStart}:null;
     if(replay){
-      this.roundSeed=replay.seed;this.central=replay.central;
+      this.roundSeed=replay.seed;this.central=replay.central;this.skipStart=replay.skip;
     }else if(repeat!==true||this.roundSeed==null){
       this.roundSeed=(this.seeds()*4294967296)>>>0;
-      this.central=!this.session.rounds;
+      // A manual T always changes marks, even before completing round one.
+      // Keep the excluded mark with the seed so Y replays the same draw.
+      this.skipStart=repeat==='manual'?(this.startIndex??-1):-1;
+      this.central=repeat!=='manual'&&!this.session.rounds;
     }
     const rng=randomStream(this.roundSeed);
     this.rng=randomStream(this.roundSeed^0x719ac3);
@@ -73,7 +76,11 @@ export class Match {
     this.freeze=FREEZE_TICKS;
     this.clock=0;this.ended=false;this.win=false;this.after=0;this.stats=makeStats();
     this.lastShot=null;this.attempt=null;this.lastEnemy=null;this.lastNoise=null;this.noiseTime=-10;
-    const start=!this.central?starts[Math.floor(rng()*starts.length)]:spawn;
+    const skip=this.skipStart;
+    let mark=this.central?0:Math.floor(rng()*(starts.length-(skip>=0?1:0)));
+    if(skip>=0&&mark>=skip)mark++;
+    this.startIndex=mark;
+    const start=this.central?spawn:starts[mark];
     this.player=person(0,'YOU',start.x,start.z,start.yaw,this.primary);this.player.pitch=start.pitch;this.player.recoil=this.recoil;
     this.player.infinite=!!this.infinite;
     this.lanes=[Infinity,Infinity];this.origin={x:start.x,z:start.z};
@@ -83,10 +90,13 @@ export class Match {
     // position between sides. HUD IDs remain consecutive for every count.
     const slots=this.count===5?[0,1,2,3,4]:this.count===3?[0,2,4]:side>0?[0,2,3,4]:[0,1,2,4];
     this.bots=slots.map((i,index)=>{
-      // At the centre mark the extreme left reserve would already show
-      // a shoulder as the player clears the box. Use the sheltered mark.
+      // Still draw the random mark. Keep guards, route jitter and timing RNG
+      // independent of whether this particular sightline needs extra cover.
       const laneStarts=opponents[i],pick=Math.floor(rng()*laneStarts.length);
-      const {x,z,yaw}=laneStarts[i===1&&start.x<1?1:pick];
+      const waiting=this.behavior!==2;
+      const coverLeft=i===1&&(start.x<1||(waiting&&start===starts[1]));
+      const coverRight=i===3&&waiting&&start===starts[4];
+      const {x,z,yaw}=laneStarts[coverLeft?1:coverRight?0:pick];
       const via=entries[i].slice(2);
       const reinforcement=i===1||i===3;
       const b=person(index+1,['KILO','ECHO','NOVA','ONIX','RIFT'][i],x,z,yaw);
@@ -116,6 +126,12 @@ export class Match {
     if(!this.ended||!this.summary||this.summary.total<=1)return;
     this.pinned=true;
     this.summary=this.review.result(delta);
+    this.emit('review');
+  }
+  splitReview(delta){
+    if(!this.ended||!this.summary||!this.review.changeSplit(delta))return;
+    this.pinned=true;
+    this.summary=this.review.result();
     this.emit('review');
   }
   finish(win){
@@ -251,6 +267,7 @@ export class Match {
     if(isUser){
       this.makeNoise(p);s.shots++;
       const stop=this.attempt,prior=this.lastShot;
+      const newStop=stop&&!stop.scored&&stop.reached;
       if(first){
         s.first++;if(contacts.length)s.openHits++;
         if(ok&&!recover)s.good++;
@@ -267,9 +284,10 @@ export class Match {
           this.lastBrake=this.lastShot;
         }
       }
-      this.review.add(p,ray,contacts.length>0);
-      // Update on a change of state, including a brake within a single spray.
-      if(first||prior?.ok!==ok||prior?.ground!==p.ground||prior?.recover!==recover)this.emit('accuracy',this.lastShot);
+      this.review.add(p,ray,contacts.length>0,contacts[0]?.target.id||0);
+      // Two accurate shots may straddle a fresh strafe and brake. Report that
+      // first settled shot once even when the AK burst has not reset.
+      if(newStop||first||prior?.ok!==ok||prior?.ground!==p.ground||prior?.recover!==recover)this.emit('accuracy',this.lastShot);
     }
     // Count an accurate shot once even if it hits more than one opponent.
     if(isUser&&contacts.length)s.hits++;
@@ -295,6 +313,12 @@ export class Match {
       if(target.hp<=0)this.emit('kill',p,target,zone,passes);
     }
     if(contacts.length&&(isUser?s.kills>=this.bots.length:this.player.hp<=0))this.finish(isUser);
+    // Resolve the final shot (including collateral kills) before testing
+    // exhaustion. A knife is still a valid fallback outside head-only mode.
+    if(isUser&&this.headOnly&&!this.ended&&!p.infinite&&!p.mag&&!p.reserve){
+      const spare=p.holster[p.weapon==='deagle'?p.primary:'deagle'];
+      if(!spare?.mag&&!spare?.reserve)this.finish(false);
+    }
   }
   step(){
     const dt=STEP;
@@ -379,7 +403,10 @@ export class Match {
     }
     if(t<a.wake)return;
     const d=dist(p,b), dt=STEP;
-    const inSight=canSee(b,eye(b),p,eye(p))||canSee(b,eye(b),p,eye(p)-.31);
+    // Floor-level obstacles are solid from the ground up, so a blocked
+    // eye ray also blocks the lower chest. Keep both probes at elevation.
+    const inSight=canSee(b,eye(b),p,eye(p))||
+      ((p.y>0||b.y>0)&&canSee(b,eye(b),p,eye(p)-.31));
     const visible=inSight&&(Math.abs(wrap(angle(b,p)-b.yaw))<1.71||d<2.25||b.hurt>.2||t-this.noiseTime<.26);
     if(!b.mag&&reload(b)){this.emit('reload',b);a.shots=0;}
     let dx=0,dz=0,duck=false,lookAt=null;

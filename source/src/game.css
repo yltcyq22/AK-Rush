@@ -26,6 +26,8 @@ header,footer{position:absolute;left:var(--side);right:var(--side);display:flex;
 header{top:var(--ys)}
 .brand{display:flex;align-items:center;font-size:clamp(18px,1.55vw,26px);font-weight:800;letter-spacing:.105em;gap:.68em;text-shadow:0 2px 6px #08132344}
 .brand .ic{height:1.72em;width:1.72em}
+.brand small{letter-spacing:.025em;color:#c4d0da;font:700 .8em/1 Figures;white-space:nowrap}
+@media(max-width:510px){.brand small{display:none}}
 nav{display:flex;gap:8px;align-items:center}
 nav button,#dismiss{height:43px;min-width:43px;padding:0 11px;background:#101921a1;border:1px solid #ffffff3d;backdrop-filter:blur(9px);border-radius:5px;font-size:14px;font-weight:650}
 nav #settingsBtn{padding:0 17px;letter-spacing:.03em}
@@ -80,6 +82,10 @@ body[data-mode="paused"] #front{backdrop-filter:blur(4px);background:linear-grad
 .ammoMode{cursor:pointer}
 .ammoMode span{margin-left:auto;color:var(--muted);font-size:12px;font-weight:450;text-align:right}
 .ammoMode input{flex:none}
+.rawRow{white-space:nowrap}
+.rawRow #rawState{white-space:normal;line-height:1.45}
+#rawState[data-source=raw]{color:#77e5c7}
+#rawState:is([data-source=fallback],[data-source=unknown]){color:#ffca67}
 .instruction p+b{display:block;margin-top:12px}
 .slider{width:68%;display:flex;align-items:center;gap:17px}
 input[type=range]{accent-color:var(--gold);flex:1;min-width:55px;cursor:pointer;height:4px}
@@ -172,6 +178,8 @@ input[type=checkbox]:checked{background:var(--gold)}input[type=checkbox]:checked
 .hpTrack b{transition:transform .09s}.hpTrack{mask-image:repeating-linear-gradient(90deg,#000 0 calc(10% - 1.5px),transparent calc(10% - 1.5px) 10%)}
 .ammoTrack b{background:var(--gold)}.ammoTrack{mask-image:repeating-linear-gradient(90deg,#000 0 calc(var(--roundWidth,3.333333%) - 1px),transparent calc(var(--roundWidth,3.333333%) - 1px) var(--roundWidth,3.333333%))}
 .low #med,.low #count b,.low .track{color:#ff6c4c}.low .ammoTrack b{background:currentColor}
+#boltTrack{position:absolute;right:0;top:100%;margin-top:.075em;height:clamp(2px,.32vh,5px);background:#101923a6}
+#boltBar{background:#83e4d8}
 .stop{position:absolute;bottom:var(--bottom);left:50%;transform:translateX(-50%);display:flex;align-items:center;flex-direction:column;--speed:var(--good);font-size:clamp(12px,1.55vh,19px)}
 .speedPanel,.velocityLabel{display:flex;align-items:center}.speedPanel{gap:.85em}.speedPanel kbd{border-color:#ffffff94;color:#e6e6e7;opacity:.8;font-size:.93em;background:#1018238f;text-shadow:none;font-weight:700;width:2.07em;height:2.07em}.speedPanel kbd.on{color:#1c2329;background:#fff;opacity:1}
 .velocity{width:10em;position:relative}.velocityLabel{gap:.31em;line-height:1;margin-bottom:.48em;font-family:Figures,Arial}
@@ -281,8 +289,10 @@ footer .bindings{gap:clamp(10px,1.48vw,30px)}
 #plot{background:#0b131ce0;border:1px solid #354451;width:min(30vh,210px,36vw);height:auto;border-radius:3px}
 #plotKey{line-height:1.9;font-size:13px;font-variant-numeric:tabular-nums;white-space:nowrap}
 #plotKey div:first-child{font-weight:800;font-size:16px}
-#plotKey div:nth-child(3){margin-bottom:12px}
+#plotKey div:nth-child(3){margin-bottom:8px}
+#plotKey div:nth-child(7){margin-top:5px;font-size:12px;font-weight:650}
 #plotKey div:nth-child(4):before,#plotKey div:nth-child(5):before{display:inline-block;content:"";width:16px;height:2px;vertical-align:middle;background:currentColor;margin-right:7px}
+#plotKey.split div:nth-child(6):before{display:inline-block;content:"";width:16px;height:2px;vertical-align:middle;background:currentColor;margin-right:7px}
 #brakeResult,#wallResult{font-size:13px;margin-bottom:12px;color:var(--goldHi)}
 #sessionData>span{padding:clamp(4px,1.25vh,13px) 0;gap:4px}
 #sessionData b{font-size:clamp(19px,3.9vh,32px)}

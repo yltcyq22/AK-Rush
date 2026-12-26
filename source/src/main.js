@@ -13,8 +13,9 @@ let display,ui,mode='loading',ready=false,running=false,asking=false,epoch=0,fre
 let simTime=0,budget=0,prev=0,lastPaint=-300,refresh=true,nextPaint=0;
 const host=location.protocol==='file:'&&window.webkit?.messageHandlers?.akRush;
 let hostLocked=false,hostFull=false,metalPlaying=false;
+let pointerSource='system',rawPackets=false;
 const embedded=window!==window.top&&window.origin==='null';
-let firstMotion=false,edgeX=0,edgeY=0,freeHint=0,lastRaw=-Infinity;
+let firstMotion=false,edgeX=0,edgeY=0,freeHint=0;
 const live=()=>mode==='active'||mode==='locked';
 const owned=()=>hostLocked||document.pointerLockElement===canvas||document.webkitPointerLockElement===canvas;
 function setMode(next){
@@ -31,7 +32,7 @@ function emit(type,...args){
 const game=new Match(emit);
 game.configure(prefs);game.reset();
 function clearInput(){
-  game.input=emptyInput();held.clear();lastRaw=-Infinity;dragging=false;edgeX=edgeY=0;
+  game.input=emptyInput();held.clear();dragging=false;edgeX=edgeY=0;
   ui?.tab(false);
 }
 function startRound(repeat=false){
@@ -71,6 +72,8 @@ function menu(){
 }
 function resume(useFree=false){
   if(!ready)return;
+  if(useFree)ui.inputSource(prefs.rawInput?'fallback':'system');
+  else if(!host)ui.inputSource(pointerSource);
   asking=false;
   if(mode==='menu'||game.ended){startRound()}else clearInput();
   firstMotion=useFree;free=useFree;simTime=performance.now();budget=0;running=true;
@@ -78,30 +81,42 @@ function resume(useFree=false){
 }
 async function requestControl(restart=false){
   if(!ready||asking||!$('prefs').hidden)return;
-  if(live()&&owned()){if(restart)startRound();return}
-  if(restart&&mode==='paused')startRound();
+  if(live()&&owned()){if(restart)startRound('manual');return}
+  if(restart&&mode==='paused'&&!(host&&window.akMetal))startRound('manual');
   const serial=++epoch;
+  rawPackets=false;
   asking=true;
   if(host&&window.akMetal){
-    host.postMessage({action:'metal',customShots:sound.clipPayload()||null,options:JSON.stringify({...prefs,customAWP:!!sound.custom.awp,customAK:!!sound.custom.rifle}),reset:restart||mode==='menu'||game.ended||!!game.nativeRestart,fresh:mode==='menu'||!!game.nativeRestart});
+    host.postMessage({action:'metal',customShots:sound.clipPayload()||null,options:JSON.stringify({...prefs,manualStart:restart,customAWP:!!sound.custom.awp,customAK:!!sound.custom.rifle}),reset:restart||mode==='menu'||game.ended||!!game.nativeRestart,fresh:mode==='menu'||!!game.nativeRestart});
     setTimeout(()=>{if(asking&&epoch===serial){asking=false;host.postMessage('release');notice('请点按游戏窗口后重试')}},2500);
     return;
   }
   sound.unlock();
   if(host){
-    host.postMessage('capture');
+    host.postMessage({action:'capture',rawInput:prefs.rawInput});
     setTimeout(()=>{if(asking&&epoch===serial){asking=false;host.postMessage('release');notice('请点按游戏窗口后重试')}},950);
     return;
   }
   const lock=canvas.requestPointerLock||canvas.webkitRequestPointerLock;
   if(!lock||embedded){resume(true);return}
   const tryLock=async raw=>{
-    const result=raw?lock.call(canvas,{unadjustedMovement:true}):lock.call(canvas);
-    if(result&&typeof result.then==='function')await result;
+    // Older engines can silently ignore the options dictionary. Require
+    // both a read of the option and a resolved lock promise to confirm it.
+    let read=false;
+    pointerSource=raw?'unknown':prefs.rawInput?'fallback':'system';
+    const result=raw?lock.call(canvas,{get unadjustedMovement(){read=true;return true}}):lock.call(canvas);
+    if(result&&typeof result.then==='function'){
+      await result;
+      if(read&&serial===epoch){
+        pointerSource='raw';
+        if(owned())ui.inputSource(pointerSource);
+      }
+    }
   };
   try{
-    try{await tryLock(true)}catch(e){
+    try{await tryLock(prefs.rawInput)}catch(e){
       if(serial!==epoch)return;
+      if(!prefs.rawInput)throw e;
       if(!owned())await tryLock(false);
     }
     if(serial!==epoch)return;
@@ -120,7 +135,7 @@ function syncLock(){
   if(!ready)return;
   if(owned()){
     if(asking)resume(false);
-    else if(free&&live()){free=false;setMode('locked')}
+    else if(free&&live()){free=false;ui.inputSource(pointerSource);setMode('locked')}
     else if(!live())clearLock();
   }else if(mode==='locked'&&running)pause();
 }
@@ -135,7 +150,7 @@ async function full(){
 function fullscreenChanged(){
   const yes=hostFull||document.fullscreenElement||document.webkitFullscreenElement;
   $('fullBtn').querySelector('use').setAttribute('href',yes?'#compress':'#expand');
-  $('fullBtn').title=yes?'退出全屏 F':'全屏 F';$('fullBtn').setAttribute('aria-label',$('fullBtn').title);
+  $('fullBtn').title=yes?'退出全屏':'全屏';$('fullBtn').setAttribute('aria-label',$('fullBtn').title);
   display.resize();refresh=true;
 }
 function readKeys(){
@@ -145,7 +160,7 @@ function readKeys(){
   i.walk=held.has('ShiftLeft')||held.has('ShiftRight');
   i.duck=held.has('KeyC')||held.has('ControlLeft')||held.has('ControlRight');
 }
-const keys=new Set(['Digit1','Digit2','Digit3','KeyV','KeyQ','KeyA','KeyW','KeyS','KeyD','ControlLeft','ControlRight','ShiftLeft','ShiftRight','KeyC','KeyR','KeyT','KeyY','KeyH','ArrowLeft','ArrowRight','Space','KeyP','KeyF','Tab','Enter','Escape']);
+const keys=new Set(['Digit1','Digit2','Digit3','KeyV','KeyQ','KeyA','KeyW','KeyS','KeyD','ControlLeft','ControlRight','ShiftLeft','ShiftRight','KeyC','KeyR','KeyT','KeyY','KeyH','ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Space','KeyP','Tab','Enter','Escape']);
 // Input event timestamps can precede delivery by several ms on busy frames.
 // Native host and synthetic events without a compatible clock use arrival time.
 function advanceInput(e){
@@ -160,7 +175,8 @@ function keyDown(e){
     if(k==='Enter'&&e.target?.tagName==='INPUT'){e.preventDefault();e.target.blur();ui.settings(false)}
     return;
   }
-  if(k==='KeyF'&&!e.repeat){e.preventDefault();full();return}
+  // F has no action. Block browser Find when pressing F while crouched.
+  if(k==='KeyF'){if(live())e.preventDefault();return}
   if(!live()){
     if(k==='Enter'&&(!e.target?.matches?.('button:focus-visible')||e.target?.id==='start')&&!e.repeat){e.preventDefault();requestControl();return}
     if(mode==='paused'&&k==='KeyT'&&!e.repeat){e.preventDefault();requestControl(true)}
@@ -171,12 +187,16 @@ function keyDown(e){
   advanceInput(e);
   if(k==='Escape'||k==='KeyP'){pause();return}
   if(k==='KeyY'){startRound(true);return}
+  if(game.ended&&(k==='ArrowUp'||k==='ArrowDown'||k==='KeyR')){
+    if(prefs.review)game.splitReview(k==='KeyR'?0:k==='ArrowUp'?1:-1);
+    return;
+  }
   if(k==='ArrowLeft'||k==='ArrowRight'){
     if(prefs.review)game.browseReview(k==='ArrowRight'?1:-1);
     return;
   }
   if(k==='KeyH'&&game.ended){game.pinned=!game.pinned;return}
-  if(k==='KeyT'||(k==='Enter'&&game.ended)){startRound();return}
+  if(k==='KeyT'||(k==='Enter'&&game.ended)){startRound(k==='KeyT'?'manual':false);return}
   if(k==='Tab'){ui.tab(true);return}
   if(k==='KeyV'){game.scope();return}
   if(k==='KeyQ'||k==='Digit2'||k==='Digit3'||k==='Digit1'){game.weaponKey(k);return}
@@ -186,6 +206,7 @@ function keyDown(e){
 }
 function keyUp(e){
   if(!ready||!live())return;
+  if(e.code==='KeyF'){e.preventDefault();return}
   if(keys.has(e.code))e.preventDefault();
   advanceInput(e);
   if(e.code==='Tab')ui.tab(false);
@@ -229,23 +250,25 @@ function look(e){
   advanceInput(e);
   turnView(game.player,x,y,prefs,display);
 }
-// Chromium reports the same mouse packet through the raw and compatibility
-// paths. Consume the raw samples in order, including turns just before a click.
-// A zero first raw packet is common when entering pointer lock.
+// Prefer one stream for the lifetime of this lock, even across round resets.
+// A delayed compatibility event can carry a different timestamp. A zero
+// first packet is common and must not suppress mousemove-only devices.
 function rawMotion(e){
-  if(hostLocked||!running||!owned()||e.pointerType!=='mouse'||game.ended)return;
+  if(hostLocked||pointerSource!=='raw'||!running||!owned()||e.pointerType!=='mouse'||game.ended)return;
   const samples=e.getCoalescedEvents?.();
   if(samples?.length>1){
     for(const sample of samples){
       if(!sample.movementX&&!sample.movementY)continue;
-      look(sample);lastRaw=Math.max(lastRaw,sample.timeStamp,e.timeStamp);
+      rawPackets=true;look(sample);
     }
   }else if(e.movementX||e.movementY){
-    look(e);lastRaw=e.timeStamp;
+    rawPackets=true;look(e);
   }
 }
 function wheel(e){
-  if(!running||!live()||!prefs.wheelJump||e.deltaY<=0||e.ctrlKey||game.ended)return;
+  if(!running||!live()||!prefs.wheelJump||e.deltaY<=0||game.ended)return;
+  // A pinch can synthesize ctrl+wheel without a physical crouch key.
+  if(e.ctrlKey&&(!owned()||!(held.has('ControlLeft')||held.has('ControlRight'))))return;
   e.preventDefault();advanceInput(e);
   if(!game.freeze&&game.player.ground)game.input.jump=true;
 }
@@ -286,6 +309,9 @@ function input(){
   if(host){
     window.akHost=(type,a,b)=>{
       switch(type){
+        case 'inputSource':
+          if((asking||hostLocked)&&['raw','system','fallback'].includes(a))ui.inputSource(a);
+          break;
         case 'metal':
           if(!asking){host.postMessage('release');return}
           asking=false;metalPlaying=true;hostLocked=true;running=false;game.nativeRestart=false;
@@ -327,7 +353,7 @@ function input(){
   document.addEventListener('webkitfullscreenchange',fullscreenChanged);
   if('onpointerrawupdate' in window)document.addEventListener('pointerrawupdate',rawMotion,{passive:true});
   document.addEventListener('mousemove',e=>{
-    if(!hostLocked&&(!owned()||e.timeStamp>lastRaw+.25))look(e);
+    if(!hostLocked&&(!rawPackets||!owned()))look(e);
   },{passive:true});
   window.addEventListener('wheel',wheel,{passive:false});
   canvas.addEventListener('mouseleave',()=>{edgeX=edgeY=0;if(free){firstMotion=true;game.input.shoot=false}});

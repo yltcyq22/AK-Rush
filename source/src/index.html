@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#11171f">
-<title>AK RUSH 急停训练</title>
+<title>AK RUSH __RELEASE__ · 急停训练</title>
 <style>/*FONTS*//*CSS*/</style>
 </head>
 <body data-mode="loading">
@@ -59,6 +59,7 @@
     <div id="weapon"><svg class="ic"><use href="#ak"/></svg><span id="gunLabel">AK-47</span></div>
     <div id="count"><b id="ammo">30</b><i></i><strong id="storage">∞</strong><em hidden><u></u><u></u><u></u></em></div>
     <span id="magTrack" class="track ammoTrack"><b id="bullets"></b></span>
+    <span id="boltTrack" class="track" aria-label="AWP 拉栓进度" hidden><b id="boltBar"></b></span>
   </div>
   <div id="reloading" hidden><span id="rTitle">换弹中</span><div><i id="rBar"></i></div></div>
   <div id="end" hidden><div class="resultBox">
@@ -71,9 +72,9 @@
 </section>
 <section id="front" hidden>
   <header>
-    <div class="brand"><svg class="ic brandic"><use href="#logo"/></svg><span>急停训练场</span></div>
+    <div class="brand"><svg class="ic brandic"><use href="#logo"/></svg><span>急停训练场</span><small>v__RELEASE__</small></div>
     <nav><button id="soundBtn" title="静音" aria-label="静音"><svg class="ic"><use href="#sound"/></svg></button>
-    <button id="fullBtn" title="全屏 F" aria-label="全屏"><svg class="ic"><use href="#expand"/></svg></button>
+    <button id="fullBtn" title="全屏" aria-label="全屏"><svg class="ic"><use href="#expand"/></svg></button>
     <button id="settingsBtn" title="训练设置"><svg class="ic"><use href="#cog"/></svg><span>设置</span></button></nav>
   </header>
   <div class="intro">
@@ -114,6 +115,7 @@
       <div class="setrow"><label for="behavior">机器人打法</label><select id="behavior"><option value="0">正常拉枪</option><option value="1">主动前压</option><option value="2">原地架点</option></select></div>
       <label class="setrow ammoMode">仅爆头<span>双方只有击中头部才造成伤害</span><input type="checkbox" id="headOnly"></label>
       <div class="setrow"><label for="sensitivity">鼠标灵敏度</label><div class="slider"><input id="sensitivity" type="range" min="0.05" max="5" step="0.01"><input type="number" aria-label="灵敏度数值" id="sensNumber" min="0.01" max="15" step="0.01" value="1.20"></div></div>
+      <label class="setrow ammoMode rawRow" title="直接读取鼠标位移，绕过系统指针加速。更改后在开始或继续训练时生效。">原始输入<span id="rawState" role="status">绕过系统鼠标加速</span><input type="checkbox" id="rawInput" aria-label="原始输入" aria-describedby="rawState" checked></label>
       <details id="scopeOptions">
         <summary>AWP 开镜灵敏度<span id="scopeValues"></span></summary>
         <div class="scopeInputs">
@@ -122,7 +124,7 @@
           <button id="scopeMatch" type="button">中心等速</button>
           <button id="scopeDefault" type="button">默认</button>
         </div>
-        <p>倍率叠加在鼠标灵敏度上。中心等速让小幅甩动时准星附近的画面位移接近腰射，适合从步枪切到狙击枪练习。</p>
+        <p>中心等速让开镜、切倍和退镜时的准星附近位移接近腰射。自定义倍率分别控制两档灵敏度。</p>
       </details>
       <div class="setrow"><label for="recoil">AK 后坐力</label><div class="slider"><input type="range" id="recoil" min="0.25" max="1" step="0.05" value="0.5"><output id="recoilText" for="recoil">0.50×</output></div></div>
       <label class="setrow ammoMode">无限子弹<span>开火不扣弹，AWP 仍需拉栓</span><input type="checkbox" id="infinite" checked></label>
@@ -156,9 +158,9 @@
         <label><input type="checkbox" id="wheelJump">滚轮下跳</label>
         <label><input type="checkbox" id="airCoach">旋转跳提示</label>
       </div>
-      <div class="instruction"><b>旋转跳</b><p>按 W 助跑，按空格起跳后松开 W。按住 A 向左转鼠标，或按住 D 向右转。速度条上方显示实际移动方向转过的角度和速度变化。中途换向时同时切换方向键。</p><b>同点重练与复盘</b><p>Y 重练相同的出生点与路线，T 换一局。结算时按 H 暂停或恢复自动下一局。按 ← / → 翻看各组 AK 弹着点，每页 30 发。翻页自动暂停，方向以每组第一枪为原点。改打法或仅爆头会开始新训练。</p><b>急停与蹲扫</b><p>松开 A，短按 D，反向同理。持 AK 蹲稳后可按住方向键移动，地速最高 73.1 u/s，和原地蹲扫一样准。沙鹰按次点射。AWP 右键或 V 切换两档倍率，再按一次退镜。开镜后 100 毫秒恢复精度，Q 切回上一把武器。</p>
+      <div class="instruction"><b>旋转跳</b><p>按 W 助跑，按空格起跳后松开 W。按住 A 向左转鼠标，或按住 D 向右转。速度条上方显示实际移动方向转过的角度和速度变化。中途换向时同时切换方向键。S 跳会分别显示最近两段转角。</p><b>同点重练与复盘</b><p>Y 重练相同的出生点与路线，T 换出生点。结算时按 H 暂停或恢复自动下一局。按 ← / → 翻看各组 AK 弹着点，每页 30 发。本页至少 4 发时，按 ↑ 或 ↓ 开启转火分段，再按 ↑ 推迟切分点，↓ 提前，R 还原。翻页和分段会暂停计时。改打法或仅爆头会开始新训练。</p><b>急停与蹲扫</b><p>松开 A，短按 D，反向同理。持 AK 蹲稳后可按住方向键移动，地速最高 73.1 u/s，和原地蹲扫一样准。沙鹰按次点射。AWP 右键或 V 切换两档倍率，再按一次退镜。弹量下方的青色细条显示拉栓进度。开镜后 100 毫秒恢复精度，Q 切回上一把武器。</p>
         <b>穿射</b><p>白箱的金属包边比混凝土面更难穿透。子弹斜穿的路径越长，伤害越低。穿过前排敌人也会损失伤害。开启命中提示可查看穿射伤害。</p>
-        <div class="bindings"><span><kbd>Shift</kbd>静步</span><span><kbd>Ctrl / C</kbd>蹲下</span><span><kbd>空格</kbd>跳跃</span><span><kbd>F</kbd>全屏</span></div>
+        <div class="bindings"><span><kbd>Shift</kbd>静步</span><span><kbd>Ctrl / C</kbd>蹲下</span><span><kbd>空格</kbd>跳跃</span><span><kbd>P</kbd>暂停</span></div>
       </div>
     </div>
     <div class="panelFooter"><button id="restore">恢复默认</button><button class="primary" id="apply">完成</button></div>

@@ -1,14 +1,47 @@
-# AK RUSH · 01 号仓库 · 10.10 版
+# AK Rush
 
-[版本索引](versions/README.md) · [下载版本](https://github.com/yltcyq22/AK-Rush/releases)
+当前版本的手感更接近《无畏契约》。这是一个以瞄准和急停训练为核心的项目。
+
+[下载版本](https://github.com/yltcyq22/AK-Rush/releases) · [版本与时间索引](versions/README.md)
+
+本项目自有代码（包括 source 和 versions）采用 [PolyForm Noncommercial License 1.0.0](LICENSE.md)，禁止商用。Copyright (c) 2026 yltcyq22。第三方组件遵循各自许可，详见 [Third-party.txt](Third-party.txt) 和各归档内的说明。
+
+## 中文完整说明
+
+# AK RUSH · 01 号仓库 · 10.11.1 版
 
 主界面可选 3、4 或 5 名机器人，默认 5 名。敌人使用 AK。主武器可选 AK-47 或 AWP，副武器固定为沙鹰。难度有热身、标准、挑战三档。暂停时改选其中一项将开启新回合。最快清场时间按武器、人数、难度、打法和仅爆头开关分别保存。
+
+## 10.11.1 更新
+
+F 键留空。单按、长按或按住 Ctrl 蹲下时再按 F，均不会切换全屏或触发检视。要切换全屏，在主菜单或暂停界面点击右上角的全屏按钮。Mac 上仍可使用系统快捷键 Control + Command + F。
+
+## 10.11 更新
+
+- 新增「原始输入」开关，默认开启。暂停后进入设置，可以查看上次训练实际采用的输入方式。
+- 右后角与右侧前排换用已有的隐蔽增援点，保留原箱位、两侧守卫与 3 秒准备时间。
+- 连续点射或扫射中出现新的急停，首个停稳开火事件也会提示。AK 后坐力默认仍为 0.50，反向急停不会重置弹序。
+- 选「中心等速」后，AWP 过渡期间按当前视野计算准星附近的位移，开镜恢复仍为 100 毫秒。弹量下方有一条青色拉栓进度线，拉栓完成后消失。
+- 旋转跳支持分段提示，AK 支持按转火位置分段复盘。T 切换出生点，Y 保留相同开局。
+- 滚轮下跳支持锁定鼠标后按 Ctrl 蹲跳。未实际按下 Ctrl 的浏览器缩放手势不会触发跳跃。
+- 开启仅爆头并关闭无限子弹时，主副武器都没有子弹和备弹后结算「弹药耗尽」。最后一枪清场仍计为胜利。其他模式保留匕首。
+- 固定 1000 Hz 物理步长。仅复用输入完全一致的复杂箱角碰撞结果，视线与寻路会先排除不相交的掩体。保留抗锯齿选项。
 
 ## 运行
 
 在 Windows 上完整解压对应架构的压缩包，再双击 `AK Rush.exe`。Intel 和 AMD 电脑用 x64，Windows on Arm 用 ARM64。程序内含运行环境，未做商业数字签名。Apple 芯片 Mac 可直接打开 `AK Rush.app`。桌面浏览器可以打开独立的 `AK Rush.html`。三个版本均可离线使用。桌面版默认帧率上限为 360，实际帧率受设备、系统和驱动影响。
 
 点击「开始训练」。开局 3 秒可以转视角、切枪、开镜。倒计时结束后双方才能移动和开火。清掉全部机器人或玩家阵亡后结算。在设置里可以关闭自动进入下一局。
+
+## 原始输入
+
+在「设置 → 鼠标灵敏度」下方可以切换「原始输入」。旧配置没有这一项时默认开启。手动关闭后会记住选择，恢复默认设置后重新开启。开始或继续训练时生效，不影响灵敏度数值、开镜倍率、准星大小或开火按键。
+
+- **开启**　优先读取未经系统指针加速的鼠标位移。进入训练后，按 P 暂停并打开设置，绿色文字表示上次训练使用了原始输入。
+- **关闭**　使用系统提供的鼠标位移。只在游戏内切换，不更改系统鼠标设置。
+- **黄色提示**　可用的原始输入设备或浏览器支持不足时，游戏会改用系统输入或标明浏览器没有确认。开关仍保留个人偏好，下次开始训练会再尝试。
+
+Mac 原生版用 [Apple 的 GCMouseInput](https://developer.apple.com/documentation/gamecontroller/gcmouseinput) 读取鼠标位移，切换设备时会清空待处理的旧位移。插着外接鼠标时若要使用触控板，可以手动关闭。Windows 和浏览器版使用 [Pointer Lock 的 unadjustedMovement 选项](https://www.w3.org/TR/pointerlock-2/)。网页预览若无法锁定鼠标，建议直接用 Mac 或 Windows 版，或用 Chrome 打开独立的离线 HTML。
 
 ## 武器
 
@@ -27,7 +60,7 @@
 
 1. 找一条空侧道，按住 W 助跑，按空格起跳后松开 W。
 2. 向右拐时按住 D，鼠标平滑右转。向左用 A 配合左转。可以在半空换边转出 S 形。只转视角会保留原来的飞行方向。
-3. 观察速度条上方的「右旋」或「左旋」。角度代表实际移动方向的累计变化，速度差以起跳为基准。转向超过约 10° 时显示，落地后保留 0.68 秒。设置中可单独关闭旋转跳提示，也可开启「滚轮下跳」。滚轮只在地面触发，默认关闭。
+3. 观察速度条上方的「右旋」或「左旋」。角度来自实际移动方向，速度差以起跳为基准。明显换向后显示最近两段转角，细微抖动不会另起一段。转向超过约 10° 时显示，落地后保留 0.68 秒。设置中可单独关闭旋转跳提示，也可开启「滚轮下跳」。滚轮只在地面触发，默认关闭。
 
 训练场每毫秒计算一次移动。侧向加速只限制沿按键方向的速度分量，保留垂直于该方向的速度。空中加速系数取 12，分量上限为 30 u/s，重力为 800 u/s²，起跳速度约 302 u/s。落地后超出跑速的部分靠摩擦减速。为避免连续起跳无限叠速，本训练场将再次起跳时的水平速度限制在当前武器跑速的 110%。参数参考 [CS2 控制台变量](https://github.com/SteamTracking/GameTracking-CS2/blob/master/DumpSource2/convars.txt#L9982-L9985)，方向投影参考 [Valve 公开的 Source 移动代码](https://github.com/ValveSoftware/source-sdk-2013/blob/master/src/game/shared/gamemovement.cpp#L1585-L1620)。
 
@@ -95,10 +128,11 @@ AK、沙鹰和 AWP 能穿过箱角，也能一枪命中排成一线的多个敌�
 | Ctrl 或 C | 蹲下。浏览器建议用 C，避免 Ctrl + W 关闭标签 |
 | 左键 / 右键或 V | 开火或挥刀 / AWP 切换倍率 |
 | 1 / 2 / 3 / Q | 主武器、沙鹰、匕首、上一把 |
-| R / T | 换弹（关闭无限子弹时）、立即重开 |
+| R / T | 换弹（关闭无限子弹时）、换出生点重开 |
 | Y / H | 同点重练、暂停或恢复结算倒计时 |
 | ← / → | 结算时翻看各组 AK 弹着点，翻页后自动暂停计时 |
-| Tab / F | 查看战绩、全屏 |
+| ↑ 或 ↓ / R | 结算时开启或微调转火分段、还原本页 |
+| Tab | 查看战绩 |
 | Esc 或 P / Enter | 暂停、开始或继续 |
 
 ## 急停和蹲扫
@@ -111,8 +145,9 @@ AK、沙鹰和 AWP 能穿过箱角，也能一枪命中排成一线的多个敌�
 
 - 默认使用正常拉枪。玩家实际移出出生掩体进入侧道后，相应增援才开始计时。两侧守卫与中路机器人独立行动。玩家进入场内、击杀两侧守卫、打中待命机器人也会引起反应。
 - 主动前压会加快机器人接近和交火推进。原地架点会让机器人守住出生位置，能瞄准反击。仅爆头对双方生效，身体命中与刀击无伤害。切换打法或仅爆头会开始新训练。
-- 按 Y 保留本局的出生点、初始路线与随机序列重新练习。视野、脚步声与命中仍能改变机器人的后续反应。自动进入下一局后的准备期内按 Y 可以重练刚结束的一局。按 T 另开一局。结算时按 H 可暂停或恢复自动进入下一局的计时。
+- 按 Y 保留本局的出生点、初始路线与随机序列重新练习。视野、脚步声与命中仍能改变机器人的后续反应。自动进入下一局后的准备期内按 Y 可以重练刚结束的一局。首局从中间开始。按 T 从其余五个位置中随机选一个重开。结算时按 H 可暂停或恢复自动进入下一局的计时。
 - 结算图默认打开最长的一组 AK 扫射，每组以首发时的瞄准方向为原点。每页最多 30 发。按左右方向键切换分组、查看 30 发以后的落点。为限制无限子弹长时间训练时的内存使用，每回合保留最近 120 页。黄线为不移动鼠标的理论弹道，青线为补偿后的枪口指向，白点、绿点分别表示未命中与命中的实际射线方向。平均偏差是补偿后相对首发方向的平均角距离，转火也会计入。偏差和命中数按当前页计算，设置里可以关闭复盘。
+- 本页至少 4 发时，按 ↑ 或 ↓ 开启转火分段。优先选择首次换目标的命中位置，无法判断时从页中间开始。↑ 把切分点向后移一发，↓ 向前移一发，每段至少保留两发。青线表示前段，紫线表示后段。两段分别以各自第一发的补偿后枪口方向为原点，随机散布仍会显示。分段平均偏差按各段发数加权。分段后按 R 还原本页，H 恢复自动计时。分段仅用于分析，不改变命中、统计或弹道。
 - 穿射提示的厘米数是子弹沿射线穿过的箱体总厚度。损失表示本次伤害相对同距离、同部位直击少了多少。仅穿人时会标记为穿人。开启命中提示后，结算可看最后一次穿射。
 - AWP 两档视角按 4:3 水平视野 40° 和 10° 换算，画面过渡 50 毫秒。使用默认倍率时，鼠标角度增益随当前视野线性缩放。参照 [武器数据](https://github.com/SteamTracking/GameTracking-CS2/blob/master/game/csgo/pak01_dir/scripts/weapons.vdata#L1484-L1498)。开镜恢复时间、10 发弹匣和 AK 后坐力采用训练设定。
 - 各武器精度地速上限取对应移动速度的 34%。AK 为 73.1 u/s，沙鹰为 78.2 u/s，AWP 腰射为 68 u/s，开镜为 34 u/s。越过上限时增加的移动散布按实时速度计算。反向急停后继续扫射会保留后坐力和当前弹序。
@@ -148,9 +183,187 @@ npm run build
 - `npm run test:browser` 使用已安装的 Chrome 无头测试鼠标锁定、开火、换弹、急停及胜负。Mac 可执行 `npm run test:metal` 做离屏速度测试，结果不包含显示器等待。
 
 
+---
 
-## 许可证
+# English
 
-Copyright (c) 2026 yltcyq22
+The current version's feel is closer to VALORANT.
 
-本项目自有代码（包括 source 和 versions）采用 PolyForm Noncommercial License 1.0.0，详见仓库中的 LICENSE.md。第三方组件遵循各自的许可，详见 Third-party.txt 及各归档内的许可说明。
+[Releases](https://github.com/yltcyq22/AK-Rush/releases) · [Version index](versions/README.md)
+
+Project-owned code is licensed under [PolyForm Noncommercial License 1.0.0](LICENSE.md). Third-party components have their own licenses; see [Third-party.txt](Third-party.txt).
+
+
+# AK RUSH · Warehouse 01 · Version 10.11.1
+
+The main menu lets you select 3, 4, or 5 bots, with 5 selected by default. Enemies use AKs. You can choose between the AK-47 and AWP as your primary weapon. The Desert Eagle is your fixed secondary weapon. There are three difficulty levels, Warm-up, Standard, and Challenge. Changing any of these options while paused starts a new round. The fastest clear time is saved separately for each combination of weapon, bot count, difficulty, bot behavior, and Headshots Only setting.
+
+## 10.11.1 Update
+
+The F key is unbound. Pressing F, holding F, or pressing F while holding Ctrl to crouch will neither toggle fullscreen nor trigger weapon inspection. To toggle fullscreen, click the fullscreen button in the upper-right corner of the main menu or pause screen. On Mac, the system shortcut Control + Command + F remains available.
+
+## 10.11 Update
+
+- Added a Raw Input toggle, enabled by default. Pause the game and open Settings to see which input method was actually used during your last training session.
+- The rear-right corner and front-right positions now use existing concealed reinforcement spawn points. The original crate positions, guards on both sides, and 3-second preparation period remain unchanged.
+- When you perform another counter-strafe while continuously tapping or spraying, the first shot fired after regaining stability also triggers feedback. The default AK recoil remains at 0.50, and counter-strafing does not reset the spray sequence.
+- With Match Center Speed selected, movement near the crosshair during AWP scope transitions is calculated using the current field of view. Scope accuracy recovery remains at 100 milliseconds. A cyan bolt-cycle progress bar appears below the ammunition counter and disappears when the bolt cycle is complete.
+- Air strafing now supports segmented feedback, and AK spray reviews can be split at the point where you transfer between targets. T changes your spawn point, while Y preserves the same opening setup.
+- Mouse Wheel Down Jump now supports crouch jumping with Ctrl while the mouse is locked. Browser zoom gestures that do not involve physically pressing Ctrl will not trigger a jump.
+- When Headshots Only is enabled and Infinite Ammo is disabled, the round ends with an “Out of Ammo” result once both primary and secondary weapons have exhausted all loaded and reserve ammunition. Clearing the arena with the final shot still counts as a victory. The knife remains available in other modes.
+- Fixed 1000 Hz physics timestep. Complex crate-corner collision results are reused only when the inputs are identical. Line-of-sight and pathfinding calculations first eliminate cover that does not intersect the relevant paths. Anti-aliasing options remain available.
+
+## Running the Game
+
+On Windows, fully extract the ZIP archive for your system architecture, then double-click `AK Rush.exe`. Use x64 for Intel and AMD computers and ARM64 for Windows on Arm. The runtime is included, and the application does not have a commercial digital signature. On Apple silicon Macs, open `AK Rush.app` directly. Desktop browsers can open the standalone `AK Rush.html` file. All three versions work offline. The desktop versions have a default frame rate limit of 360 FPS. Actual frame rates depend on your hardware, operating system, and drivers.
+
+Click “Start Training.” During the initial 3 seconds, you can look around, switch weapons, and scope in. Neither side can move or fire until the countdown ends. The round ends when all bots are eliminated or the player dies. Automatic progression to the next round can be disabled in Settings.
+
+## Raw Input
+
+The Raw Input toggle is located below “Settings → Mouse Sensitivity.” It is enabled by default when loading an older configuration that does not contain this option. Manually disabling it saves your preference. Restoring the default settings enables it again. Changes take effect when starting or resuming training and do not affect sensitivity values, scope multipliers, crosshair size, or firing controls.
+
+- **Enabled**　Prioritizes mouse movement data unaffected by system pointer acceleration. After entering training, press P to pause and open Settings. Green text indicates that raw input was used during the last training session.
+- **Disabled**　Uses mouse movement data provided by the operating system. Switching this setting only affects the game and does not change system mouse settings.
+- **Yellow indicator**　When a compatible raw input device is unavailable or browser support is insufficient, the game switches to system input or indicates that the browser has not confirmed raw input. Your toggle preference is preserved, and the game will try again the next time you start training.
+
+The native Mac version uses [Apple’s GCMouseInput](https://developer.apple.com/documentation/gamecontroller/gcmouseinput) to read mouse movement and clears pending movement data from the previous device when switching devices. If you want to use the trackpad while an external mouse is connected, you can manually disable Raw Input. The Windows and browser versions use the [unadjustedMovement option in Pointer Lock](https://www.w3.org/TR/pointerlock-2/). If the web preview cannot lock the mouse, use the Mac or Windows version directly, or open the standalone offline HTML file in Chrome.
+
+## Weapons
+
+| Weapon | Magazine | Controls and Direct-Hit Damage |
+| --- | --- | --- |
+| AK-47 | 30 rounds | Hold the left mouse button to spray. Body damage 27, head damage 108 |
+| AWP | 10 rounds | Click to fire. Right-click or press V to cycle through the first zoom level, second zoom level, and hip fire. One-shot kill to the torso, leg damage 85 |
+| Desert Eagle | 7 rounds | Click to fire. Head damage 154. Chest damage 51 at distances under 18 meters and 44 at all other distances. Stomach damage 60, leg damage 37 |
+| Knife | — | Hold the left mouse button to slash. Each close-range hit deals 40 damage |
+
+“Settings → Infinite Ammo” is enabled by default. Firing does not consume ammunition, and the ∞ symbol in the bottom-right corner means reloading is unnecessary. Firing more than 30 consecutive AK rounds continues the horizontal recoil pattern from the later part of the spray. Fire rate, spread, counter-strafe recovery, and AWP bolt-cycle time are calculated normally. Bots still reload. When Infinite Ammo is disabled, the primary and secondary weapons each have 3 reserve magazines. Switching weapons interrupts reloading and preserves the current ammunition count.
+
+While holding Ctrl to crouch, the left mouse button fires, and the right mouse button only changes the AWP zoom level. At both AWP zoom levels, the solid horizontal and vertical scope lines intersect at the exact center. The additional spread caused by scoping in, switching zoom levels, or automatically re-scoping disappears after 100 milliseconds. Movement, being airborne, landing recovery, and scope recovery all soften the scope crosshair. Accuracy is highest when stationary. Cycling the bolt after firing takes approximately 1.46 seconds, after which the previous zoom level is automatically restored if ammunition remains. Switching weapons exits the scope. All values are specific to this training arena.
+
+## Air Strafing
+
+1. Find an empty side lane, hold W to build up speed, press Space to jump, then release W.
+2. To turn right, hold D and smoothly move the mouse to the right. To turn left, hold A and move the mouse to the left. You can switch sides in midair to perform an S-shaped turn. Turning the camera alone preserves your original direction of travel.
+3. Watch the “Right Strafe” or “Left Strafe” indicator above the speed bar. The angle is based on your actual direction of movement, and the speed difference is measured relative to your takeoff speed. After a significant change in direction, the last two turning segments are displayed. Minor jitter does not start a new segment. The indicator appears when the turn exceeds approximately 10° and remains visible for 0.68 seconds after landing. Air-strafe feedback can be disabled independently in Settings. You can also enable Mouse Wheel Down Jump. Mouse wheel jumping only triggers while grounded and is disabled by default.
+
+The training arena calculates movement once every millisecond. Lateral acceleration only limits the velocity component along the direction of the movement input, preserving the velocity component perpendicular to that direction. The air acceleration coefficient is 12, the velocity component limit is 30 u/s, gravity is 800 u/s², and takeoff velocity is approximately 302 u/s. After landing, friction reduces any speed above the running speed. To prevent unlimited speed accumulation through repeated jumps, the training arena caps horizontal velocity on subsequent takeoffs at 110% of the current weapon’s running speed. The parameters are based on [CS2 console variables](https://github.com/SteamTracking/GameTracking-CS2/blob/master/DumpSource2/convars.txt#L9982-L9985), and directional projection is based on [Valve’s public Source movement code](https://github.com/ValveSoftware/source-sdk-2013/blob/master/src/game/shared/gamemovement.cpp#L1585-L1620).
+
+## AWP Flick Shots
+
+“Settings → AWP Scope Sensitivity” allows you to adjust the sensitivity multipliers for the first and second zoom levels independently, ranging from 0.01 to 3.00. Both default to 1.000, preserving the original sensitivity. Click “Match Center Speed” to switch to approximately 0.819 and 0.787, making small movements near the crosshair produce screen displacement similar to hip fire. Large-angle flicks are still affected by changes in field of view.
+
+Sensitivity changes continuously with the field of view while scoping in, switching zoom levels, and unscoping after firing. Shot direction is determined at the instant the left mouse button is pressed. Any subsequent mouse movement back toward the original position only affects the next aim adjustment. The scope crosshair aligns with the shot ray before spread is applied and remains aligned even when taking damage. There is no automatic aim snapping. Scope accuracy recovery remains at 100 milliseconds. Airborne and landing penalties are calculated independently.
+
+## Bullet Penetration
+
+The AK, Desert Eagle, and AWP can penetrate crate corners and hit multiple enemies lined up behind one another with a single shot. When Hit Feedback is enabled, penetration damage briefly appears below the crosshair, and penetration kills are marked in the kill feed. Hitting multiple enemies with one shot counts as a single hit, while kills are counted individually. Direct hits still use the training damage values listed in the weapon table above. Bots must see you before opening fire.
+
+### Data Sources
+
+The following table was checked against the weapon files from the local installation of CS2 1.42.0.1. Base damage is used for penetration calculations. The distance retention factor is calculated for every 500 game units (12.7 meters). [CS2 weapon data](https://github.com/SteamTracking/GameTracking-CS2/blob/master/game/csgo/pak01_dir/scripts/weapons.vdata)
+
+| Weapon | Penetration Power | Base Damage | Damage Retained per 12.7 Meters | Damage Ratio Against Armor | Headshot Multiplier |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| AK-47 | 2.0 | 36 | 98% | 77.5% | 4 |
+| Desert Eagle | 2.0 | 53 | 85% | 93.2% | 3.9 |
+| AWP | 2.5 | 115 | 99% | 97.5% | 4 |
+
+The main surfaces of the 1.5 white crates are concrete, and the edges are metal. The current model averages the penetration coefficients of the entry and exit surfaces. Concrete has a coefficient of 0.5, metal 0.4, and players 0.9. Penetrating at an angle increases the distance traveled through the material. The arena shell and the full thickness of crates when hit head-on block bullets. The knife cannot penetrate crates. [CS2 material data](https://github.com/SteamTracking/GameTracking-CS2/blob/master/game/csgo/pak01_dir/scripts/surfaceproperties_game.txt)
+
+### Calculations and Limitations
+
+Damage decays exponentially over each segment of travel according to the weapon’s distance retention factor. When penetrating each layer, 16% of the current damage is deducted, followed by an additional deduction of (11.25 ÷ penetration power + thickness² ÷ 24) ÷ average penetration coefficient. Thickness is measured along the bullet trajectory in inches. When penetrating a player, only the distance traveled inside the hit volumes is accumulated, and overlapping sections are counted once. Bullets can penetrate up to four layers and stop when the remaining damage falls below 1. Health damage is then calculated according to the body part hit, assuming full armor and a helmet. Leg hits ignore armor. [Distance and armor calculations](https://fpstools.net/cs2/weapons/deagle)
+
+The penetration damage loss formula is an approximation based on the [official legacy penetration documentation](https://steamcommunity.com/sharedfiles/filedetails/?id=275573090) and an [older publicly available calculation model](https://github.com/rollraw/qo0-csgo/blob/master/base/features/autowall.cpp#L230-L276). Valve updated its penetration simulation in 2025. The available documentation does not describe the complete calculation order used by the current engine, and this version has not been compared shot by shot against the CS2 client from identical positions. [Valve update notes](https://store.steampowered.com/news/posts/?appids=730&enddate=1761258727&feed=steam_community_announcements)
+
+## Gunshots and Local Audio
+
+Go to “Settings → Gunshots” to preview the AWP, AK-47, and Desert Eagle sounds individually. All three weapons use the supplied recordings by default. The AK and AWP recordings retain their stereo channels, while the Desert Eagle recording remains mono. The AK’s echo has been attenuated to prevent excessive buildup during sustained fire. The AWP bolt sound follows the bolt action and is canceled when switching weapons. Enemies use the same AK sounds, with left and right channel levels, volume, and high frequencies adjusted according to direction and distance.
+
+Click “Import” to select a single-shot WAV, MP3, or another system-supported audio file that you have permission to use. Each file can be up to 12 MB. The program searches for the sound onset within the first 15 seconds, removes leading silence, retains up to 5 seconds of audio, converts it to mono, and adjusts the volume. Custom AWP audio replaces the built-in bolt sound. Click the corresponding “Restore” button to restore that weapon’s built-in sound. Imported audio is stored only in the application or browser storage on the current device. Browsers that restrict local storage may retain the audio only until the page is closed.
+
+## Arena and Bots
+
+The 1.5 White Crate arena was reconstructed from measurements of the white crate arena in the local Workshop files, using a uniform scale of 0.0254 meters per unit across all three axes. The outer boundary measures approximately 25.60 meters at its widest and 32.51 meters at its longest. Angled walls taper inward along both sides and the central sections of the end walls, leaving room to move around all four corners. The minimum longitudinal gap between the two groups of crates at midfield is approximately 2.67 meters.
+
+| Cover | Width × Depth × Height |
+| --- | --- |
+| Large crates near the spawn points | 2.77 × 2.78 × 2.44 meters |
+| Small crates near midfield | 2.13 × 2.12 × 2.44 meters |
+| Side crates at both ends | 2.44 × 2.44 × 2.44 meters |
+
+All four groups of angled crates retain slight differences in positioning. The narrow longitudinal openings are approximately 0.38 meters wide, allowing players to exchange fire but preventing them from passing through. A passage between the two rows allows lateral movement across the arena. The side crates are approximately 2.03 meters away from both the rear wall and the side walls.
+
+The first round uses the player’s central spawn point. Each subsequent round selects from six enabled starting positions. Bots are distributed across nine valid positions on the opposite side, divided into left, center, and right. With fewer bots, the center and both sides remain occupied. The central spawn lines are 21.95 meters apart, and the rear spawn lines are 30.89 meters apart. The two sides have a slight lateral offset, requiring manual aiming at the start of each round. Characters start directly on the ground.
+
+A three-bot round includes guards on both sides and one central bot. A four-bot round randomly adds a reinforcement on one side, while a five-bot round includes reinforcements on both sides. Reinforcements typically expose their shoulders approximately half a second after you strafe past the corresponding crate edge. When bots have not seen the player, their target forward movement speed is reduced to 68% of its original value. During engagements, bots primarily strafe and stop to shoot. They attempt to create distance when they get too close to the player. Their AKs deal 87 damage to the head, 25 damage per body shot within 15 meters, and 20 damage per body shot at greater distances.
+
+This training arena uses independently created solid-color geometry based on the supplied screenshots and the dimensions, spacing, and enabled spawn points of the local Workshop level. Roof, lighting fixture, and wall details have been simplified. Steam and an external drive are not required to run the game. Video reference [Aim_Rush footage](https://www.bilibili.com/video/BV1VN4y1876D/). The [original Workshop map](https://steamcommunity.com/sharedfiles/filedetails/?id=3105821815) was created by JoeyyBiden$$.
+
+## Anti-Aliasing
+
+Anti-aliasing can be adjusted below “Settings → Render Resolution.” 4× MSAA is enabled by default. At lower resolutions, try 720p with 4× MSAA first to reduce jagged edges on crates, weapon muzzles, distant character silhouettes, and diagonal lines. If frame rate is a higher priority, switch to 2× or disable anti-aliasing. When the hardware does not support the requested sample count, an available setting is used instead. The option is saved locally. This setting does not affect the field of view, crosshair size, recoil, hit detection, or movement calculations.
+
+## Controls
+
+| Key | Action |
+| --- | --- |
+| WASD / Shift / Space | Move, walk silently, jump |
+| Ctrl or C | Crouch. In browsers, C is recommended to prevent Ctrl + W from closing the tab |
+| Left mouse button / Right mouse button or V | Fire or slash / Cycle AWP zoom levels |
+| 1 / 2 / 3 / Q | Primary weapon, Desert Eagle, knife, previous weapon |
+| R / T | Reload when Infinite Ammo is disabled, restart at a different spawn point |
+| Y / H | Retry the same spawn, pause or resume the end-of-round countdown |
+| ← / → | Browse AK spray groups and impact points at the end of a round. Changing pages automatically pauses the countdown |
+| ↑ or ↓ / R | Enable or adjust spray transfer segmentation at the end of a round, restore the current page |
+| Tab | View statistics |
+| Esc or P / Enter | Pause, start or resume |
+
+## Counter-Strafing and Crouch Spraying
+
+Release A and briefly tap D, or do the reverse. A green speed bar indicates that you are grounded, your ground speed is within the current weapon’s accuracy threshold, and neither scope nor landing penalties are active. Counter-strafing preserves the current spray sequence. Base spread, recoil, and landing penalties still apply. While holding an AK, hold the crouch key for approximately 0.16 seconds. Once “Crouch Stable” appears, your maximum crouch-walking speed on level ground is 73.1 u/s, and spraying while crouch-walking has the same accuracy as spraying while crouched and stationary.
+
+The default AK recoil multiplier is 0.50. It can be adjusted from 0.25 to 1.00, and Follow Recoil can also be enabled for the crosshair. Bullet hits are calculated instantly. Tracers are purely visual. By default, the 4:3 scene is stretched to 16:9. The crosshair uses screen coordinates, and its horizontal and vertical lengths can be linked or adjusted independently.
+
+## Training Modes
+
+- Normal Peeking is enabled by default. The corresponding reinforcement timer starts only after the player actually moves out from behind spawn cover and enters the side lane. The guards on both sides and the central bot act independently. Entering the arena, killing the side guards, or hitting a standby bot can also trigger a reaction.
+- Aggressive Push makes bots close the distance and advance during engagements more quickly. Hold Position keeps bots at their spawn locations while allowing them to aim and return fire. Headshots Only applies to both sides. Body hits and knife attacks deal no damage. Changing bot behavior or the Headshots Only setting starts a new training session.
+- Press Y to retry the current round with the same spawn point, initial routes, and random sequence. Line of sight, footsteps, and hits can still affect subsequent bot reactions. Pressing Y during the preparation period after automatically advancing to the next round lets you retry the round that just ended. The first round starts in the center. Press T to restart at a randomly selected position from the other five locations. At the end of a round, press H to pause or resume the automatic countdown to the next round.
+- The end-of-round review chart opens the longest AK spray group by default. Each group uses the aiming direction of its first shot as the origin. Each page contains up to 30 shots. Use the left and right arrow keys to switch groups and view impact points beyond the first 30 shots. To limit memory usage during extended Infinite Ammo training sessions, only the latest 120 pages are retained per round. The yellow line represents the theoretical spray pattern without mouse movement. The cyan line represents the compensated muzzle direction. White and green dots represent the actual shot ray directions of misses and hits, respectively. Average deviation is the mean angular distance from the first shot’s direction after recoil compensation. Target transfers are included. Deviation and hit counts are calculated for the current page. Spray reviews can be disabled in Settings.
+- When the current page contains at least 4 shots, press ↑ or ↓ to enable spray transfer segmentation. The first hit on a different target is preferred as the split point. If a target change cannot be determined, the split starts in the middle of the page. ↑ moves the split point one shot later, and ↓ moves it one shot earlier. Each segment must retain at least two shots. The cyan line represents the first segment, and the purple line represents the second. Each segment uses the compensated muzzle direction of its own first shot as the origin. Random spread remains visible. The segmented average deviation is weighted by the number of shots in each segment. After splitting, press R to restore the current page and H to resume the automatic countdown. Segmentation is for analysis only and does not affect hits, statistics, or bullet trajectories.
+- The centimeter value in penetration feedback represents the total thickness of the crates traversed by the bullet along its ray. Damage loss indicates how much less damage the shot dealt compared with a direct hit at the same distance and body part. Shots that penetrate only players are marked as player penetration. When Hit Feedback is enabled, the last penetration event can be viewed at the end of the round.
+- The two AWP zoom levels are calculated using 4:3 horizontal fields of view of 40° and 10°, with a visual transition lasting 50 milliseconds. With the default sensitivity multipliers, mouse angular gain scales linearly with the current field of view. Refer to the [weapon data](https://github.com/SteamTracking/GameTracking-CS2/blob/master/game/csgo/pak01_dir/scripts/weapons.vdata#L1484-L1498). Scope recovery time, the 10-round magazine, and AK recoil use training-specific settings.
+- The maximum ground speed for maintaining accuracy is 34% of each weapon’s corresponding movement speed. This is 73.1 u/s for the AK, 78.2 u/s for the Desert Eagle, 68 u/s for the unscoped AWP, and 34 u/s for the scoped AWP. Additional movement spread above the threshold is calculated using real-time speed. Continuing to spray after counter-strafing preserves recoil and the current spray sequence.
+- Counter-strafe timing feedback uses the moment you cross the ground speed threshold as time zero. If you fire too early, the timing difference is displayed after you actually regain stability. The counter-strafe success rate evaluates the first shot during opposite-direction deceleration. A shot counts as successful if fired within 0 to 100 milliseconds after regaining stability, with no active scope or landing penalties. This is a training scoring window and does not affect hit detection. The firing time difference of the last counter-strafe is also displayed at the end of the round. The stability rate measures the percentage of opening shots fired while within the ground speed threshold, with both feet on the ground and no scope or landing penalties.
+- First-shot accuracy counts the first AK shot after recoil has fully recovered. Every shot from a single-shot weapon is counted. Average time to kill is calculated by averaging the time from the start of the round to the first kill and the intervals between consecutive kills, excluding preparation time. Average kills per round only includes completed rounds.
+- Enabling Pure Performance Mode skips rendering muzzle flashes, bullet holes, tracers, character shadows, and shadows beneath crates. Anti-aliasing and the physics timestep remain unchanged. The average frame rate and frame time in the bottom-left corner update approximately every half second. 1% Low is the frame rate corresponding to the average frame time of the slowest 1% of the most recent 1024 frames or fewer.
+
+## Rebuilding
+
+Run the following commands inside the extracted `AK-Rush` directory. Node.js 22.12 or later is recommended. Installing dependencies for the first time requires a connection to the npm registry. Build output is placed in the `outputs` directory under the extracted folder.
+
+```sh
+cd source
+npm ci
+npm test
+npm run build
+```
+
+Run `npm run windows` to generate Windows ZIP archives for both x64 and ARM64. To build only one architecture, use `npm run windows -- x64` or `npm run windows -- arm64`. The first build downloads Electron 45.8.2 and verifies its SHA-256 checksum. Subsequent builds can reuse the runtime stored in `build/cache`. Windows and Mac build machines require tar, while Linux requires unzip. The application uses local files and rendering in a separate process. The preload interface only handles fullscreen and window state. The complete Windows packages include Electron and Chromium license files.
+
+On an Apple silicon Mac with the Xcode Command Line Tools installed, you can additionally run `npm run mac` to build the offline HTML file and a locally signed application. The menus use WebKit, while gameplay uses JavaScriptCore and Metal. Shaders are compiled at runtime, and text is generated using system fonts. Native audio is generated by AVAudioEngine and a local audio mixer.
+
+## Common Modification Locations
+
+- `src/trails.js` generates tracers for both sides and shares the scene’s depth buffer.
+- `src/view.js` defines screen stretching and crosshair projection scaling. Both implementations use the same scene and recoil-following crosshair calculations.
+- `src/arena.js` contains room dimensions, crates, spawn points, advance routes, obstacle detection, and pathfinding.
+- `src/physics.js` contains simulation stepping, speed, counter-strafing, crouch jumping, weapons, hitboxes, and direct-hit damage.
+- `src/ballistics.js` contains weapon and material coefficients, penetration calculations, and distance-based damage falloff.
+- `src/match.js` contains difficulty settings, bot line of sight and reactions, burst firing, rounds, and statistics.
+- `src/flat.js` uses the same vertices and transformations to render every version. The scene uses no textures. The Windows and web versions use `src/display.js`, while the Mac version uses `mac/Renderer.swift`.
+- `src/native.js` and `src/nativeHUD.js` connect the Mac game loop to the user interface. When adding new Chinese prompts, also update the character list in `mac/Glyph.swift` and run `swift mac/Glyph.swift`.
+- `npm run test:browser` uses an installed copy of Chrome in headless mode to test pointer locking, firing, reloading, counter-strafing, and round victory and defeat. On Mac, run `npm run test:metal` to perform an offscreen performance test. The results exclude display wait time.

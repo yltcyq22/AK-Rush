@@ -27,6 +27,10 @@ try{
  await page.click('#toMenu');await page.waitForTimeout(235);
  console.log('menu',await status());
  await page.keyboard.press('Enter');await page.waitForTimeout(325);console.log('enter',await status());
- await page.keyboard.press('KeyF');await page.waitForTimeout(300);console.log('fullscreen',await page.evaluate(()=>[!!document.fullscreenElement,D.owned(),D.mode]));
- await page.keyboard.press('KeyF');await page.waitForTimeout(300);console.log('exitFS',await page.evaluate(()=>[!!document.fullscreenElement,D.owned(),D.mode]));
+ await page.waitForFunction(()=>D.owned());
+ for(const key of ['KeyF','Control+KeyF']){
+   await page.keyboard.press(key);
+   await page.waitForTimeout(100);
+   assert.deepEqual(await page.evaluate(()=>[!!document.fullscreenElement,D.owned(),D.mode,D.held.has('KeyF')]),[false,true,'locked',false]);
+ }
 }finally{await browser.close()}

@@ -1,5 +1,5 @@
 import {wrap} from './arena.js';
-import {DEG} from './physics.js';
+import {DEG,TURN_THRESHOLD} from './physics.js';
 
 export const styles=['正常拉枪','主动前压','原地架点'];
 export const recordCount=18*styles.length*2;
@@ -21,10 +21,13 @@ export function statRows(g){
 
 export function turnTip(p){
   const a=p.airTurn;
-  if(!a||Math.abs(a.angle)<10*DEG||a.start<30)return '';
+  if(!a||a.start<30||(!a.previous&&Math.abs(a.angle)<TURN_THRESHOLD))return '';
   const gain=Math.round(a.gain);
-  return (a.angle<0?'左旋 ':'右旋 ')+Math.round(Math.abs(a.angle)/DEG)+'° · '+(gain>=0?'+':'')+gain+' u/s';
+  const motion=a.previous?turnLeg(a.previous)+' → '+turnLeg(a.peak)
+    :(a.angle<0?'左旋 ':'右旋 ')+Math.round(Math.abs(a.angle)/DEG)+'°';
+  return motion+' · '+(gain>=0?'+':'')+gain+' u/s';
 }
+const turnLeg=angle=>(angle<0?'左 ':'右 ')+Math.round(Math.abs(angle)/DEG)+'°';
 export function shotTip(a){
   if(!a.ground)return '空中开火';
   if(a.recover)return a.recover+' · '+a.remaining+' ms';
@@ -73,7 +76,7 @@ export class SprayReview {
   constructor(){
     this.pages=[];this.series=0;this.index=-1;
   }
-  add(p,ray,hit){
+  add(p,ray,hit,target=0){
     if(p.weapon!=='ak')return;
     if(p.seq===1||!this.current){
       this.yaw=p.yaw;this.pitch=p.pitch;this.series++;
@@ -89,9 +92,26 @@ export class SprayReview {
     const x=wrap(p.yaw-this.yaw)/DEG,y=(p.pitch-this.pitch)/DEG;
     this.pages[this.pages.length-1].points.push({
       tx:p.rx/DEG,ty:p.ry/DEG,cx:x+p.rx/DEG,cy:y+p.ry/DEG,
-      x:wrap(Math.atan2(ray.dx,-ray.dz)-this.yaw)/DEG,y:(Math.asin(ray.dy)-this.pitch)/DEG,hit
+      x:wrap(Math.atan2(ray.dx,-ray.dz)-this.yaw)/DEG,y:(Math.asin(ray.dy)-this.pitch)/DEG,hit,target
     });
     burst.shots++;
+  }
+  changeSplit(delta){
+    const page=this.pages[this.index];
+    if(!page||page.points.length<4)return false;
+    if(!delta){
+      if(!page.cut)return false;
+      page.cut=0;
+    }else if(page.cut){
+      page.cut=Math.max(2,Math.min(page.points.length-2,page.cut+delta));
+    }else{
+      // Offer a target change as the initial cut. A miss alone never
+      // creates a segment. The player can always adjust or remove it.
+      const first=page.points.find(p=>p.target)?.target;
+      const swap=page.points.findIndex(p=>p.target&&p.target!==first);
+      page.cut=swap>=2&&swap<=page.points.length-2?swap:Math.floor(page.points.length/2);
+    }
+    return true;
   }
   result(direction=0){
     const total=this.pages.length;
@@ -106,13 +126,24 @@ export class SprayReview {
       }
     }
     this.index=(this.index+direction+total)%total;
-    const {points,burst,first}=this.pages[this.index];
-    let err=0,hits=0,extent=.25;
-    for(const p of points){
+    const {points:raw,burst,first,cut=0}=this.pages[this.index];
+    // Project from each leg's compensated bore. Keep random spread visible
+    // on its first shot and leave the original review data unchanged.
+    const points=cut?raw.map((p,i)=>{
+      const anchor=raw[i<cut?0:cut];
+      return {...p,tx:p.tx-anchor.tx,ty:p.ty-anchor.ty,
+        cx:wrap((p.cx-anchor.cx)*DEG)/DEG,cy:p.cy-anchor.cy,
+        x:wrap((p.x-anchor.cx)*DEG)/DEG,y:p.y-anchor.cy};
+    }):raw;
+    let err=0,hits=0,extent=.25,front=0;
+    for(let i=0;i<points.length;i++){
+      const p=points[i];
       err+=Math.hypot(p.cx,p.cy);hits+=Number(p.hit);
+      if(i+1===cut)front=err;
       extent=Math.max(extent,Math.abs(p.tx),Math.abs(p.ty),Math.abs(p.cx),Math.abs(p.cy),Math.abs(p.x),Math.abs(p.y));
     }
     return {points,hits,mean:(err/points.length).toFixed(2),range:Math.ceil(extent*4.28)/4,
+      cut,means:cut?[(front/cut).toFixed(2),((err-front)/(points.length-cut)).toFixed(2)]:null,
       group:burst.group,first,last:first+points.length-1,page:this.index+1,total};
   }
 }
@@ -124,22 +155,31 @@ export function plotReview(review,size,line,point){
     line(t,0,t,size,1,color);line(0,t,size,t,1,color);
   }
   let last;
-  for(const p of review.points){
+  for(let i=0;i<review.points.length;i++){
+    if(i===review.cut)last=null;
+    const p=review.points[i];
     const a=mid+p.tx*scale,b=mid-p.ty*scale,c=mid+p.cx*scale,d=mid-p.cy*scale;
     if(last){
       line(last.a,last.b,a,b,1.6,0xffbe40);
-      line(last.c,last.d,c,d,1.6,0x67ebde);
+      line(last.c,last.d,c,d,1.6,review.cut&&i>=review.cut?0xb7a7ff:0x67ebde);
     }
     last={a,b,c,d};
   }
   for(const p of review.points)point(mid+p.x*scale,mid-p.y*scale,4,p.hit?0x83ff93:0xffffff);
 }
-export const reviewText=r=>[
-  r.total===1?'AK 压枪复盘':'← 复盘 '+r.page+' / '+r.total+' →',
-  '第 '+r.group+' 组 · '+(r.first===r.last?r.first:r.first+'–'+r.last)+' 发',
-  '命中 '+r.hits+' · 偏差 '+r.mean+'°','理论弹道','压枪后指向','弹着点 · 绿色命中'
-];
-export const reviewColors=[0xffffff,0xffbe40,0xffffff,0xffbe40,0x67ebde,0xd6e0eb];
+export function reviewText(r){
+  const rows=[
+    r.total===1?(r.cut?'AK 分段复盘':'AK 压枪复盘'):'← 复盘 '+r.page+' / '+r.total+' →',
+    r.cut?'第 '+(r.first+r.cut)+' 发起转火':'第 '+r.group+' 组 · '+(r.first===r.last?r.first:r.first+'–'+r.last)+' 发',
+    '命中 '+r.hits+' · 偏差 '+r.mean+'°','理论弹道',
+    r.cut?'前段偏差 '+r.means[0]+'°':'压枪后指向',
+    r.cut?'后段偏差 '+r.means[1]+'°':'弹着点 · 绿色命中'
+  ];
+  if(r.points.length>=4)rows.push(r.cut?'↑↓ 调整 · R 还原':'↑↓ 转火分段');
+  return rows;
+}
+export const reviewColors=[0xffffff,0xffbe40,0xffffff,0xffbe40,0x67ebde,0xd6e0eb,0xffcf70];
+export const reviewColor=(r,i)=>r.cut&&i===5?0xb7a7ff:reviewColors[i];
 export function endNote(g,prefs,record){
   const prefix=record?'新纪录 · ':'';
   return prefix+'Y 同点重练 · T 下一局'+(prefs.autoNext?(g.pinned?' · H 继续计时':' · H 暂停计时'):'');
