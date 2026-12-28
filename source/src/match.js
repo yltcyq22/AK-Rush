@@ -106,6 +106,7 @@ export class Match {
       this.segment={entry,spots,home};this.reset(true);return true;
     }
     this.tape.reset();this.history.restore(this,this.checkpoint);
+    this.preserveWeaponTimers=true;
     this.retrying=true;this.ended=this.win=this.pinned=false;this.after=0;
     this.review=new SprayReview();this.summary=this.death=null;
     this.input=emptyInput();this.freeze=this.prepTicks;this.freezeMax=this.freeze;
@@ -122,6 +123,7 @@ export class Match {
     }
     // Do not let shots, time spent in a duel or retries reroll the next start.
     if(repeat!=='auto')this.checkpoint=null;
+    this.preserveWeaponTimers=false;
     initRound(this);this.tape.reset();this.history.start();this.retrying=false;this.drill=null;
     const replay=this.freeze>0&&repeat===true&&this.previousRound;
     this.previousRound=repeat==='auto'?{seed:this.roundSeed,central:this.central,skip:this.skipStart}:null;
@@ -319,6 +321,7 @@ export class Match {
     const p=this.player;
     if(this.loopFlash||p.weapon!=='awp'||p.draw||p.reload||this.ended||p.hp<=0)return;
     if(p.cool>0){p.rescope=p.rescope?0:1;return}
+    this.preserveWeaponTimers=false;
     setScope(p,(p.zoom+1)%3);
     this.scopeGate(p);
     if(this.flick)this.flick.scope=p.zoom?this.clock-(this.freeze||0)/1000:null;
@@ -332,6 +335,7 @@ export class Match {
     if(!weapon||p.weapon===weapon)return;
     const interrupted=p.reload>0;
     this.attempt=null;
+    this.preserveWeaponTimers=false;
     equip(p,weapon);
     this.input.reload=this.input.shoot=this.input.tap=false;
     this.emit('equip',p,weapon,interrupted);
@@ -511,7 +515,10 @@ export class Match {
     if(isUser&&!this.ended&&!p.infinite&&!p.mag&&!p.reserve&&(this.headOnly||this.practice)&&!(this.practice===2&&s.kills===8)){
       if(this.burst||this.practice===4){this.finish(false);return}
       const spare=p.holster[p.weapon==='deagle'?p.primary:'deagle'];
-      if(!spare?.mag&&!spare?.reserve)this.finish(false);
+      if(!spare?.mag&&!spare?.reserve){
+        if(this.practice===2)this.metrics.ammoFail=1;
+        this.finish(false);
+      }
     }
   }
   step(){
@@ -521,8 +528,12 @@ export class Match {
       // Keep view input and held keys. One-off actions during the freeze
       // do not get queued into the first live frame.
       this.input.jump=this.input.tap=this.input.reload=false;
-      if(!this.retrying&&this.player.draw>0)this.player.draw=Math.max(0,this.player.draw-dt);
-      if(!this.retrying)focusStep(this.player,dt);
+      // Preserve an untouched death checkpoint. New draws and scope
+      // changes, including fresh segment retries, use normal prep time.
+      if(!this.preserveWeaponTimers){
+        if(this.player.draw>0)this.player.draw=Math.max(0,this.player.draw-dt);
+        focusStep(this.player,dt);
+      }
       if(--this.freeze%1000===0)this.emit('countdown',this.freeze/1000);
       return;
     }

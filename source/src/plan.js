@@ -7,7 +7,7 @@ const schedules={
   15:[['stop',3],['preaim',5],['flash',3],['duel',4]],
   30:[['stop',4],['preaim',8],['return',3],['flash',4],['transfer',4],['duel',7]]
 };
-const faults={skip:'漏停',stance:'站蹲错误',run:'移动开火',path:'路线错误'};
+const faults={skip:'漏停',stance:'站蹲错误',run:'移动开火',path:'路线错误',ammo:'弹药耗尽'};
 export function recommend(records){
   const counts={},issues=new Map();
   let legacy=null;
@@ -68,7 +68,9 @@ export function beginPlan(g,p,slots){
 export function nextBlock(g){
   const a=g.plan,base=g.planBase;
   g.resetSession();
-  if(!a.done){
+  // T can end an expired final block before finish() sets done.
+  // A skipped round has no result. Restore the free loadout at the end.
+  if(!a.done&&a.i+1<a.slots.length){
     a.i++;a.left=a.slots[a.i][1]*60000;
     g.plan=a;g.planBase=base;
   }

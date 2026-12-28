@@ -117,11 +117,16 @@ export function updateDrill(g){
 }
 export function checkLock(g){
   const d=g.duel,p=g.player,t=g.clock,b=g.bots[d.index];
-  if(!b||d.lockMS!=null||b.hidden||!b.hp||!canSee(b,eye(b),p,eye(p)))return;
+  if(!b||b.hidden||!b.hp)return;
+  // First lock and the 80 ms return sample can occur in either order.
+  const gradeDue=!d.grade&&d.returnMS!=null&&t+1e-9>=d.pop+d.returnMS/1000+.08;
+  if((d.lockMS!=null&&!gradeDue)||!canSee(b,eye(b),p,eye(p)))return;
   if(d.visibleAt==null)d.visibleAt=t;
-  if(!d.grade&&d.returnMS!=null&&t+1e-9>=d.pop+d.returnMS/1000+.08&&flashOpacity(d,t)<.95)gradeReturn(d,p,b);
+  if(flashOpacity(d,t)>=.95)return;
+  if(gradeDue)gradeReturn(d,p,b);
+  if(d.lockMS!=null)return;
   const r=dist(p,b),yaw=p.yaw+(p.zoom?p.rx:p.camX),pitch=p.pitch+(p.zoom?p.ry:p.camY-p.hurt*.003);
-  if(flashOpacity(d,t)<.95&&Math.abs(wrap(angle(p,b)-yaw))<=Math.atan2(.24,r)&&
+  if(Math.abs(wrap(angle(p,b)-yaw))<=Math.atan2(.24,r)&&
     Math.abs(Math.tan(pitch)*r+eye(p)-eye(b)+.2)<.36)d.lockMS=Math.round((t-d.visibleAt)*1000);
 }
 export function flashOpacity(d,t){

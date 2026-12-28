@@ -24,8 +24,9 @@ export function actions({m,mode}){
     // Two-value rows from prior versions describe whole runs only.
     const n=m.gates;
     if(m.rounds===1&&Number.isInteger(n)&&n>=0&&n<=8&&!!m.wins===(n===8)){
-      const issue=n===8?'':m.skipFail?'skip':m.stanceFail?'stance':m.runFail?'run':'path';
-      row.preaim=[n,Math.min(n+1,8),issue];
+      const issue=m.skipFail?'skip':m.stanceFail?'stance':m.runFail?'run':
+        m.pathFail?'path':m.ammoFail?'ammo':'';
+      if(n===8||issue)row.preaim=[n,Math.min(n+1,8),n===8?'':issue];
     }else row.preaim=[m.wins,m.rounds];
   }
   if(mode.startsWith('transfer'))row.transfer=[m.openHits||0,m.first||0];

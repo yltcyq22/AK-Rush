@@ -185,6 +185,9 @@ export class History{
   restore(g,s){
     for(const k of fields)g[k]=copy(s[k]);
     for(const k of streams)g[k]=randomStream(s[k]);
+    // An automatic advanced-flash round can have a different roster.
+    // Restore the count before Match.rewind emits the HUD reset.
+    g.count=g.bots.length;
     g.actors=[g.player,...g.bots];
     if(g.pendingStop&&g.attempt?.start===g.pendingStop.start)g.pendingStop=g.attempt;
     g.lastEnemy=null;g.previousRound=null;

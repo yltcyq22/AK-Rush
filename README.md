@@ -10,9 +10,17 @@
 
 ## 中文完整说明
 
-# AK RUSH · 01 号仓库 · 10.17.2 版
+# AK RUSH · 01 号仓库 · 10.17.3 版
 
 主界面顶部切换「对枪训练」「专项训练」和「背闪训练」。对枪训练可选 3、4 或 5 名机器人，默认 5 名。敌人使用 AK。主武器可选 AK-47 或 AWP，副武器固定为沙鹰。难度有热身、标准、挑战三档。暂停时改选其中一项将开启新回合。最快清场时间按武器、人数、难度、打法和仅爆头开关分别保存。
+
+## 10.17.3 重练、计划与训练统计修复
+
+- 进阶背闪自动换局后，在准备期按 B 会同时恢复上一局的机器人和人数。单闪与双闪互换后也能重练。
+- 最后一段计时结束后，可以打完当前回合再看总成绩。此时直接按 T 会返回自由训练，跳过的回合不计胜负。
+- B 重练准备期内新切换的武器可以正常完成拔枪，AWP 开镜后照常用 100 ms 恢复精度。未主动切换或开镜时，保留死亡重练起点的武器状态。
+- 背闪回正后即使提前锁定对手，仍会在回正满 80 ms 后首次能有效观察目标时评级。若对手已被击杀且没有有效样本，保留击杀和锁定成绩，不补算评级。
+- 预瞄耗尽全部弹药时，弱项推荐会单独显示「弹药耗尽」。已完成的路段照常计分。这次修复从新记录开始生效，旧记录没有保留足够的信息来区分路线错误和弹药耗尽。
 
 ## 10.17.2 复盘与弱项推荐修正
 
@@ -379,9 +387,9 @@ The current version's feel is closer to VALORANT.
 Project-owned code is licensed under [PolyForm Noncommercial License 1.0.0](LICENSE.md). Third-party components have their own licenses; see [Third-party.txt](Third-party.txt).
 
 
-## Warehouse 01 · v10.17.2
+## Warehouse 01 · v10.17.3
 
-[Download this release](https://github.com/yltcyq22/AK-Rush/releases/tag/v10.17.2)
+[Download this release](https://github.com/yltcyq22/AK-Rush/releases/tag/v10.17.3)
 
 Open the standalone HTML in a desktop browser, launch the Apple Silicon app on macOS, or extract the entire Windows archive and run `AK Rush.exe`. Choose x64 for Intel or AMD and arm64 for Windows on Arm.
 
@@ -389,6 +397,7 @@ Use WASD to move and the mouse to aim. Left-click to shoot. Press T for a new se
 
 ### Changes since 10.11.1
 
+- [**10.17.3**](https://github.com/yltcyq22/AK-Rush/releases/tag/v10.17.3) Fixes retry state, end-of-plan transitions, flash recovery grading and ammunition-related recommendations.
 - [**10.17.2**](https://github.com/yltcyq22/AK-Rush/releases/tag/v10.17.2) Improves timing after lost contact, cover markers in replays and recommendations based on failed sections.
 - [**10.17.1**](https://github.com/yltcyq22/AK-Rush/releases/tag/v10.17.1) The player stays blue and opponents stay red, including when viewing a replay from an opponent’s perspective.
 - [**10.17**](https://github.com/yltcyq22/AK-Rush/releases/tag/v10.17) Choose a 5, 15 or 30 minute plan. Review key moments and retry individual sections of the pre-aim route.
