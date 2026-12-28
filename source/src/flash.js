@@ -53,6 +53,15 @@ export function viewAngle(p,s){
   const dot=(Math.cos(pitch)*(x*Math.sin(yaw)-z*Math.cos(yaw))+Math.sin(pitch)*y)/Math.max(.001,Math.hypot(x,y,z));
   return Math.acos(clamp(dot,-1,1))/DEG;
 }
+// Judge the recovery after settling, not at the first crossing of the
+// wide completion cone. In empty lanes use the exit bearing at head height.
+export function gradeReturn(d,p,target){
+  const yaw=wrap(angle(p,target)-p.yaw)/DEG;
+  const pitch=(Math.atan2(target===d.spot?1.6256-eye(p):eye(target)-eye(p),dist(p,target))-p.pitch)/DEG;
+  d.returnError=Math.hypot(yaw,pitch);
+  d.grade=d.returnError<=2?'S':d.returnError<=5?'A':d.returnError<=10?'B':'C';
+}
+const gradeText=d=>d.grade?'  ·  '+d.grade+' '+d.returnError.toFixed(1)+'°':'';
 export function updateDrill(g){
   const d=g.duel,p=g.player,b=g.bots[d.index],t=g.clock;
   if(d.phase==='waiting'){
@@ -86,6 +95,10 @@ export function updateDrill(g){
   if(d.returnMS==null&&d.dodged&&Math.abs(wrap(angle(p,d.spot)-p.yaw))<20*DEG&&Math.abs(p.pitch)<.35)
     d.returnMS=Math.round((t-d.pop)*1000);
   if(g.loopFlash){
+    if(d.returnMS!=null){
+      if(t+1e-9<d.pop+d.returnMS/1000+.08)return;
+      gradeReturn(d,p,d.spot);
+    }
     if(d.returnMS==null&&t+1e-9<d.pop+1.2)return;
     g.loopResults.push(d);
     if(g.loopResults.length===5){
@@ -106,6 +119,7 @@ export function checkLock(g){
   const d=g.duel,p=g.player,t=g.clock,b=g.bots[d.index];
   if(!b||d.lockMS!=null||b.hidden||!b.hp||!canSee(b,eye(b),p,eye(p)))return;
   if(d.visibleAt==null)d.visibleAt=t;
+  if(!d.grade&&d.returnMS!=null&&t+1e-9>=d.pop+d.returnMS/1000+.08&&flashOpacity(d,t)<.95)gradeReturn(d,p,b);
   const r=dist(p,b),yaw=p.yaw+(p.zoom?p.rx:p.camX),pitch=p.pitch+(p.zoom?p.ry:p.camY-p.hurt*.003);
   if(flashOpacity(d,t)<.95&&Math.abs(wrap(angle(p,b)-yaw))<=Math.atan2(.24,r)&&
     Math.abs(Math.tan(pitch)*r+eye(p)-eye(b)+.2)<.36)d.lockMS=Math.round((t-d.visibleAt)*1000);
@@ -135,14 +149,14 @@ export function drillHint(g){
 export function drillReview(g){
   const d=g.duel;
   if(!d)return [];
-  if(g.loopFlash)return g.loopResults.map((x,i)=>(i+1)+'  ·  '+x.portal+'  ·  '+Math.floor(x.angle)+'°  ·  '+(x.returnMS!=null?'回正 '+x.returnMS+' ms':x.covered?'掩体挡闪':x.dodged?'回正超时':!x.wasFacing?'提前背身':'中闪'));
+  if(g.loopFlash)return g.loopResults.map((x,i)=>(i+1)+'  ·  '+x.portal+'  ·  '+Math.floor(x.angle)+'°  ·  '+(x.returnMS!=null?'回正 '+x.returnMS+' ms'+gradeText(x):x.covered?'掩体挡闪':x.dodged?'回正超时':!x.wasFacing?'提前背身':'中闪'));
   if(d.previous||d.next){
     const first=d.previous||d,second=d.next||d;
     const line=(m,i)=>{
       if(m===d.next)return '出口 2 · 未开始';
       const flash=m.pop==null?'未出闪':m.dodged?'背闪成功':m.covered?'遮挡':!m.wasFacing?'提前背身':'中闪';
       const kill=m.killMS!=null?'击杀 '+m.killMS+' ms':m===d&&g.player.hp<=0?'阵亡':'未击杀';
-      return '出口 '+i+' · '+m.portal+' · '+flash+' · '+kill;
+      return '出口 '+i+' · '+m.portal+' · '+flash+' · '+kill+gradeText(m);
     };
     const times=m=>[m.returnMS,m.lockMS].map(t=>t??'—').join('/');
     return [line(first,1),line(second,2),'回正/锁定 ms · ① '+times(first)+' · ② '+times(second)];
@@ -152,7 +166,7 @@ export function drillReview(g){
   const result=d.covered?'遮挡':d.dodged?'背闪成功  ·  提前 '+d.margin+' ms':!d.wasFacing?'提前背身':'中闪 '+Math.round(d.blind*1000)+' ms';
   return [d.portal+'  ·  '+Math.floor(d.angle+1e-9)+'°  ·  '+result,
     (d.dodged?'余闪 '+Math.round(d.blind*1000)+' ms  /  ':'')+'回拉 '+(d.returnMS==null?'—':d.returnMS+' ms')+'  /  击杀 '+(d.killMS==null?'—':d.killMS+' ms'),
-    '可见后锁定 '+(d.lockMS==null?'—':d.lockMS+' ms')+(d.type==='delay'?'  ·  延迟拉出':''),
+    '可见后锁定 '+(d.lockMS==null?'—':d.lockMS+' ms')+gradeText(d)+(d.type==='delay'?'  ·  延迟拉出':''),
     '转身反应 '+(d.reactMS==null?'—':d.reactMS+' ms')+'  /  超过 90°  '+Math.max(0,Math.round(d.angle-90))+'°'];
 }
 // One camera projection and curve for WebGL and Metal, including both scope

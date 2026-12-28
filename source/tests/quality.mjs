@@ -143,8 +143,8 @@ for(const compensate of [false,true]){
     game.player.x=0;game.player.z=10;game.clock=.1;
     game.think(b,0);assert.equal(b.ai.remember.x,6);assert(!b.ai.contact);
   }
-  assert.deepEqual(styles,new Set(['bait','short','wide']));
-  console.log('PASS delayed trade, expired sighting, short, bait and wide contacts');
+  assert.deepEqual(styles,new Set(['bait','short','wide','duck']));
+  console.log('PASS delayed trade, expired sighting, short, bait, duck and wide contacts');
 }
 {
   const m=new FrameMeter();let t=10;m.tick(t);

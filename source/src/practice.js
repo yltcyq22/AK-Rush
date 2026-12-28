@@ -98,6 +98,7 @@ export function practiceHit(g,first,ok,recover,hit,time){
 export function practiceHint(g){
   const d=g.drill;
   if(g.ended)return '';
+  if(g.practice===2&&g.noGuide)return '';
   if(g.stopFeedback&&g.clock<g.feedbackUntil&&(!d||g.practice===1)&&!(g.burst&&g.clock<=d.burstUntil))return g.stopFeedback;
   if(!d)return g.retrying&&g.freeze?'死亡重练  ·  不计战绩':g.freeze&&g.checkpoint?'B  重练上次死亡':'';
   if(g.clock<d.until)return d.miss;

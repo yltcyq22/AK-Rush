@@ -1,6 +1,7 @@
+import {nextBlock} from './plan.js';
 import {randomStream,angle,wrap,dist,hypot,clamp,canSee,isFree,pathFree,entries,searchSpots,findPath,spawn,starts,opponents,MAX,R,U,FIRST_EDGE,FIRST_FACE,OUTER} from './arena.js';
 import {beginBrake,initRound,sideStep,resolveStop,scoreBrake,intended,trackFlick,flickShot} from './analysis.js';
-import {courseFire} from './course.js';
+import {courseFire,resumeSegment} from './course.js';
 import {ReplayTape} from './replay.js';
 import {History,checkPreaim,startPractice,updatePractice,practiceHit,requestTrade,describeDeath,aimError,practiceNames} from './practice.js';
 import {SprayReview,transferRecord} from './training.js';
@@ -35,6 +36,7 @@ export class Match {
     this.practice=0;this.tape=new ReplayTape();this.history=new History();this.emit=emit;this.seeds=randomStream(seed);this.behavior=0;this.headOnly=false;this.level=1;this.count=5;this.primary='ak';this.recoil=DEFAULT_RECOIL;this.resetSession();this.reset();
   }
   configure(options){
+    this.noGuide=!!options.noGuide;this.allAngles=!!options.allAngles;
     const drill=!!options.flashMode;
     const practice=!drill&&[1,2,3,4].includes(options.practice)?options.practice:0;
     const loop=drill&&!!options.loopFlash,advanced=drill&&!loop&&!!options.advancedFlash,burst=practice===1&&!!options.stopBurst;
@@ -80,7 +82,7 @@ export class Match {
     if(this.duel?.previous)return Math.max(0,this.clock-this.duel.previous.pop);
     return this.duel?.pop!=null?Math.max(0,this.clock-this.duel.pop):this.clock;
   }
-  get clearTitle(){return this.practice===2?'往返清点完成':this.loopFlash?'连续回拉完成':this.burst?'急停连射完成':this.practice===4?(this.flick?.scoped?'开镜命中':'盲狙命中'):this.duel&&!this.duel.real?'识破干扰':this.practice?practiceNames[this.practice]+'完成':this.duel?'背闪击杀':['三','四','五'][this.count-3]+'杀清场'}
+  get clearTitle(){return this.practice===2?(this.drill?.single?'本段完成':'往返清点完成'):this.loopFlash?'连续回拉完成':this.burst?'急停连射完成':this.practice===4?(this.flick?.scoped?'开镜命中':'盲狙命中'):this.duel&&!this.duel.real?'识破干扰':this.practice?practiceNames[this.practice]+'完成':this.duel?'背闪击杀':['三','四','五'][this.count-3]+'杀清场'}
   setRecoil(value){
     const next=Number.isFinite(value)?clamp(value,.25,1):DEFAULT_RECOIL;
     this.recoil=next;
@@ -95,9 +97,14 @@ export class Match {
   }
   get ranked(){return !this.retrying&&!this.loopFlash&&!this.advanced&&this.practice!==2}
   get prepTicks(){return (this.prep??3)*1000}
-  get canRetry(){return !!this.checkpoint&&(this.ended||this.freeze>0)}
+  get canRetrySegment(){return !!(this.practice===2&&this.ended&&(this.drill?.fault||this.drill?.single))}
+  get canRetry(){return this.canRetrySegment||!!this.checkpoint&&(this.ended||this.freeze>0)}
   rewind(){
     if(!this.canRetry)return false;
+    if(this.canRetrySegment){
+      const {entry,spots,home}=this.drill;
+      this.segment={entry,spots,home};this.reset(true);return true;
+    }
     this.tape.reset();this.history.restore(this,this.checkpoint);
     this.retrying=true;this.ended=this.win=this.pinned=false;this.after=0;
     this.review=new SprayReview();this.summary=this.death=null;
@@ -105,10 +112,14 @@ export class Match {
     this.emit('reset');return true;
   }
   resetSession(){
+    this.plan=this.planBase=null;
     this.checkpoint=null;
     this.session={...makeStats(),rounds:0,wins:0,streak:0,top:0,best:Infinity};
   }
   reset(repeat=false){
+    if(this.plan&&this.plan.left<=0&&!this.segment&&(repeat!==true||this.plan.done)){
+      nextBlock(this);repeat=false;
+    }
     // Do not let shots, time spent in a duel or retries reroll the next start.
     if(repeat!=='auto')this.checkpoint=null;
     initRound(this);this.tape.reset();this.history.start();this.retrying=false;this.drill=null;
@@ -191,6 +202,10 @@ export class Match {
       return b;
     });
     if(this.practice)startPractice(this,rng);
+    if(this.segment){
+      const {entry,spots,home}=this.segment;this.segment=null;
+      Object.assign(this.drill,{spots,home});resumeSegment(this,entry);
+    }
     this.actors=[this.player,...this.bots];this.input=emptyInput();this.emit('reset');
   }
   browseReview(delta){
@@ -225,6 +240,10 @@ export class Match {
     if(!this.retrying&&!this.death)this.checkpoint=null;
     if(this.practice===2&&this.drill.fault)this.tape.seal(this);
     if(this.death&&!this.retrying){this.checkpoint=this.history.before(this.clock);this.tape.seal(this)}
+    if(this.plan&&!this.retrying){
+      this.plan.rounds++;if(win)this.plan.wins++;
+      if(!this.plan.left&&this.plan.i===this.plan.slots.length-1){this.plan.done=true;this.pinned=true}
+    }
     if(this.retrying){this.emit('end',win);return}
     const s=this.session;s.rounds++;
     if(this.practice===4&&win){
@@ -514,7 +533,8 @@ export class Match {
       for(const p of this.actors){if(p.hp<=0)p.dead+=dt;updateGun(p,dt)}
       return;
     }
-    if((!this.practice||this.practice===2)&&!this.loopFlash&&!this.retrying){
+    if(this.plan&&this.plan.left>0&&!this.retrying)this.plan.left--;
+    if((!this.practice&&!this.retrying||this.practice===2)&&!this.loopFlash){
       if(!this.practice&&this.clock+1e-9>=this.history.at)this.history.take(this);
       if(this.clock+1e-9>=this.tape.next)this.tape.take(this);
     }
@@ -706,7 +726,11 @@ export class Match {
                 a.ready=Math.max(a.ready,t+.51);partnerAI.ready=Math.max(partnerAI.ready,t+.51);
               }
             }
-            a.style=roll<.19?'bait':roll<.58?'wide':'short';
+            a.style=roll<.19?'bait':roll<.58?'wide':roll<.72?'duck':'short';
+            if(a.style==='duck'){
+              a.duck=true;a.lowerAt=t+Math.max(.065,(a.ready-t)*.38);
+              a.ready=Math.max(a.ready,a.lowerAt+.21);
+            }
             a.width=a.style==='wide'?.075:.25;
             if(a.style==='bait'){
               a.feint=t+.25;a.ready=Math.max(a.ready,a.feint+.13);a.flipped=false;
@@ -759,7 +783,7 @@ export class Match {
         // before the bot brakes. Hold the angle instead of looping around it.
         const check=a.probe??={};check.x=b.x+dx*.47;check.z=b.z+dz*.47;
         if(!canSee(check,eye(b),p,eye(p)))[dx,dz]=brake(b);
-        duck=false;
+        duck=a.duck&&a.style==='duck'&&t>=a.lowerAt&&canSee(b,b.y+1.15,p,eye(p));
       }else{
         [dx,dz]=brake(b);
         duck=a.duck&&canSee(b,b.y+1.15,p,eye(p));
@@ -828,7 +852,7 @@ export class Match {
       this.shoot(b,oldCool>0?dt-oldCool:0);a.shots--;
       if(a.shots<=0){
         a.ready=t+k.move*(.73+rng()*.82)+.11;a.side=pickSide(rng);a.nextAim=0;
-        a.duck=rng()<.18;a.pushed=rng()<.26?.32:.05;
+        a.style=null;a.duck=rng()<.18;a.pushed=rng()<.26?.32:.05;
         a.width=this.peekRandom()<.46?.12:.25;
       }
     }

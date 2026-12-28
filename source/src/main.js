@@ -1,4 +1,5 @@
-import {saveRound} from './diary.js';
+import {beginPlan,schedule,describePlan,recommend,weakLabel} from './plan.js';
+import {recent,saveRound} from './diary.js';
 import {roundData} from './analysis.js';
 import {FrameMeter,InputMeter} from './training.js';
 const meter=new FrameMeter(),timing=new InputMeter();
@@ -79,7 +80,7 @@ function pause(){
 }
 function menu(){
   epoch++;asking=false;running=false;free=false;clearInput();clearLock();
-  sound.pause();game.resetSession();game.reset();setMode('menu');
+  sound.pause();game.resetSession();game.configure(prefs);game.reset();setMode('menu');ui.refresh();
 }
 function resume(useFree=false){
   if(!ready)return;
@@ -98,7 +99,7 @@ async function requestControl(restart=false){
   rawPackets=false;
   asking=true;
   if(host&&window.akMetal){
-    host.postMessage({action:'metal',customShots:sound.clipPayload()||null,options:JSON.stringify({...prefs,manualStart:restart,customAWP:!!sound.custom.awp,customAK:!!sound.custom.rifle}),reset:restart||mode==='menu'||game.ended||!!game.nativeRestart,fresh:mode==='menu'||!!game.nativeRestart});
+    host.postMessage({action:'metal',customShots:sound.clipPayload()||null,options:JSON.stringify({...prefs,slots:mode==='menu'?game.plan?.slots:null,manualStart:restart,customAWP:!!sound.custom.awp,customAK:!!sound.custom.rifle}),reset:restart||mode==='menu'||game.ended||!!game.nativeRestart,fresh:mode==='menu'||!!game.nativeRestart});
     setTimeout(()=>{if(asking&&epoch===serial){asking=false;host.postMessage('release');notice('请点按游戏窗口后重试')}},2500);
     return;
   }
@@ -191,6 +192,7 @@ function accountInput(fn){
 function keyDown(e){
   if(!ready||e.metaKey||e.altKey)return;
   const k=e.code==='Numpad2'?'Digit2':e.code==='Numpad3'?'Digit3':e.code==='Numpad1'?'Digit1':e.code;
+  if(!$('plans').hidden){if(k==='Escape')$('closePlan').click();return}
   if(!$('archive').hidden){if(k==='Escape'){e.preventDefault();$('closeLog').click()}return}
   if(!$('prefs').hidden){
     if(k==='Escape'){e.preventDefault();if($('findSetting').value)ui.front.findReset();else ui.settings(false)}
@@ -243,6 +245,7 @@ function press(e){
   if(e.target!==canvas&&!owned())return;
   e.preventDefault();
   // Ctrl changes stance only. A secondary click can never own the trigger.
+  if(game.tape.playing){if(e.button===0)game.tape.drag(true);return}
   if(e.button===2){
     if(game.player.weapon==='awp'){
       advanceInput(e);game.scope();
@@ -262,9 +265,10 @@ function release(e){
   if(e.button===2){dragging=false;return}
   if(e.button!==0)return;
   advanceInput(e);
-  game.input.shoot=false;edgeX=edgeY=0;
+  game.tape.drag(false);game.input.shoot=false;edgeX=edgeY=0;
 }
 function look(e,now){
+  if(running&&game.tape.playing){game.tape.scrub(e.movementX||0);return}
   if(!running||game.ended||!live()||free&&dragging)return;
   if(free){
     if(firstMotion){firstMotion=false;return}
@@ -338,7 +342,31 @@ function frame(time){
     }
   }
 }
+function bindPlans(){
+  const panel=$('plans'),check=$('adaptive');
+  let weak;
+  const show=on=>{
+    panel.hidden=!on;$('front').inert=on;
+    if(!on){$('openPlan').focus();return}
+    const rows=recent();weak=recommend(rows);
+    check.disabled=!weak;check.checked=!!weak;
+    $('weakDesc').textContent='最近 '+rows.length+' / 20 局 · '+weakLabel(weak);
+    draw();$('closePlan').focus();
+  };
+  function draw(){
+    $('sessions').replaceChildren(...[5,15,30].map((minutes,i)=>{
+      const slots=schedule(minutes,check.checked?weak:null);
+      const b=document.createElement('button');
+      b.innerHTML='<b>'+minutes+' <small>分钟</small></b><span>'+['热身','基础','强化'][i]+'<small>'+describePlan(slots)+'</small></span><svg class="ic"><use href="#next"/></svg>';
+      b.onclick=()=>{show(false);beginPlan(game,prefs,slots);requestControl()};
+      return b;
+    }));
+  }
+  $('openPlan').onclick=()=>show(true);$('closePlan').onclick=()=>show(false);
+  panel.onclick=e=>{if(e.target===panel)show(false)};check.onchange=draw;
+}
 function input(){
+  bindPlans();
   if(winHost)winHost.onWindow(data=>{
     if(data==='pause'){pause();return}
     if(data==='full'||data==='window'){
@@ -393,7 +421,7 @@ function input(){
   document.addEventListener('webkitfullscreenchange',fullscreenChanged);
   if('onpointerrawupdate' in window)document.addEventListener('pointerrawupdate',accountInput(rawMotion),{passive:true});
   document.addEventListener('mousemove',accountInput(e=>{
-    if(!hostLocked&&(!rawPackets||!owned()))look(e);
+    if(!hostLocked&&(game.tape.playing||!rawPackets||!owned()))look(e);
   }),{passive:true});
   window.addEventListener('wheel',accountInput(wheel),{passive:false});
   canvas.addEventListener('mouseleave',()=>{edgeX=edgeY=0;if(free){firstMotion=true;game.input.shoot=false}});

@@ -1,6 +1,7 @@
 import {angle,wrap,clamp,MAX} from './arena.js';
 import {plotRoute,routeGuide,paintGate} from './course.js';
-import {replayKeys} from './replay.js';
+import {planLabel} from './plan.js';
+import {replayKeys,coachTip,paintCoach} from './replay.js';
 import {practiceHint} from './practice.js';
 import {flashOpacity,drillHint,paintOrb} from './flash.js';
 import {gpuLabel,loopScore,resultNotes,resultTitle,roundDelay,turnTip,statRows,modeName,transferNames,shotTip,shotColor,pierceTip,plotReview,reviewText,reviewColor,endNote} from './training.js';
@@ -151,10 +152,14 @@ export class HUD{
       const tape=g.tape;
       if(tape.view.camera.zoom)this.scope(x,y,scale,0);
       else{this.rect(x-6,y-1,12,2,0x74ffad);this.rect(x-1,y-6,2,12,0x74ffad)}
-      this.rect(x-264,h-132,528,92,ink,.95);
+      paintCoach(g,world,w,h,(...args)=>this.line(...args));
+      this.rect(x-285,h-167,570,132,ink,.95);
+      if(tape.paused)this.label(tape.legend,x,h-186,14,white,.5,1,true);
+      this.label(tape.event+' / '+tape.tip,x,h-142,16,gold,.5);
       this.label(tape.label,x-240,h-106,16,white);this.label(tape.lead,x+240,h-106,15,0x84c6ff,1);
       this.rect(x-240,h-86,480,3,white,.18);this.rect(x-240,h-86,480*tape.fraction,3,0x5cafff);
-      this.label(replayKeys(g),x,h-62,15,dim,.5);
+      this.rect(x-241+480*tape.mark/tape.duration,h-90,3,11,gold);
+      this.label(replayKeys(g),x,h-62,14,dim,.5);
       return this.i/8;
     }
     const p=g.player,now=g.clock+g.after,st=g.stats,ss=g.session;
@@ -163,7 +168,7 @@ export class HUD{
     if(p.zoom&&!g.ended)this.scope(x,y,scale,scopeBlur(p));
     const grd=(y,h,c,a,b)=>this.rect(0,y,w,h,c,a,-1,-1,-1,-1,b);
     grd(h-163,163,0x09131e,0,.57);grd(0,104,0x0f1824,.33,0);
-    const hurt=clip((.48-now+this.hurt)*2.95);
+    const hurt=s.minimal?0:clip((.48-now+this.hurt)*2.95);
     if(hurt){
       grd(0,168,0xda3927,.49*hurt,0);grd(h-184,184,0xda3927,0,.49*hurt);
       for(let i=0;i<18;i++){
@@ -171,14 +176,16 @@ export class HUD{
         this.line(x+Math.sin(a)*81,y-Math.cos(a)*81,x+Math.sin(a+.044)*81,y-Math.cos(a+.044)*81,4,0xff4934,hurt*(1-Math.abs(i-8.5)/10));
       }
     }
-    if(g.practice===2){
+    if(g.practice===2&&(!g.noGuide||g.ended)){
       paintGate(g,world,w,h,(...v)=>this.line(...v));
       this.rect(26,y-124,160,248,ink,.92);
-      this.label('清点  '+g.drill.rounds.length+' / 8',106,y-105,16,white,.5);
+      this.label(g.drill.single?'单段重练':'清点  '+g.drill.rounds.length+' / 8',106,y-105,16,white,.5);
       plotRoute(g,(u,v,a,b,l,c)=>this.line(30+u,y-92+v,30+a,y-92+b,l,c),
         (u,v,r,c)=>this.disc(30+u,y-92+v,r,c,1));
       this.label(routeGuide(g),106,y+104,14,0x9bd0ff,.5);
     }
+    if(g.plan)this.label(planLabel(g.plan),w-34,h-192,17,white,1,1,true);
+    if(!s.minimal){
     const rnd=ss.rounds+(g.ended?0:1);
     this.line(43,47,53,30,5,gold);this.line(53,47,63,30,5,gold);
     this.label('第 '+pad(rnd)+' 回合   /   '+(g.loopFlash||g.practice===2?'':difficulties[g.level].name+dot)+modeName(g),77,39,15,white,0,1,true);
@@ -188,6 +195,7 @@ export class HUD{
       if(!dead){this.helmet(q,38,gold);this.rect(q-19,54,34,2.3,gold)}
       else{this.line(q-6,32,q+6,44,2.2,0xb7bec3);this.line(q-6,44,q+6,32,2.2,0xb7bec3)}
     }
+    }
     if(g.freeze>0){
       const sec=Math.ceil(g.freeze/1000);
       this.rect(x-76,70,152,50,ink,.89);
@@ -195,9 +203,9 @@ export class HUD{
       this.label(sec,x+26,94,32,gold,.5);
       this.rect(x-76,117,152,3,white,.18);
       this.rect(x-76,117,152*g.freeze/(g.freezeMax||3000),3,gold);
-    }else this.label(clock(g.practice===4?g.scoredSeconds:g.clock),x,76,20,white,.5,1,true);
+    }else if(!s.minimal)this.label(clock(g.practice===4?g.scoredSeconds:g.clock),x,76,20,white,.5,1,true);
     let feedY=43;
-    for(const mark of this.feed){
+    if(!s.minimal)for(const mark of this.feed){
       const a=clip((mark.t+3.15-now)*3.5);
       if(!a)continue;
       const q=w-125,extra=mark.pierced?42:0;
@@ -220,6 +228,7 @@ export class HUD{
       this.rect(q,h-42,13.7,5.1,white,.24);
       this.rect(q,h-42,13.7*clip((p.hp-i*10)/10),5.1,health);
     }
+    if(!s.minimal){
     if(knife){
       this.knife(w-130,h-83,gold);
       this.label('匕首',w-38,h-83,26,white,1,1,true);
@@ -267,15 +276,16 @@ export class HUD{
       }
     }
     }
-    if(s.frameGraph&&meter&&!g.ended){
+    }
+    if(!s.minimal&&s.frameGraph&&meter&&!g.ended){
       this.rect(24,70,355,94,ink,.8);
       if(meter.costs)this.label(meter.costs,35,151,11,good);
       this.label((meter.detail||'0.1% LOW —')+'  /  '+gpuLabel(meter.gpu),35,86,11,dim);
       this.rect(35,113,330,1,0xff925f,.48);
       meter.chart((j,a,b,badFrame)=>this.line(35+j*2.77,138-a,35+(j+1)*2.77,138-b,1.45,badFrame?bad:good));
     }
-    if(s.inputMeter&&timing)this.label(timing,11,h-28,12,0xa1f49a,0,1,true);
-    if(s.fps&&fps)this.label(fps,11,h-14,12,0xa1f49a,0,1,true);
+    if(!s.minimal&&s.inputMeter&&timing)this.label(timing,11,h-28,12,0xa1f49a,0,1,true);
+    if(!s.minimal&&s.fps&&fps)this.label(fps,11,h-14,12,0xa1f49a,0,1,true);
     if(p.reload>0&&!g.ended){
       this.label('换弹中',x,y+69,15,white,.5,1,true);
       this.rect(x-58,y+85,116,4,ink,.61);this.rect(x-58,y+85,116*(1-p.reload/gun.reload),4,gold);
@@ -293,8 +303,8 @@ export class HUD{
           this.rect(q-size/2-e,r+ay-e,size+2*e,lenY+2*e,c);
         }
       }
-      const ht=now-this.flash,alpha=s.marker?clip(((this.kill?.229:.141)-ht)*12):0;
-      if(s.marker&&this.pierce&&ht>=0&&ht<.60){
+      const ht=now-this.flash,alpha=!s.minimal&&s.marker?clip(((this.kill?.229:.141)-ht)*12):0;
+      if(!s.minimal&&s.marker&&this.pierce&&ht>=0&&ht<.60){
         const a=clip((.60-ht)*6);
         this.rect(x-147,y+36,294,26,ink,.80*a);
         this.label('穿射 · '+this.pierce,x,y+49,14,gold,.5,a);
@@ -314,6 +324,8 @@ export class HUD{
       }
     }else{
       const r=g.flick?.path?{flick:g.flick}:s.review&&g.summary,wall=s.marker&&g.pierce,notes=resultNotes(g);
+      const tip=coachTip(g);
+      if(tip&&!g.drill?.fault)notes.unshift('下次 · '+tip);
       const brake=s.coach&&g.lastBrake?.offset!=null;
       const height=149+notes.length*24+(r?226:0)+(wall?30:0)+(brake?28:0),top=y-height*.5-20;
       this.rect(x-222,top,444,height,ink,.96);
@@ -321,7 +333,7 @@ export class HUD{
       this.label(resultTitle(g),x-192,top+34,26,g.win?0x97cdff:white);
       this.label(g.scoredSeconds.toFixed(g.practice>=3?3:2)+' s',x+192,top+34,20,white,1);
       this.rect(x-192,top+61,384,1,white,.18);
-      this.label(g.loopFlash?loopScore(g):g.practice===2?'清点  '+g.drill.rounds.length+'/8       击杀  '+st.kills+'       命中率  '+rate(st.hits,st.shots):'击杀  '+st.kills+'/'+g.count+'      爆头  '+st.hs+'      停稳率  '+rate(st.good,st.first),x,top+83,16,white,.5);
+      this.label(g.loopFlash?loopScore(g):g.drill?.single?'单段重练 · 不计战绩':g.practice===2?'清点  '+g.drill.rounds.length+'/8       击杀  '+st.kills+'       命中率  '+rate(st.hits,st.shots):'击杀  '+st.kills+'/'+g.count+'      爆头  '+st.hs+'      停稳率  '+rate(st.good,st.first),x,top+83,16,white,.5);
       if(r){
         const X=x-192,Y=top+110;
         this.rect(X,Y,208,208,0x0b131c);
@@ -329,7 +341,7 @@ export class HUD{
           (a,b,w,c)=>this.rect(X+a-w/2,Y+b-w/2,w,w,c));
         reviewText(r).forEach((s,i)=>this.label(s,x+38,Y+16+i*24+(i>=3?10:0),i===7?11:i?14:17,reviewColor(r,i)));
       }
-      notes.forEach((str,i)=>this.label(str,x,top+height-57-(wall?30:0)-(brake?28:0)-(notes.length-1-i)*24,15,0xc3dfff,.5));
+      notes.forEach((str,i)=>this.label(str,x,top+height-57-(wall?30:0)-(brake?28:0)-(notes.length-1-i)*24,15,str.startsWith('下次')?gold:0xc3dfff,.5));
       if(brake)this.label('末次'+shotTip(g.lastBrake),x,top+height-57-(wall?30:0),14,shotColor(g.lastBrake),.5);
       if(wall)this.label('末次穿射'+dot+pierceTip(wall),x,top+height-57,14,gold,.5);
       this.label(endNote(g,s,this.record),x,top+height-25,g.canRetry?13:14,dim,.5);

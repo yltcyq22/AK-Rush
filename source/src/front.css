@@ -294,19 +294,19 @@ nav .ic,#dismiss .ic,#closeLog .ic{width:19px;height:19px;stroke-width:1.85}
 }
 #prefs input[type=range]::-moz-range-thumb{width:32px;height:22px;border:1px solid white;border-radius:100px;background:white;box-shadow:var(--puck)}
 #prefs input[type=range]:active::-moz-range-thumb{transform:scale(1.22)}
-#prefs input[type=checkbox],:is(#variant,#loopBtn):before{
+:is(#prefs,#plans) input[type=checkbox],:is(#variant,#loopBtn):before{
  display:block;position:relative;height:25px;width:43px;flex:none;background:#d8d9df;box-shadow:inset 0 1px 2px #1524320d;
  border-radius:50px;transition:background-color .19s var(--ease);
 }
-#prefs input[type=checkbox]:checked,:is(#variant,#loopBtn)[aria-pressed=true]:before{background:#30c65b}
-#prefs input[type=checkbox]:after,:is(#variant,#loopBtn):after{
+:is(#prefs,#plans) input[type=checkbox]:checked,:is(#variant,#loopBtn)[aria-pressed=true]:before{background:#30c65b}
+:is(#prefs,#plans) input[type=checkbox]:after,:is(#variant,#loopBtn):after{
  content:'';position:absolute;left:2px;top:2px;height:21px;width:21px;margin:0;
  background:linear-gradient(170deg,#fff,#fcfcfe);border-radius:40px;box-shadow:0 2px 5px #17375233,inset 0 0 1px #515f6e27;
  transition:transform .38s cubic-bezier(.24,1.26,.35,1.15),width .17s var(--ease);
 }
-#prefs input[type=checkbox]:checked:after{transform:translateX(18px)}
-#prefs input[type=checkbox]:active:after{width:25px}
-#prefs input[type=checkbox]:active:checked:after{transform:translateX(14px)}
+:is(#prefs,#plans) input[type=checkbox]:checked:after{transform:translateX(18px)}
+:is(#prefs,#plans) input[type=checkbox]:active:after{width:25px}
+:is(#prefs,#plans) input[type=checkbox]:active:checked:after{transform:translateX(14px)}
 :is(#variant,#loopBtn):before{content:'';order:2;margin:0}
 :is(#variant,#loopBtn):after{z-index:1;order:3;left:auto;right:31px;top:calc(50% - 10.5px)}
 :is(#variant,#loopBtn)[aria-pressed=true]:after{transform:translateX(18px)}
@@ -368,3 +368,30 @@ nav .ic,#dismiss .ic,#closeLog .ic{width:19px;height:19px;stroke-width:1.85}
 #flashModes button{margin-inline:0}
 #front.loop .descriptor>span:first-child,#front.loop .descriptor>i:first-of-type,#front.loop .intro>.setupLine:first-of-type,#front.loop #pauseTitle+.setupLine,#front.loop #loadout{display:none}
 @media(max-width:820px){#flashModes button{padding-inline:8px;gap:6px;font-size:12px}#flashModes button:after{right:28px}}
+
+/* Training plan and progress */
+#openPlan,#closePlan{border-radius:24px;background:white;box-shadow:var(--glass);gap:5px;height:32px;padding:0 13px;font:600 13px var(--ui);color:var(--tint);white-space:nowrap}
+#openPlan:hover,#closePlan:hover{background:#e2edff}
+#openPlan .ic{width:15px;height:15px}
+#closePlan{width:32px;padding:6px;color:#444}
+#plans .panel{display:block;width:min(530px,94vw);height:auto;max-height:94vh;overflow:auto;padding-bottom:0}
+.planBody{padding:6px 24px 20px;color:var(--secondary);font-size:13px}
+.planBody label,.planBody button{display:flex;align-items:center;width:100%;border-radius:17px;gap:15px;justify-content:space-between;font-size:15px;color:#20232a;text-align:left;padding:14px 16px}
+.planBody label{padding:6px 5px 15px}
+.planBody input{width:20px;height:20px;accent-color:var(--tint)}
+.planBody button{margin-bottom:9px;background:#fff;box-shadow:0 1px 5px #0d34510c}
+.planBody button:hover,.planBody button:focus-visible{background:#e5f0ff}
+.planBody button span{flex:1;font-weight:620}
+.planBody button b{font-size:27px;text-align:center;min-width:50px;color:var(--tint);line-height:1.05}
+.planBody small{display:block;font:480 12px/1.6 var(--ui);color:var(--secondary);margin-top:3px}
+.planBody p{line-height:1.6;margin:14px 4px 0}
+.planBody .ic{color:var(--tint)}
+#week{display:grid;grid-template-columns:repeat(7,1fr);padding:14px 8px;margin:8px 0 16px;border-radius:16px;background:#fff}
+#week div{text-align:center;font-size:11px;color:var(--secondary);font-variant-numeric:tabular-nums}
+#week b{color:#263645;font-size:13px}
+#week i{display:flex;align-items:flex-end;margin:6px auto;width:45%;height:40px;background:#edf2fa;border-radius:5px;overflow:hidden}
+#week u{width:100%;background:linear-gradient(#58aeff,#0079fd);border-radius:5px}
+#bias{padding:10px 14px;background:#e2effe;border-radius:12px;color:#1258ad;margin:6px 0 14px;font-size:14px}
+@media(max-width:820px){.modelBar{gap:8px}#openPlan{padding:0 9px}.caption{font-size:11px}}
+@media(max-width:560px){.modelBar .caption{display:none}}
+@media(max-width:665px){#front .showcase .modelBar{display:flex}.modelBar #angles,.modelBar .caption{display:none}#openPlan{height:28px}}

@@ -359,3 +359,13 @@ select#behavior{width:152px;text-align:left;padding:0 12px;cursor:pointer}
 
 #replayBar>.lens{display:none;--soft:0;position:absolute;inset:0;margin:auto}
 #replayBar.zoomed>.lens{display:block}#replayBar.zoomed>#replayAim{display:none}
+#focusTip,.focusLine{background:#1a4568;color:#e0f5ff;border-left:3px solid #53baff;font-weight:650;padding:6px 10px;border-radius:4px;margin:6px 0}
+#planClock{position:absolute;right:3%;bottom:22%;font-size:14px;color:white;background:#091a2cd9;padding:8px 14px;border-radius:12px;letter-spacing:.02em;font-variant-numeric:tabular-nums}
+#guideOverlay{position:absolute;inset:0}
+.replayRail{position:relative}
+#cue{position:absolute;width:3px;height:11px;margin:-7px 0 0 -1px;background:#ffd27f;border-radius:5px}
+#cueNote{font-size:14px;color:#ffda95;text-align:center;line-height:1.6;margin:4px 0 8px}
+#replayKeys{white-space:normal}
+.minimal :is(#fpsValue,#inputTime,#framePlot,#hudRound,#timer,#enemies,#stop,#feed,#confirm,#pierce,#pierceDetail,.bottomRight,#hurtAngle,#damageEdge,.hudShade){display:none!important}
+#cueMap{text-align:center;font-size:12px;color:#9cd8ff}
+@media(max-height:580px){.replayPanel{padding:9px 14px;bottom:2vh}.replayRail{margin:8px 0}#cueNote{font-size:12px;margin:4px 0}}

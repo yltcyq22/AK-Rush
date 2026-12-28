@@ -1,5 +1,6 @@
 import {plotRoute,routeGuide,paintGate} from './course.js';
-import {replayKeys} from './replay.js';
+import {planLabel} from './plan.js';
+import {replayKeys,paintCoach,coachTip} from './replay.js';
 import {initFront} from './front.js';
 import {bindDiary} from './diary.js';
 import {bindProfiles} from './profiles.js';
@@ -22,9 +23,9 @@ export const clockText=s=>fmt(Math.floor(s/60))+':'+fmt(Math.floor(s)%60)+'.'+Ma
 const ratio=(v,t)=>t?Math.round(v/t*100)+'%':'—';
 const svg=(id,cls='')=>'<svg class="ic '+cls+'"><use href="#'+id+'"/></svg>';
 const palette=['#78ff79','#72f5ff','#fff','#ffe345','#ff699c'];
-const options=['loopFlash','advancedFlash','stopBurst','frameGraph','inputMeter','dimFlash','rawInput','airCoach','wheelJump','headOnly','leanMode','review','infinite','tracers','linkCross','coach','autoNext','leftHand','follow','marker','fps'];
+const options=['noGuide','allAngles','minimal','loopFlash','advancedFlash','stopBurst','frameGraph','inputMeter','dimFlash','rawInput','airCoach','wheelJump','headOnly','leanMode','review','infinite','tracers','linkCross','coach','autoNext','leftHand','follow','marker','fps'];
 const inputLabels={ready:'绕过系统鼠标加速',raw:'上次训练已使用原始输入',system:'使用系统鼠标输入',fallback:'暂不可用，已切回系统输入',unknown:'浏览器未确认原始输入'};
-export const defaults={loopFlash:false,advancedFlash:false,stopBurst:false,prep:3,dpi:800,frameGraph:false,practice:0,lastPractice:1,flashMode:false,flashSide:1,flashRandom:false,dimFlash:false,inputMeter:false,rawInput:true,scope1:1,scope2:1,airCoach:true,wheelJump:false,behavior:0,headOnly:false,leanMode:false,review:true,count:5,primary:'ak',infinite:true,recoil:DEFAULT_RECOIL,tracers:true,viewMode:1,sensitivity:1.20,volume:.52,msaa:4,quality:window.akMetal?2:1,fpsCap:360,cross:5,crossY:5,crossBase:5,linkCross:true,color:0,level:1,coach:true,autoNext:true,marker:true,leftHand:false,follow:false,fps:true};
+export const defaults={noGuide:false,allAngles:false,minimal:false,loopFlash:false,advancedFlash:false,stopBurst:false,prep:3,dpi:800,frameGraph:false,practice:0,lastPractice:1,flashMode:false,flashSide:1,flashRandom:false,dimFlash:false,inputMeter:false,rawInput:true,scope1:1,scope2:1,airCoach:true,wheelJump:false,behavior:0,headOnly:false,leanMode:false,review:true,count:5,primary:'ak',infinite:true,recoil:DEFAULT_RECOIL,tracers:true,viewMode:1,sensitivity:1.20,volume:.52,msaa:4,quality:window.akMetal?2:1,fpsCap:360,cross:5,crossY:5,crossBase:5,linkCross:true,color:0,level:1,coach:true,autoNext:true,marker:true,leftHand:false,follow:false,fps:true};
 const key='akRush.warehouse.01';
 export function load(){
   let saved={};
@@ -90,7 +91,7 @@ export class UI{
     $('prefs').addEventListener('click',e=>{if(e.target===$('prefs'))this.settings(false)});
     $('restore').onclick=()=>{
       const {level,count,primary}=prefs;Object.assign(prefs,defaults,{level,count,primary});
-      if(this.match.configure(prefs)){this.match.nativeRestart=true;this.match.resetSession();this.match.reset()}
+      if(this.match.configure(prefs)||this.match.plan){this.match.nativeRestart=true;this.match.resetSession();this.match.reset()}
       this.refresh();notice('已恢复默认设置',1100);
     };
     $('sensNumber').oninput=e=>{if(+e.target.value>0){prefs.sensitivity=clamp(+e.target.value,.01,15);$('sensitivity').value=prefs.sensitivity;save(prefs)}};
@@ -186,6 +187,8 @@ export class UI{
   refresh(){
     const p=this.prefs;
     this.refreshProfile?.();
+    this.match.noGuide=p.noGuide;this.match.allAngles=p.allAngles;
+    document.body.classList.toggle('minimal',p.minimal);
     if(this.rawRequested!==p.rawInput){
       this.rawRequested=p.rawInput;
       this.inputSource(p.rawInput?'ready':'system');
@@ -220,6 +223,7 @@ export class UI{
       put('briefCount',p.practice===2?'往返 8 点':p.practice===3?'4 目标':'1 目标');
       put('briefTitle',['','反向急停首发','走位与预瞄','连续切换目标','横拉跟枪'][p.practice]);
       put('drillRule',this.match.burst?'用 A/D 横拉急停，停稳后 100 ms 内开火，前六发内停稳命中三枪。':practiceInfo[p.practice]);
+      if(p.practice===2&&p.noGuide)put('drillRule','无提示挑战 · 记住走法与换边位置，完成八段。B 重练失误段，Y 原路重练。');
       if(this.match.burst)put('briefTitle','急停后连续命中');
     }
     for(const [id,attr,key] of [['drills','drill','flashMode'],['triggers','timing','flashRandom'],['halves','half','flashSide']]){
@@ -277,7 +281,7 @@ export class UI{
     this.best();this.front.update(this.match,p);save(p);
   }
   screen(mode){
-    this.mode=mode;see('replayBar',false);
+    this.mode=mode;this.reviewing=false;see('replayBar',false);see('openPlan',mode==='menu');
     document.body.dataset.mode=mode;
     const front=mode==='menu'||mode==='paused';
     see('boot',false);see('front',front);see('hud',!front);
@@ -288,7 +292,7 @@ export class UI{
       put('startText',mode==='menu'?'开始训练':this.match.ended?'下一回合':'继续训练');
       if(mode==='paused'){
         const g=this.match;
-        put('pauseData',g.practice===2?'往返预瞄  ·  已清 '+g.drill.rounds.length+' / 8':g.loopFlash?'连续回拉  ·  '+g.loopResults.length+' / 5':'第 '+(g.session.rounds+(g.ended?0:1))+' 回合　·　击杀 '+g.stats.kills+' / '+g.count+'　·　'+clockText(g.clock));
+        put('pauseData',g.plan?planLabel(g.plan)+' · 换模式退出计划':g.practice===2?'往返预瞄  ·  已清 '+g.drill.rounds.length+' / 8':g.loopFlash?'连续回拉  ·  '+g.loopResults.length+' / 5':'第 '+(g.session.rounds+(g.ended?0:1))+' 回合　·　击杀 '+g.stats.kills+' / '+g.count+'　·　'+clockText(g.clock));
       }
       this.best();
     }
@@ -317,13 +321,23 @@ export class UI{
     put('rndLabel','第 '+String(g.session.rounds+1).padStart(2,'0')+' 回合');
     put('levelLabel',g.loopFlash||g.practice===2?modeName(g):difficulties[g.level].name+' · '+modeName(g));
     this.lastSpeed=null;this.hp=-1;this.mag=-1;this.reserve=-1;
-    this.routeTime=-1;see('routeCard',g.practice===2);
+    this.routeTime=-1;see('routeCard',g.practice===2&&!g.noGuide);
     $('hud').classList.toggle('loop',!!g.loopFlash);
     see('end',false);see('aimPoint',true);see('flashTip',false);
   }
   drawReview(m){
+    const tip=coachTip(m);
+    see('focusTip',tip);put('focusTip',tip?'下次 · '+tip:'');
     const notes=resultNotes(m);
     see('duelResult',notes.length);put('duelResult',notes.join('\n'));
+    if(m.drill?.fault){
+      see('focusTip',false);
+      $('duelResult').replaceChildren(...notes.map(s=>{
+        const row=document.createElement('div');row.textContent=s;
+        if(s.startsWith('下次'))row.className='focusLine';
+        return row;
+      }));
+    }
     const r=m.flick?.path?{flick:m.flick}:m.summary,enabled=!!(r&&(r.flick||this.prefs.review));
     see('analysis',enabled);
     const last=m.lastBrake;
@@ -384,7 +398,7 @@ export class UI{
         see('end',true);see('aimPoint',false);this.drawReview(m);
         put('result',resultTitle(m));
         $('result').style.color=a?'#97cdff':'#fff';put('resultTime',m.scoredSeconds.toFixed(m.practice>=3?3:2)+' s');
-        $('resultStats').innerHTML=m.loopFlash?loopScore(m):m.practice===2?'清点 <b>'+m.drill.rounds.length+'/8</b> 击杀 <b>'+s.kills+'</b> 命中率 <b>'+ratio(s.hits,s.shots)+'</b>':'击杀 <b>'+s.kills+'/'+m.count+'</b> 爆头 <b>'+s.hs+'</b> 停稳率 <b>'+ratio(s.good,s.first)+'</b>';
+        $('resultStats').innerHTML=m.loopFlash?loopScore(m):m.drill?.single?'单段重练 · 不计战绩':m.practice===2?'清点 <b>'+m.drill.rounds.length+'/8</b> 击杀 <b>'+s.kills+'</b> 命中率 <b>'+ratio(s.hits,s.shots)+'</b>':'击杀 <b>'+s.kills+'/'+m.count+'</b> 爆头 <b>'+s.hs+'</b> 停稳率 <b>'+ratio(s.good,s.first)+'</b>';
         break;
       }
     }
@@ -400,7 +414,7 @@ export class UI{
     if(alpha>0){style(veil,'opacity',String(alpha));veil.classList.toggle('dim',s.dimFlash)}
     const hint=practiceHint(g)||drillHint(g);
     see('drillHint',hint);if(hint)put('drillHint',hint);
-    const gate=g.practice===2&&!g.ended&&!g.player.zoom;
+    const gate=g.practice===2&&!g.noGuide&&!g.ended&&!g.player.zoom;
     show(canvas,flight||gate);
     if(!flight&&!gate)return;
     const w=innerWidth,h=innerHeight;
@@ -426,11 +440,24 @@ export class UI{
     if(tape.playing){
       put('replayView',tape.label);
       el.replayBar.classList.toggle('zoomed',!!tape.view.camera.zoom);
-      el.replayFill.style.transform='scaleX('+tape.fraction+')';return;
+      el.replayFill.style.transform='scaleX('+tape.fraction+')';
+      el.cue.style.left=100*tape.mark/tape.duration+'%';
+      put('cueMap',tape.legend);put('cueNote',tape.event+'  /  '+tape.tip);
+      const cv=el.guideOverlay,w=innerWidth,h=innerHeight;
+      if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h}
+      const c=cv.getContext('2d');c.clearRect(0,0,w,h);
+      paintCoach(g,this.display.fx.world,w,h,(x,y,u,v,r,col,opacity=1)=>{
+        c.globalAlpha=opacity;
+        c.beginPath();c.moveTo(x,y);c.lineTo(u,v);c.lineWidth=r;
+        c.strokeStyle='#'+col.toString(16).padStart(6,'0');c.stroke();
+      });
+      return;
     }
-    if(g.practice===2&&(this.routeTime!==g.clock||this.routeYaw!==p.yaw||this.routeEnd!==g.ended)){
+    see('planClock',g.plan);if(g.plan)put('planClock',planLabel(g.plan));
+    const route=g.practice===2&&(!g.noGuide||g.ended);see('routeCard',route);
+    if(route&&(this.routeTime!==g.clock||this.routeYaw!==p.yaw||this.routeEnd!==g.ended)){
       this.routeTime=g.clock;this.routeYaw=p.yaw;this.routeEnd=g.ended;
-      put('routeLabel','清点  '+g.drill.rounds.length+' / 8');
+      put('routeLabel',g.drill.single?'单段重练':'清点  '+g.drill.rounds.length+' / 8');
       put('routeGuide',routeGuide(g));
       const ctx=el.coursePlot.getContext('2d');
       ctx.setTransform(2,0,0,2,0,0);ctx.clearRect(0,0,152,184);ctx.lineCap='round';

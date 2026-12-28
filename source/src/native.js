@@ -1,3 +1,4 @@
+import {beginPlan,planOptions} from './plan.js';
 import {roundData} from './analysis.js';
 import {InputMeter,FrameMeter,recordCount,roundDelay} from './training.js';
 const meter=new FrameMeter(),timing=new InputMeter();
@@ -65,8 +66,14 @@ function begin(json,reset,newSession,now){
   prefs.viewMode=prefs.viewMode===0?0:1;
   prefs.reticle=crossShape(prefs);scene.setLean(prefs.leanMode);meter.reset();timing.reset();
   game.setRecoil(prefs.recoil);
-  if(game.configure(prefs)||newSession||!started){
-    game.resetSession();reset=true;
+  if(newSession&&prefs.slots){
+    beginPlan(game,prefs,prefs.slots);reset=true;
+  }else{
+    if(newSession)game.resetSession();
+    if(game.plan)game.planBase=prefs;
+    if(game.configure(planOptions(game.plan,prefs))||newSession||!started){
+      game.resetSession();reset=true;
+    }
   }
   prefs.best??=[];
   if(prior.best)for(let j=0;j<recordCount;j++){
@@ -89,6 +96,7 @@ function applyInput(kind,x,y,time){
   if(!active)return;
   advance(time);
   if(kind==='move'){
+    if(game.tape.playing){game.tape.scrub(x);return}
     if(game.ended)return;
     turnView(game.player,x,y,prefs,scene);
     if(game.flick||game.practice===2)game.trackLook();
@@ -96,6 +104,7 @@ function applyInput(kind,x,y,time){
     if(prefs.wheelJump&&game.player.ground&&!game.freeze&&!game.ended)game.input.jump=true;
   }else if(kind==='scope'){game.scope();
   }else if(kind==='click'){
+    if(game.tape.playing){game.tape.drag(x);return}
     if(x)game.triggerDown();else game.input.shoot=false;
   }else if(kind==='key'){
     if(x==='Tab'){hud.tab=!!y;return}
@@ -143,7 +152,7 @@ function tick(now,width,height,fps,wait,submit,gpuMS=0){
 function state(stop=false){
   if(stop){active=false;held.clear();game.input=emptyInput()}
   const {clock,after,win,ended,level,stats,session,player,lastShot}=game;
-  return JSON.stringify({clock,playing:game.tape.playing,metrics:game.metrics,flick:game.flick,freezeMax:game.freezeMax,freeze:game.freeze,retrying:game.retrying,drill:game.drill,duel:game.duel,death:game.death,summary:game.summary,lastBrake:game.lastBrake,pierce:game.pierce,pinned:game.pinned,after,win,ended,level,stats,session,player,lastShot,
+  return JSON.stringify({clock,practice:game.practice,flashMode:game.flashMode,loopFlash:game.loopFlash,advanced:game.advanced,burst:game.burst,count:game.count,primary:game.primary,plan:game.plan,playing:game.tape.playing,metrics:game.metrics,flick:game.flick,freezeMax:game.freezeMax,freeze:game.freeze,retrying:game.retrying,drill:game.drill,duel:game.duel,death:game.death,summary:game.summary,lastBrake:game.lastBrake,pierce:game.pierce,pinned:game.pinned,after,win,ended,level,stats,session,player,lastShot,
     bots:game.bots.map(({ai,...rest})=>rest),best:prefs.best});
 }
 globalThis.core={packets,motionBatch,start:begin,input,tick,state,mesh,commands,mats:scene.data,ui:hud.data,channels,

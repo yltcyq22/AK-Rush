@@ -177,6 +177,7 @@ export function roundData(g){
       if(g.loopFlash){bump(m,'loopTries');if(d.returnMS!=null)bump(m,'loopDone')}
     }
     if(d.real&&d.pop!=null){bump(m,'angleSum',d.angle);bump(m,'blindSum',ms(d.blind))}
+    if(d.grade){bump(m,'graded');bump(m,'returnError',d.returnError);if(d.grade==='S'||d.grade==='A')bump(m,'accurate')}
     if(d.returnMS!=null){bump(m,'returns');bump(m,'returnSum',d.returnMS)}
     if(d.lockMS!=null){bump(m,'locks');bump(m,'lockSum',d.lockMS)}
     if(d.real&&d.killMS!=null){bump(m,'flashKills');bump(m,'flashKillMS',d.killMS)}
@@ -190,6 +191,10 @@ export function roundData(g){
     }
     for(const q of courseSamples(g))if(q.error){
       bump(m,'preSeen');bump(m,'preX',Math.abs(q.error.x));bump(m,'preY',Math.abs(q.error.y));
+      bump(m,'signedSamples');
+      bump(m,'biasX',q.error.x);bump(m,'biasY',q.error.y);
+      if(q.error.x)bump(m,q.error.x<0?'aimLeft':'aimRight');
+      if(q.error.y)bump(m,q.error.y<0?'aimLow':'aimHigh');
       if(q.direct)bump(m,'direct');
       if(q.ms!=null){bump(m,'preHits');bump(m,'preTime',q.ms);bump(m,'preFix',q.adjust)}
     }

@@ -25,6 +25,8 @@ export function startCourse(g,rng){
     // actual approach never changes the marks restored with Y.
     for(let j=0;j<32;j++){
       const q=sampleFloor(rng,side,leg,i%4);
+      // The first target of each leg must be ahead of the starting line.
+      if(i%4===0&&!g.allAngles&&q.z*leg>endZ-.98)continue;
       if(i%4||dist(q,mark(side,leg,spawnX(side),endZ))>=(i===0?1.35:1.8))return q;
     }
     return mark(side,leg,7.7,8.3);
@@ -38,13 +40,23 @@ function stage(g){
   const stop=i===1?to(6,4.8):i===2?to(5.5,0):null;
   const exit=to(6.35,[endZ,3.25,-2.6,-endZ][i]);
   const q=d.spots[d.index];
+  d.entry={x:p.x,z:p.z,yaw:p.yaw,pitch:p.pitch,duck:p.duck,index:d.index};
   Object.assign(b,q,{half:side,hp:1,dead:0,hurt:0,hidden:false,tag:0,vx:0,vz:0});
   b.yaw=angle(b,p);b.pitch=0;
   Object.assign(d,{stop,exit,area:areas[i],crouch:i===2,cleared:false,checked:false,
-    still:0,paused:0,progress:0,turn:false,seen:null,error:null,adjust:0,hitMS:null,
+    still:0,longest:0,paused:0,progress:0,turn:false,seen:null,error:null,adjust:0,hitMS:null,
     direct:false,fireStart:g.stats.shots,phaseStart:g.clock,zone:i,atExit:false});
   d.style=(stop?'分段':'平滑')+' · '+(d.crouch?'停后蹲拉':'站姿');
   g.tape.reset();g.contacts=[];
+}
+// Run the failed segment with fresh ammunition. Keep only real entry
+// coordinates, never copy previous kills, gaze samples or elapsed time.
+export function resumeSegment(g,entry){
+  const d=g.drill,p=g.player;
+  d.index=entry.index;d.leg=entry.index<4?1:-1;d.side=d.home*d.leg;
+  const {x,z,yaw,pitch,duck}=entry;
+  Object.assign(p,{x,z,yaw,pitch,duck,half:d.side});g.origin={x,z};
+  g.retrying=true;d.single=true;stage(g);
 }
 function beginTurn(g){
   const d=g.drill;d.turn=true;g.player.half=0;
@@ -52,7 +64,7 @@ function beginTurn(g){
 }
 function fail(g,code,reason,tip){
   const d=g.drill,p=g.player,b=g.bots[0];if(g.ended)return;
-  d.fault={code,reason,tip,x:p.x,z:p.z,v:Math.round(speed(p)),duck:p.duck>.5};
+  d.fault={code,reason,tip,held:d.longest,missing:80-d.longest,x:p.x,z:p.z,v:Math.round(speed(p)),duck:p.duck>.5};
   d.path.push({x:p.x,z:p.z});
   p.hp=0;g.stats.taken+=100;g.lastEnemy=b;
   // A training penalty is not an enemy bullet. Do not invent a hit,
@@ -89,6 +101,7 @@ export function updateCourse(g){
     if(d.stop&&!d.checked){
       const near=dist(p,d.stop)<=1.38&&(!d.crouch||v>-.75);
       d.still=near&&speed(p)<32&&p.duck<.35?d.still+1:0;
+      d.longest=Math.max(d.longest,d.still);
       if(d.still>=80)d.checked=true;
       if(!d.checked&&v<d.stop.z*l-1.22){
         const missed=Math.abs(u-Math.abs(d.stop.x))>1.38;
@@ -121,6 +134,7 @@ export function updateCourse(g){
   }
   if(!d.cleared||b.hp>0||dist(p,d.exit)>1.22||!p.ground)return;
   d.rounds.push({area:d.area,style:d.style,ms:d.hitMS,error:d.error,adjust:d.adjust,direct:d.direct});
+  if(d.single){g.finish(true);return}
   if(++d.index===8){g.finish(true);return}
   if(d.index===4){beginTurn(g);return}
   stage(g);
@@ -136,7 +150,7 @@ export function routeTarget(d){
 export function routeGuide(g){
   const d=g.drill;
   if(d.fault)return '红点 · 阵亡位置';
-  if(g.win)return '往返完成';
+  if(g.win)return d.single?'本段完成':'往返完成';
   if(d.turn)return '蓝圈 · 换边';
   if(!d.cleared&&d.stop&&!d.checked)return '黄圈 · 站停';
   if(d.cleared&&g.bots[0].hp)return '先清目标';
@@ -144,6 +158,7 @@ export function routeGuide(g){
 }
 export function courseHint(g){
   const d=g.drill,p=g.player,b=g.bots[0];
+  if(g.noGuide)return '';
   if(d.turn)return '换边 · 沿对面出生区走到蓝圈';
   const title=legName(d)+' '+(d.zone+1)+'/4  ·  ';
   if(!d.cleared){
@@ -157,11 +172,12 @@ export function courseHint(g){
 }
 export function courseReview(g){
   const d=g.drill,f=d.fault;
-  const notes=[(g.win?'往返完成':legName(d)+' · '+d.area)+'  /  '+d.style];
+  const notes=[(g.win&&!d.single?'往返完成':legName(d)+' · '+d.area)+'  /  '+d.style];
+  if(d.single)notes.push('单段重练 · 不计战绩');
   if(f){
     notes.push(f.reason+'  ·  '+(f.duck?'蹲姿':'站姿')+' '+f.v+' u/s');
     notes.push('下次  ·  '+f.tip);
-    if(f.code==='skip')notes.push('先单独清近角，避免同时暴露给两条枪线');
+    if(f.code==='skip')notes.push('圈内最长站停 '+f.held+' / 80 ms  ·  还差 '+f.missing+' ms');
     if(f.code==='stand')notes.push('再探时改变头线，别沿原高度出第二次');
   }
   const last=d.error?d:null;
@@ -174,7 +190,7 @@ export function courseReview(g){
     const best=done.filter(x=>x.direct).length;
     notes.push('直接命中 '+best+'/'+done.length+'  ·  初见至命中均值 '+Math.round(done.reduce((v,x)=>v+x.ms,0)/done.length)+' ms');
   }
-  if(g.win){
+  if(g.win&&!d.single){
     const worst=done.reduce((a,q)=>q.adjust>a.adjust?q:a,done[0]);
     if(worst){
       const i=d.rounds.indexOf(worst);
@@ -215,7 +231,7 @@ export function plotRoute(g,line,dot){
 const circle=Array.from({length:41},(_,j)=>[Math.cos(j*Math.PI/20),Math.sin(j*Math.PI/20)]);
 export function paintGate(g,m,w,h,line){
   const d=g.drill,p=g.player,q=routeTarget(d);
-  if(p.zoom||g.ended||!m)return;
+  if(p.zoom||g.ended||g.noGuide||!m)return;
   const stop=d.stop&&!d.checked&&!d.turn,r=stop?1.38:d.turn?.95:1.22;
   const c=stop?0xffc24a:0x50b6ff,y=.035;
   let u=0,v=0,last=false;

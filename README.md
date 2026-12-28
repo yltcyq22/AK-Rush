@@ -10,9 +10,34 @@
 
 ## 中文完整说明
 
-# AK RUSH · 01 号仓库 · 10.16 版
+# AK RUSH · 01 号仓库 · 10.17 版
 
 主界面顶部切换「对枪训练」「专项训练」和「背闪训练」。对枪训练可选 3、4 或 5 名机器人，默认 5 名。敌人使用 AK。主武器可选 AK-47 或 AWP，副武器固定为沙鹰。难度有热身、标准、挑战三档。暂停时改选其中一项将开启新回合。最快清场时间按武器、人数、难度、打法和仅爆头开关分别保存。
+
+## 10.17 训练计划与关键帧复盘
+
+### 训练计划
+
+主界面场地预览下方按「训练计划」，选时长直接开始。默认安排如下。
+
+| 计划 | 练习顺序与分钟数 |
+| --- | --- |
+| 5 分钟热身 | 急停 1、转火 1、对枪 3 |
+| 15 分钟基础 | 急停 3、预瞄 5、背闪 3、对枪 4 |
+| 30 分钟强化 | 急停 4、预瞄 8、连续回拉 3、背闪 4、转火 4、对枪 7 |
+
+- 每一段单独计时。准备、暂停、结算、回放和 B 重练都不计时。时间到后保留当前交火，下一局切换。关闭自动下一局时按 T 继续。最后一局结束后显示局数和胜局数，按 T 回到自由训练。Esc 后选「返回主界面」可提前退出。计划进度不跨启动保留。
+- 本地额外保存最近 20 局的动作成功数与尝试数，不记录鼠标轨迹。急停看时机，预瞄看整趟通关，背闪看躲闪，连续回拉看回正，对枪、转火和甩狙看首发命中。单项至少 3 次且有失误才参与推荐。排序用（成功数 + 1）除以（尝试数 + 2），降低小样本影响。开启「优先练弱项」后，得分最低的项目排第一，至少分配 40% 的时间。时长按钮会预览实际顺序。
+- 计划中的背闪采用随机出闪。急停采用首发，甩狙固定 AWP。返回主菜单恢复自由训练设置。普通拉枪保留骗枪、二次拉出、宽拉和队友配合，增加在移动中下蹲的出角方式。
+
+### 预瞄和复盘
+
+- 默认去程、回程各自的首个敌人都在该程起点前方，可打开「首段全向随机」恢复原抽点范围。其余路段继续随机。无提示预瞄隐藏地面圈、路线和走法引导，走位判定相同，结算恢复路线图。极简 HUD 独立开关，保留血量、准星、开镜、倒计时、必要训练反馈与结算。
+- 预瞄漏停显示圈内最长一次连续站停及距 80 ms 的差值。失误后在结算或回放按 **B**，从进段时的位置、朝向和蹲姿单练同一目标，使用新一轮装备。单段可重复，不计入档案或整趟纪录。**Y** 重走八段，**T** 换路线。
+- **K** 进入或退出回放。关键点按记录优先选择对该对手的首枪、初见、阵亡或走位判负。默认自动定格。**空格** 播放或暂停，结尾按空格从头再播。**← / →** 逐个切换约 20 ms 间隔的位置采样，按住左键横拖调进度。**J** 切换可用视角，**L** 变速并取消本次自动定格。回放是插值画面，不能精确还原每一帧。
+- 暂停时黄框标出可见头部。地图白点代表自己，黄色代表对手。预瞄蓝点是路线目标。对枪复盘在采样范围内查找此前站过、从关键时刻对手位置看能挡住眼位的地点，有则标蓝。它只考虑该对手，不能保证挡住其他枪线或穿射。
+- 背闪保留原有通过条件。回正后 80 ms，连续回拉以出口水平方向和站姿头线为参考，有人时取此后首次无遮挡、余闪未完全盖住视野时的对手眼位。水平和俯仰角偏差合并后，S 不超过 2°，A 不超过 5°，B 不超过 10°，其余为 C。没有有效样本时不评级。
+- 档案显示最近七个自然日的表现和当前项目历史单日最佳。预瞄新增左右、高低占比和带方向的平均偏移。旧版没有保存方向的数据不参与方向统计。设置 → 训练配置支持 JSON 迁移，保留本机个人最佳和自选枪声。旧配置没有的三个新开关默认关闭。
 
 ## 10.16 往返预瞄与走位复盘
 
@@ -45,7 +70,7 @@
 
 ## 历史版本记录
 
-以下条目描述各版本发布时的功能。当前教学项目和操作以 10.16 说明为准。
+以下条目描述各版本发布时的功能。当前教学项目和操作以 10.17 和 10.16 说明为准。
 
 ## 10.15.1 判定与计时修复
 
@@ -344,9 +369,9 @@ The current version's feel is closer to VALORANT.
 Project-owned code is licensed under [PolyForm Noncommercial License 1.0.0](LICENSE.md). Third-party components have their own licenses; see [Third-party.txt](Third-party.txt).
 
 
-## Warehouse 01 · v10.16
+## Warehouse 01 · v10.17
 
-[Download this release](https://github.com/yltcyq22/AK-Rush/releases/tag/v10.16)
+[Download this release](https://github.com/yltcyq22/AK-Rush/releases/tag/v10.17)
 
 Open the standalone HTML in a desktop browser, launch the Apple Silicon app on macOS, or extract the entire Windows archive and run `AK Rush.exe`. Choose x64 for Intel or AMD and arm64 for Windows on Arm.
 
@@ -354,6 +379,7 @@ Use WASD to move and the mouse to aim. Left-click to shoot. Press T for a new se
 
 ### Changes since 10.11.1
 
+- [**10.17**](https://github.com/yltcyq22/AK-Rush/releases/tag/v10.17) Choose a 5, 15 or 30 minute plan. Review key moments and retry individual sections of the pre-aim route.
 - [**10.16**](https://github.com/yltcyq22/AK-Rush/releases/tag/v10.16) Adds an eight-section out-and-back pre-aim route with movement feedback. The route replaces the standalone spray drill.
 - [**10.15.1**](https://github.com/yltcyq22/AK-Rush/releases/tag/v10.15.1) Tracks the same braking attempt across scope changes, requires lateral movement in counter-strafe drills and separates transfer records by weapon.
 - [**10.15**](https://github.com/yltcyq22/AK-Rush/releases/tag/v10.15) Introduces a light menu and a rotating miniature of the warehouse. Drag to rotate, double-click to reset or switch to an overhead view.
