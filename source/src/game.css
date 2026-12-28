@@ -370,16 +370,52 @@ select#behavior{width:152px;text-align:left;padding:0 12px;cursor:pointer}
 #cueMap{text-align:center;font-size:12px;color:#9cd8ff}
 @media(max-height:580px){.replayPanel{padding:9px 14px;bottom:2vh}.replayRail{margin:8px 0}#cueNote{font-size:12px;margin:4px 0}}
 
-#hud.balls>:not(#ballHud,#aimPoint,#end,#framePlot,#inputTime,#fallback,#stats){display:none!important}
-#ballHud{position:absolute;inset:0;text-shadow:none;font-family:var(--body);text-align:center;color:#59677d}
-#ballStats{display:flex;justify-content:center;align-items:center;background:white;box-shadow:0 2px #e4ebf4;height:clamp(44px,7vh,66px)}
-#ballStats span{width:min(13vh,15.5vw);font-size:clamp(10px,1.32vh,14px);line-height:1.25;font-weight:550}
-#ballStats strong{display:block;font:700 clamp(19px,2.8vh,31px)/1.06 Figures,sans-serif;letter-spacing:.02em;color:#192a41}
-#ballStats span:nth-child(5) strong{color:#0666dd}
-#ballBar{display:block;width:100%;height:2px;transform-origin:left;background:#1178f8}
-#ballHint,#ballPrep{position:absolute;left:0;right:0;bottom:6%;font-size:clamp(14px,1.9vh,21px);color:#125abb;font-weight:600}
+/* The same round header, clock, preparation panel and movement coach on white. */
+#hud.balls{--accent:#0875ed;--number:#162739;--label:#53657b;--rule:#dce5ef}
+#hud.balls>:not(#ballHud,#hudRound,#scoreTop,#stop,#aimPoint,#end,#framePlot,#inputTime,#fallback){display:none!important}
+#hud.balls :is(#hudRound,#scoreTop,#ballHud,#stop){text-shadow:none}
+#hud.balls #hudRound,#hud.balls #timer,#ballHud :is(.bottomLeft,.bottomRight){color:var(--number)}
+#hud.balls #hudRound .brandic,#ballHud .ic{color:var(--accent);filter:none}
+#hud.balls #hudRound i{background:#bdc9d5}
+#hud.balls #levelLabel{color:var(--label)}
+#hud.balls #scoreTop{top:3vh}
+#hud.balls #timer{font-size:clamp(23px,3.6vh,47px);margin:0;font-weight:700}
+#ballBar{margin-top:.48em;height:3px;border-radius:2px;width:clamp(90px,13vh,180px);background:var(--accent);transform-origin:left}
+#hud.balls #ready{margin:0;border-radius:5px 5px 0 0;background:#101a28f2}
+#hud.balls #ready b{color:#97cdff}
+#hud.balls #meter{background:#50adff}
+#timer[hidden]+#ballBar{display:none}
+#ballHud{position:absolute;inset:0;font-family:var(--body)}
+#ballPace,.ballCaption{display:flex;align-items:center;gap:.55em;color:var(--label);font:600 clamp(12px,1.55vh,18px)/1.25 var(--body);white-space:nowrap}
+#ballPace{position:absolute;top:3.12vh;right:var(--edge)}
+#ballPace b,.ballCaption b{font:700 1.44em/1 Figures,sans-serif;color:var(--number)}
+#ballHud .bottomLeft,#ballHud .bottomRight{width:clamp(122px,18.5vh,228px)}
+.ballNumber{display:flex;align-items:baseline;gap:.14em;line-height:.87;margin-top:.16em;white-space:nowrap}
+.ballNumber b{font-weight:700}
+.ballNumber .ic{align-self:center;width:.57em;height:.57em;stroke-width:2.2}
+.ballNumber i{width:.045em;height:.5em;transform:skewX(-16deg);background:#99aec4}
+.ballNumber small{color:var(--label);font-size:.6em}
+.ballNumber span{font:700 .4em/1 var(--body);color:var(--accent)}
+#ballHud .track{background:var(--rule);box-shadow:none}
+#ballHud .track b{background:var(--accent)}
+#ballHud .ammoTrack{--roundWidth:5%}
+#hud.balls .speedPanel{background:#101a28f2;padding:.62em .8em;border-radius:8px;color:white}
+#hud.balls .speedPanel kbd.on{background:#8ecbff;border-color:#8ecbff}
+#ballHint{position:absolute;bottom:var(--bottom);left:50%;transform:translateX(-50%);font-size:clamp(13px,1.7vh,19px);color:#155eae;font-weight:650;white-space:nowrap}
+#ballHint.higher{margin-bottom:clamp(56px,7.8vh,95px)}
 #ballHint.miss{color:#b73a29}
-#ballPrep{bottom:auto;top:34%;font:700 8vh/1 Figures,sans-serif;color:#116de6;text-shadow:0 1px 5px white}
 #hud.balls #aimPoint i{box-shadow:0 0 0 1px #13253bd9}
 body:has(#hud.balls) #fpsValue,#hud.balls #inputTime{color:#506379;text-shadow:none}
-#hud.balls #end{background:#f5f8fc66}
+#hud.balls #end{background:#f5f8fc80}
+#hud.balls #resultStats{align-items:center}
+#hud.balls #resultStats b{margin:0}
+.minimal #hud.balls #timer:not([hidden]){display:block!important}
+.minimal #ballHud>:not(#ballHint){display:none}
+@media(max-width:680px){
+ #ballHud :is(.bottomLeft,.bottomRight){width:24vw;font-size:clamp(20px,5.4vw,32px)}
+ #ballPace,.ballCaption{font-size:10px;gap:.26em}
+ #hud.balls .velocity{width:8.9em}
+ #ballHint:not(.higher){bottom:19vh}
+ #hud.balls #resultStats{gap:6px;font-size:12px}
+ #hud.balls #resultStats b{font-size:16px}
+}

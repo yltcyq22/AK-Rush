@@ -127,9 +127,17 @@ export function shootBall(g){
   }
   g.emit('ball',b.hit);
 }
-export const ballColumns=['剩余秒数','命中','命中率','每分钟','得分','最高分'];
+// Use the live attempt, including its one-click limit, for both HUDs.
+export function ballStance(g){
+  const state=stopState(g);
+  return state===1?'可点击':state===-1?'减速中':state===-2?'已超时':steady(g.player)?'待横移':'移动中';
+}
 export function ballValues(g,s){
-  return [((ROUND_MS-g.player.balls.ticks)/1000).toFixed(1),g.stats.hits,accuracy(g),pace(g),ballPoints(g),s.best[ballIndex(g)]||0];
+  const hits=g.stats.hits,shots=g.stats.shots,score=ballPoints(g),high=s.best[ballIndex(g)]||0;
+  const left=ROUND_MS-g.player.balls.ticks;
+  return {hits,shots,score,high,rate:pace(g),accuracy:accuracy(g),
+    time:Math.ceil(left/100)/10,remaining:left/ROUND_MS,
+    ratio:shots?hits/shots:0,progress:high?Math.min(1,score/high):0};
 }
 export function ballResult(g){
   const b=g.player.balls;

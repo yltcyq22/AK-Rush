@@ -15,7 +15,8 @@ function render(canvas,state,rotation,plan){
   if(!w||!h)return;
   const a=rotation*(1-plan),c=Math.cos(a),s=Math.sin(a);
   const tilt=soft(.617,1,plan),rise=Math.sqrt(1-tilt*tilt);
-  const scale=Math.min(w/(2*(X*Math.abs(c)+Z*Math.abs(s))+4),h/((X*Math.abs(s)+Z*Math.abs(c))*2*tilt+5.4));
+  const ex=state.balls?16:X,ez=state.balls?10.4:Z;
+  const scale=Math.min(w/(2*(ex*Math.abs(c)+ez*Math.abs(s))+4),h/((ex*Math.abs(s)+ez*Math.abs(c))*2*tilt+5.4));
   const px=(x,z)=>c*x+s*z,depth=(x,z)=>c*z-s*x;
   const pt=(x,z,y=0)=>[px(x,z),depth(x,z)*tilt-y*rise];
   ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,w,h);
@@ -45,7 +46,7 @@ function render(canvas,state,rotation,plan){
   function unshade(){ctx.shadowColor='transparent';ctx.shadowBlur=ctx.shadowOffsetX=ctx.shadowOffsetY=0}
   function plate(extra,height,color,radius,stroke,width){
     ctx.save();ctx.transform(c,-s*tilt,s,c*tilt,0,-height*rise);
-    ctx.beginPath();ctx.roundRect(-X-extra,-Z-extra,2*(X+extra),2*(Z+extra),radius);
+    ctx.beginPath();ctx.roundRect(-ex-extra,-ez-extra,2*(ex+extra),2*(ez+extra),radius);
     ink(color,stroke,width);ctx.restore();
   }
   // Rounded double skin with a small undercut, like a cast porcelain model.
@@ -57,6 +58,43 @@ function render(canvas,state,rotation,plan){
   plate(.025,0,grad([-10,-Z,5,Z],['#ced9e8','#e6edf7','#dbe5f1']),1.04,'#b5c3d6',.066);
   plate(-.36,0,null,.76,'#ffffffdc',.10);
   const {kind,half,count}=state;
+  if(state.balls){
+    // The same cast base, camera and light as the warehouse. A schematic
+    // layout makes size changes visible without drawing from the round RNG.
+    plate(-.46,0,grad([-9,-10,7,10],['#f6f9ff','#ffffff','#e7eef9']),.72);
+    for(const d of [-1,1]){
+      for(const t of [-1,1]){
+        line(at([[d*14,t*6.4],[d*14,t*8.3],[d*12,t*8.3]]),'#99b6d6',.16);
+      }
+    }
+    for(let j=-9;j<=9;j++)line(at([[j,-8.4],[j,-8.4+(j%3?.37:.75)]]),'#adc1db',.12);
+    const home=[0,6.75];
+    if(state.stop){
+      line(at([[-9,6.75],[9,6.75]]),'#167aff',.17,[.49,.41]);
+      for(const d of [-1,1]){
+        line(at([[d*8,5.94],[d*9.25,6.75],[d*8,7.56]]),'#1474ed',.27);
+      }
+    }
+    const [u,v]=pt(...home);
+    oval(u,v,1.07,tilt*1.07,'#ffffff','#2084ff',.21);
+    oval(u,v,.4,tilt*.4,'#2084ff');
+    poly(at([[-.54,5.25],[0,4.5],[.54,5.25],[0,5.11]]),'#1676ed');
+    const dots=count===1?[[0,-1.5]]:[[-8.3,-4],[1.75,2.2],[9.2,-3.6],[-9.6,3.6],[-.4,-5.7]].slice(0,count);
+    const r=[1.12,1.64,2.05][state.size];
+    for(const [x,z] of dots){
+      const [a,b]=pt(x,z);
+      shade('#20477c6a',.9,.38*rise,.50*rise);
+      oval(a,b,r*.89,r*.89*tilt,'#c2d8ee');unshade();
+      oval(a,b,r*1.32,r*1.32*tilt,null,'#a3c7e7',.078);
+    }
+    dots.sort(([x,z],[X,Z])=>depth(x,z)-depth(X,Z));
+    for(const [x,z] of dots){
+      const [cx,cy]=pt(x,z,r+.54);
+      oval(cx,cy,r,r,grad([cx-r*.34,cy-r*.48,r*.02,cx,cy,r*1.13],blue,true),'#f5fbff9c',.06);
+      oval(cx-r*.28,cy-r*.5,r*.19,r*.09,'#ffffff8c');
+    }
+    return;
+  }
   const pieces=horizon();
   const dots=kind===5?[[5.05*half,-5.78],[6.86*half,-9.12],[9.53*half,-9.1]]
     :kind===4?[[8.7,-7]]:kind===3?[[4.7,-5.4],[9.2,-6.8],[5.25,-10.5],[9.2,-2.5]]
@@ -198,9 +236,16 @@ export function createModel(){
   return {
     set(p){
       const kind=p.flashMode?5:p.practice||0,half=p.flashMode?p.flashSide:0;
-      const key=[kind,half,p.count].join('/');
+      const balls=p.ballMode,count=balls?p.ballCount:p.count;
+      const key=[kind,half,count,balls,p.ballSize,p.ballStop].join('/');
       if(key===last)return;
-      state={kind,half,count:p.count};last=key;
+      state={kind,half,count,balls,size:p.ballSize,stop:p.ballStop};last=key;
+      document.getElementById('modelOrigin').textContent=balls?(p.ballStop?'横移区':'站位'):'自己';
+      if(balls){
+        document.getElementById('modelRole').textContent='蓝球';
+        canvas.setAttribute('aria-label',(p.ballStop?'急停':'静态')+'点球 · '+count+' 个'+['小','中','大'][p.ballSize]+'球示意图');
+        request();return;
+      }
       const role=half?'出闪点':kind?'目标':'对手';
       document.getElementById('modelRole').textContent=role;
       canvas.setAttribute('aria-label','01 号仓库 · '+(half?(half>0?'右区':'左区')+'三个出闪点':(kind?kind===3?4:1:p.count)+' 名'+role)+'示意图');

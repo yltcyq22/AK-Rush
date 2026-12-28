@@ -10,9 +10,16 @@
 
 ## 中文完整说明
 
-# AK RUSH · 01 号仓库 · 10.18 版
+# AK RUSH · 01 号仓库 · 10.18.1 版
 
 主界面顶部切换「对枪训练」「专项训练」「背闪训练」和「点球训练」。对枪训练可选 3、4 或 5 名机器人，默认 5 名。敌人使用 AK。主武器可选 AK-47 或 AWP，副武器固定为沙鹰。难度有热身、标准、挑战三档。暂停时改选其中一项将开启新回合。最快清场时间按武器、人数、难度、打法和仅爆头开关分别保存。
+
+## 10.18.1 点球界面
+
+- 主菜单使用仓库同款立体模型。左右拖动旋转，双击复位，也能切换俯视图。切换急停时，模型会标出横移区。球数和大小随选项更新。
+- 点球时左上角显示回合与模式，顶部中央显示准备时间或剩余时间，右上角显示每分钟命中数。左下角显示命中数、点击数和命中率。右下角显示得分与最高分，有历史纪录时蓝条表示当前得分占纪录的比例。
+- 急停点球沿用对枪的 A/D 按键和速度条，出现「可点击」时才能得分。可以用设置中的急停提示开关隐藏速度条。极简显示保留倒计时和操作提示。按住 Tab 可看本次训练统计。
+- 白底蓝球、30 秒时长、急停判定和计分规则沿用 10.18。
 
 ## 10.18 点球训练
 
@@ -396,9 +403,9 @@ The current version's feel is closer to VALORANT.
 Project-owned code is licensed under [PolyForm Noncommercial License 1.0.0](LICENSE.md). Third-party components have their own licenses; see [Third-party.txt](Third-party.txt).
 
 
-## Warehouse 01 · v10.18
+## Warehouse 01 · v10.18.1
 
-[Download this release](https://github.com/yltcyq22/AK-Rush/releases/tag/v10.18)
+[Download this release](https://github.com/yltcyq22/AK-Rush/releases/tag/v10.18.1)
 
 Open the standalone HTML in a desktop browser, launch the Apple Silicon app on macOS, or extract the entire Windows archive and run `AK Rush.exe`. Choose x64 for Intel or AMD and arm64 for Windows on Arm.
 
@@ -406,6 +413,7 @@ Use WASD to move and the mouse to aim. Left-click to shoot. Press T for a new se
 
 ### Changes since 10.11.1
 
+- [**10.18.1**](https://github.com/yltcyq22/AK-Rush/releases/tag/v10.18.1) Ball drills now use the warehouse miniature, round clock, accuracy and score counters, and the A/D speed display. Target placement, scoring and timing are unchanged.
 - [**10.18**](https://github.com/yltcyq22/AK-Rush/releases/tag/v10.18) Adds two 30-second drills with blue balls on white. Select one, three or five targets and three sizes. Click once per target. In counter-strafe mode, use A or D, brake with the opposite key and hit within 100 ms of stabilizing. Hits earn 100 points and mistakes cost 25.
 - [**10.17.3**](https://github.com/yltcyq22/AK-Rush/releases/tag/v10.17.3) Fixes retry state, end-of-plan transitions, flash recovery grading and ammunition-related recommendations.
 - [**10.17.2**](https://github.com/yltcyq22/AK-Rush/releases/tag/v10.17.2) Improves timing after lost contact, cover markers in replays and recommendations based on failed sections.

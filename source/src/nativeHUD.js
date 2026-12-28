@@ -1,4 +1,4 @@
-import {ballValues,ballTip,ballResult,saveBallScore,ballPoints,ballColumns,ROUND_MS} from './balls.js';
+import {ballValues,ballTip,ballResult,saveBallScore,ballPoints,ballStance} from './balls.js';
 import {angle,wrap,clamp,MAX} from './arena.js';
 import {plotRoute,routeGuide,paintGate} from './course.js';
 import {planLabel} from './plan.js';
@@ -148,6 +148,81 @@ export class HUD{
       u=a;v=b;
     }
   }
+  roundHeader(g){
+    const balls=g.ballMode,rnd=g.session.rounds+(g.ended?0:1);
+    const color=balls?0x0875ed:gold;
+    this.line(43,47,53,30,5,color);this.line(53,47,63,30,5,color);
+    const level=balls||g.loopFlash||g.practice===2?'':difficulties[g.level].name+dot;
+    this.label('第 '+pad(rnd)+' 回合   /   '+level+modeName(g),77,39,15,balls?ink:white,0,1,!balls);
+  }
+  preparation(g,x){
+    const top=g.ballMode?24:70,col=g.ballMode?0x97cdff:gold;
+    this.rect(x-76,top,152,50,ink,.93);
+    this.label('准备',x-21,top+24,18,white,.5);
+    this.label(Math.ceil(g.freeze/1000),x+26,top+24,32,col,.5);
+    this.rect(x-76,top+47,152,3,white,.18);
+    this.rect(x-76,top+47,152*g.freeze/(g.freezeMax||3000),3,col);
+  }
+  velocity(g,x,h){
+    const p=g.player,balls=g.ballMode,v=speed(p);
+    const state=balls?ballStance(g):stanceLabel(p);
+    const col=balls?(state==='可点击'?good:0xb9dcff):readyToAim(p)?good:bad;
+    if(balls)this.rect(x-119,h-70,238,43,ink,.95);
+    else this.rect(x-74,h-66,148,38,ink,.32);
+    this.label(Math.round(v)+' u/s',x-67,h-51,15,white,0,1,!balls);
+    this.label(state,x+67,h-51,13,col,1,1,!balls);
+    this.rect(x-67,h-37,134,4,white,.26);this.rect(x-67,h-37,134*clip(v/MAX),4,col);
+    this.rect(x-67+134*speedLimit(p)/MAX,h-39,2,8,white);
+    for(const d of [-1,1]){
+      const q=x+d*95,on=d===g.input.s;
+      this.rect(q-13,h-61,26,26,on?(balls?0x8ecbff:gold):balls?0x3b4c60:ink,on?1:.64);
+      this.label(d<0?'A':'D',q,h-48,14,on?ink:white,.5);
+    }
+  }
+  ballHUD(g,s,w,h){
+    const b=g.player.balls,v=ballValues(g,s),x=w/2;
+    const blue=0x0875ed,muted=0x53657b,rule=0xdce5ef;
+    if(g.freeze)this.preparation(g,x);
+    else if(!g.ended){
+      this.label(clock(v.time),x,39,30,ink,.5);
+      this.rect(x-58,63,116*v.remaining,3,blue);
+    }
+    if(!s.minimal){
+      this.roundHeader(g);
+      const paceWidth=this.label(v.rate,w-38,39,21,ink,1);
+      this.label('每分钟命中',w-48-paceWidth,39,15,muted,1);
+      const u=w-139-paceWidth;
+      this.disc(u,39,8,blue,1);this.disc(u,39,6,0xffffff,1);
+      this.line(u,39,u+3,35,1.8,blue);this.rect(u-3,27,6,2,blue);
+      this.label('命中率  '+v.accuracy,38,h-115,16,muted);
+      this.disc(52,h-75,11,blue,1);this.disc(52,h-75,8.6,0xffffff,1);
+      this.disc(52,h-75,2.5,blue,1);
+      for(const d of [-1,1]){
+        this.line(52+d*6,h-75,52+d*15,h-75,2.6,blue);
+        this.line(52,h-75+d*6,52,h-75+d*15,2.6,blue);
+      }
+      const end=75+this.label(v.hits,75,h-75,42,ink);
+      this.label('/ '+v.shots,end+7,h-70,25,muted);
+      this.label('最高分  '+(v.high||'—'),w-38,h-115,16,muted,1);
+      this.label(v.score,w-64,h-75,42,ink,1);
+      this.label('分',w-38,h-69,18,blue,1);
+      for(let i=0;i<10;i++){
+        const q=38+i*15;
+        this.rect(q,h-42,13.7,5,rule);
+        this.rect(q,h-42,13.7*clip(10*v.ratio-i),5,blue);
+      }
+      for(let i=0;i<20;i++){
+        const q=w-187+i*7.5;
+        this.rect(q,h-42,6.5,5,rule);
+        this.rect(q,h-42,6.5*clip(20*v.progress-i),5,blue);
+      }
+    }
+    const moving=g.ballStop&&s.coach&&!s.minimal&&!g.ended&&!g.freeze;
+    if(moving)this.velocity(g,x,h);
+    const tip=ballTip(g);
+    if(tip)this.label(tip,x,h-(moving?97:49),17,!b.hit&&g.clock-b.last<.26?0xb73a29:0x155eae,.5);
+    if(g.ended)this.rect(0,0,w,h,0xf5f8fc,.50);
+  }
   paint(g,s,pw,ph,fps,world,timing,meter){
     const scale=Math.min(ph/870,pw/1210),w=pw/scale,h=ph/scale,x=w*.5,y=h*.5;
     this.sx=2/w;this.sy=2/h;this.i=0;
@@ -165,21 +240,10 @@ export class HUD{
       this.label(replayKeys(g),x,h-62,14,dim,.5);
       return this.i/8;
     }
-    const p=g.player,now=g.clock+g.after,st=g.stats,ss=g.session;
+    const p=g.player,now=g.clock+g.after,st=g.stats;
     const knife=p.weapon==='knife',gun=guns[p.weapon];
     if(g.ballMode){
-      const b=p.balls,values=ballValues(g,s);
-      this.rect(0,0,w,61,0xffffff);
-      this.rect(0,61,w,2.4,0xe4ebf4);
-      this.rect(0,61,w*b.ticks/ROUND_MS,2.4,0x1178f8);
-      for(let i=0;i<6;i++){
-        const col=x+(i-2.5)*112;
-        this.label(ballColumns[i],col,18,12,0x59677d,.5);
-        this.label(values[i],col,41,21,i===4?0x0666dd:0x192a41,.5);
-      }
-      if(g.freeze)this.label(Math.ceil(g.freeze/1000),x,y-105,61,0x116de6,.5);
-      const tip=ballTip(g);
-      if(tip)this.label(tip,x,h-58,17,!b.hit&&g.clock-b.last<.26?0xb73a29:0x125abb,.5);
+      this.ballHUD(g,s,w,h);
     }else{
     if(world&&g.duel?.phase==='flight'&&!g.ended)
       paintOrb(g,world,w,h,(...v)=>this.line(...v),(...v)=>this.disc(...v));
@@ -204,9 +268,7 @@ export class HUD{
     }
     if(g.plan)this.label(planLabel(g.plan),w-34,h-192,17,white,1,1,true);
     if(!s.minimal){
-    const rnd=ss.rounds+(g.ended?0:1);
-    this.line(43,47,53,30,5,gold);this.line(53,47,63,30,5,gold);
-    this.label('第 '+pad(rnd)+' 回合   /   '+(g.loopFlash||g.practice===2?'':difficulties[g.level].name+dot)+modeName(g),77,39,15,white,0,1,true);
+    this.roundHeader(g);
     for(let j=0;!g.advanced&&g.practice!==2&&j<g.count;j++){
       const q=x+(j-(g.count-1)/2)*41,dead=g.bots[j].hp<=0||this.deadMask&(1<<j);
       this.poly(q-15,21,q+19,21,q+15,55,q-19,55,ink,dead?.52:.83);
@@ -214,14 +276,8 @@ export class HUD{
       else{this.line(q-6,32,q+6,44,2.2,0xb7bec3);this.line(q-6,44,q+6,32,2.2,0xb7bec3)}
     }
     }
-    if(g.freeze>0){
-      const sec=Math.ceil(g.freeze/1000);
-      this.rect(x-76,70,152,50,ink,.89);
-      this.label('准备',x-21,94,18,white,.5);
-      this.label(sec,x+26,94,32,gold,.5);
-      this.rect(x-76,117,152,3,white,.18);
-      this.rect(x-76,117,152*g.freeze/(g.freezeMax||3000),3,gold);
-    }else if(!s.minimal)this.label(clock(g.practice===4?g.scoredSeconds:g.clock),x,76,20,white,.5,1,true);
+    if(g.freeze>0)this.preparation(g,x);
+    else if(!s.minimal)this.label(clock(g.practice===4?g.scoredSeconds:g.clock),x,76,20,white,.5,1,true);
     let feedY=43;
     if(!s.minimal)for(const mark of this.feed){
       const a=clip((mark.t+3.15-now)*3.5);
@@ -269,17 +325,7 @@ export class HUD{
     }
     const turn=s.airCoach&&!g.ended&&turnTip(p);
     if(turn||s.coach&&!knife){
-      const ok=readyToAim(p),col=ok?good:bad,v=speed(p);
-      this.rect(x-74,h-66,148,38,ink,.32);
-      this.label(Math.round(v)+' u/s',x-67,h-51,15,white,0,1,true);
-      this.label(stanceLabel(p),x+67,h-51,13,col,1,1,true);
-      this.rect(x-67,h-37,134,4,white,.26);this.rect(x-67,h-37,134*clip(v/MAX),4,col);
-      this.rect(x-67+134*speedLimit(p)/MAX,h-39,2,8,white);
-      for(const d of [-1,1]){
-        const q=x+d*95,on=d===g.input.s;
-        this.rect(q-13,h-61,26,26,on?gold:ink,on?1:.64);
-        this.label(d<0?'A':'D',q,h-48,14,on?ink:white,.5);
-      }
+      this.velocity(g,x,h);
       const alpha=clip((this.tipAt+.89-now)*5);
       const feedback=s.coach&&!knife&&alpha>0;
       if(turn){
