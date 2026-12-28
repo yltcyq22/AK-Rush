@@ -34,7 +34,7 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     #endif
     private var inputKeys: [UInt16: String] = [
         0: "KeyA", 1: "KeyS", 2: "KeyD", 8:"KeyC", 13: "KeyW",
-        15:"KeyR", 17:"KeyT", 16:"KeyY", 4:"KeyH", 123:"ArrowLeft", 124:"ArrowRight", 125:"ArrowDown", 126:"ArrowUp", 35:"KeyP", 36:"Enter", 48:"Tab", 49:"Space",
+        15:"KeyR", 17:"KeyT", 16:"KeyY", 4:"KeyH",11:"KeyB", 123:"ArrowLeft", 124:"ArrowRight", 125:"ArrowDown", 126:"ArrowUp", 35:"KeyP", 36:"Enter", 48:"Tab", 49:"Space",
         53:"Escape", 76:"Enter", 12:"KeyQ", 18:"Digit1", 19:"Digit2", 20:"Digit3", 83:"Digit1", 84:"Digit2", 85:"Digit3", 9:"KeyV"
     ]
     private var modifiers: [UInt16: (NSEvent.ModifierFlags, String)] = [
@@ -130,7 +130,7 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
                 window.ignoresMouseEvents=true
                 window.isMovable=false
                 window.level = .floating
-                window.setFrameOrigin(NSPoint(x:screen.maxX-14,y:screen.minY+14-height))
+                window.setFrameOrigin(screen.origin)
                 window.orderFrontRegardless()
                 print("Probe intersection",window.frame.intersection(screen))
             }else{
@@ -153,7 +153,7 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         let picker=NSOpenPanel()
         picker.canChooseDirectories=false
         picker.allowsMultipleSelection=false
-        picker.allowedContentTypes=[.audio]
+        picker.allowedContentTypes=[.audio,.json]
         picker.beginSheetModal(for:window){result in
             completionHandler(result == .OK ? picker.urls:nil)
         }
@@ -333,6 +333,19 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         guard message.frameInfo.isMainFrame,message.webView === web,web.url?.isFileURL==true else{return}
         if let body=message.body as? [String:Any],let action=body["action"] as? String,
            action=="metal" || action=="capture" {capture(body);return}
+        if !captured,let body=message.body as? [String:Any],body["action"] as? String=="exportProfile",
+           let text=body["data"] as? String,text.utf8.count<=65536,
+           let item=try? JSONSerialization.jsonObject(with:Data(text.utf8)) as? [String:Any],
+           item["type"] as? String=="AK Rush" {
+            let panel=NSSavePanel()
+            panel.allowedContentTypes=[.json];panel.nameFieldStringValue="AK Rush.json"
+            panel.beginSheetModal(for:window){result in
+                guard result == .OK,let url=panel.url,url.pathExtension.lowercased()=="json" else{return}
+                do{try text.write(to:url,atomically:true,encoding:.utf8)}
+                catch{NSAlert(error:error).beginSheetModal(for:self.window)}
+            }
+            return
+        }
         guard let action=message.body as? String else{return}
         switch action{
         case "pause":pause()
@@ -384,6 +397,7 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
                 print("READY",s)
                 if CommandLine.arguments.contains("--verify-input"){self.testMouseRoute()}
                 else if CommandLine.arguments.contains("--verify-buttons"){self.testScopeButtons()}
+                else if CommandLine.arguments.contains("--verify-practice"){self.testPractice()}
                 else if CommandLine.arguments.contains("--verify-flash"){self.testFlash()}
                 else{self.testRound()}
             }else{
@@ -467,6 +481,34 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
                                 }
                             }
                         }
+                    }
+                }
+            }
+        }
+    }
+    private func testPractice(){
+        let begin="""
+        document.querySelector('[data-drill="2"]').click();
+        document.querySelector('[data-kind="2"]').click();
+        document.querySelector('#frameGraph').click();
+        document.querySelector('#start').click();true
+        """
+        web.evaluateJavaScript(begin){_,error in
+            if let error=error {print(error);exit(90)}
+            DispatchQueue.main.asyncAfter(deadline:.now()+3.35){
+                guard self.inMetal,self.captured else{exit(91)}
+                self.testButton(true)
+                DispatchQueue.main.asyncAfter(deadline:.now()+3.28){
+                    self.testButton(false)
+                    self.panel?.loop.check{str,_ in
+                        guard let g=try? JSONSerialization.jsonObject(with:Data(str.utf8)) as? [String:Any],
+                              g["win"] as? Bool==true,let stats=g["stats"] as? [String:Any],
+                              stats["shots"] as? Int==30,stats["taken"] as? Int==0,
+                              let summary=g["summary"] as? [String:Any],
+                              let groups=summary["groups"] as? [String],groups.count==3 else{exit(92)}
+                        try? FileManager.default.copyItem(atPath:"shots/native-play.png",toPath:"shots/native-spray113.png")
+                        print("PASS Metal practice, graph, 30 AK shots",groups)
+                        exit(0)
                     }
                 }
             }
@@ -610,7 +652,14 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
                 DispatchQueue.main.asyncAfter(deadline:.now()+(presentation ? 0.35:3.35)){
                     guard self.captured,self.inMetal else{print("FAIL capture");exit(24)}
                     if presentation{
-                        DispatchQueue.main.asyncAfter(deadline:.now()+5.1){self.checkRound()}
+                        // Inject only into this verification build. Do not capture
+                        // user devices, send OS events or activate the application.
+                        for i in 0..<250 {
+                            DispatchQueue.main.asyncAfter(deadline:.now()+Double(i)*0.012){
+                                self.panel?.loop.send("move",i%2==0 ? 4.0 : -4.0,0)
+                            }
+                        }
+                        DispatchQueue.main.asyncAfter(deadline:.now()+3.25){self.checkRound()}
                         return
                     }
                     self.testKey(0,true)

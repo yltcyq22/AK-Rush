@@ -18,26 +18,55 @@ final class Runner {
     private var epoch=0.0
     private var useAudio=false
     private var faults=0
+    // nextDrawable() can block for a whole display interval. Preserve the
+    // ordered input stream while waiting, then consume it before this draw.
+    private struct Input {
+        let kind:String, x:Any, y:Double, stamp:Double
+    }
+    private let inputLock=NSLock()
+    private var pending=[Input](),batch=[Input]()
+    private func drain(){
+        inputLock.lock()
+        swap(&pending,&batch)
+        inputLock.unlock()
+        for event in batch {
+            #if VERIFY
+            if track && event.kind=="move" {probeAt=event.stamp}
+            #endif
+            renderer.core.input(event.kind,event.x,event.y,event.stamp)
+        }
+        batch.removeAll(keepingCapacity:true)
+    }
     var onError:(()->Void)?
     #if VERIFY
     private var presentTimes=[Double]()
     private var publishTimes=[Double]()
+    private var probeAt=0.0
+    private var inputDelays=[Double]()
+    private var submitDelays=[Double](),gpuDelays=[Double]()
+    private var missingTimes=0
     var track=false
     #endif
     init(root:URL,layer:CAMetalLayer,offline:Bool)throws{
         renderer=try ArenaRenderer(root:root)
         self.layer=layer;self.offline=offline
+        pending.reserveCapacity(256);batch.reserveCapacity(256)
         layer.device=renderer.device
         layer.pixelFormat = .bgra8Unorm
         layer.framebufferOnly=true
         layer.isOpaque=true
         layer.presentsWithTransaction=false
+        #if VERIFY
+        layer.displaySyncEnabled=CommandLine.arguments.contains("--verify-sync")
+        #else
         layer.displaySyncEnabled=false
+        #endif
         layer.maximumDrawableCount=3
         layer.allowsNextDrawableTimeout=true
         layer.colorspace=CGColorSpace(name:CGColorSpace.sRGB)
     }
     func start(_ json:String,reset:Bool,fresh:Bool,cap:Int,sound:Bool,msaa:Int){
+        inputLock.lock();pending.removeAll(keepingCapacity:true);inputLock.unlock()
         work.async{ [self] in
             stopLoop()
             let now=CACurrentMediaTime()
@@ -74,16 +103,16 @@ final class Runner {
     func stop(_ callback:((String)->Void)?=nil){
         work.async{ [self] in
             guard live else{if let callback=callback{DispatchQueue.main.async{callback("{}")}};return}
+            drain()
             stopLoop()
             let s=renderer.core.snapshot(stop:true)
             if let callback=callback{DispatchQueue.main.async{callback(s)}}
         }
     }
     func send(_ kind:String,_ x:Any,_ y:Double,time:Double=CACurrentMediaTime()){
-        work.async{ [weak self] in
-            guard let self=self,self.live else{return}
-            self.renderer.core.input(kind,x,y,time)
-        }
+        inputLock.lock()
+        pending.append(Input(kind:kind,x:x,y:y,stamp:time))
+        inputLock.unlock()
     }
     private func fail(){
         faults+=1
@@ -97,28 +126,47 @@ final class Runner {
         autoreleasepool {
             let drawable=offline ? nil:layer.nextDrawable()
             guard let dest=drawable?.texture ?? fallback else{fail();return}
+            drain()
             let now=CACurrentMediaTime()
             if now-epoch>0.51{
                 fps=Int((Double(frames)/(now-epoch)).rounded())
                 frames=0;epoch=now
             }
             #if VERIFY
+            let sample=probeAt
             if track{
+                probeAt=0
                 publishTimes.append(now)
                 drawable?.addPresentedHandler{[weak self] frame in
                     let t=frame.presentedTime
-                    guard t>0 else{return}
-                    self?.work.async{ [weak self] in self?.presentTimes.append(t) }
+                    self?.work.async{ [weak self] in
+                        guard t>0 else{ self?.missingTimes += 1;return }
+                        self?.presentTimes.append(t)
+                        if sample>0 && t>=sample {self?.inputDelays.append((t-sample)*1000)}
+                    }
                 }
             }
             #endif
-            guard renderer.render(to:dest,drawable:drawable,time:now,fps:fps,audio:useAudio) != nil else{fail();return}
+            guard let command=renderer.render(to:dest,drawable:drawable,time:now,fps:fps,audio:useAudio) else{fail();return}
+            #if VERIFY
+            if track && sample>0{
+                submitDelays.append((CACurrentMediaTime()-sample)*1000)
+                // Query completed GPU work off the render queue. A zero
+                // presentedTime must never be substituted with GPU completion.
+                DispatchQueue.global(qos:.utility).async{[weak self] in
+                    command.waitUntilCompleted()
+                    let end=command.gpuEndTime
+                    if end>=sample{self?.work.async{[weak self] in self?.gpuDelays.append((end-sample)*1000)}}
+                }
+            }
+            #endif
             frames+=1;faults=0
         }
     }
     #if VERIFY
     func check(_ done:@escaping (String,Int)->Void){
         work.async{ [self] in
+            if live{drain()}
             let state=renderer.core.snapshot()
             let rate=fps
             if let t=fallback{
@@ -137,6 +185,13 @@ final class Runner {
             if track{
                 print("Submitted",result(publishTimes))
                 print("Presented",result(presentTimes))
+                print("Missing timestamps",missingTimes,"sync",layer.displaySyncEnabled)
+                for (stage,data) in [("submit",submitDelays),("GPU completion",gpuDelays),("drawable presentation",inputDelays)] {
+                    let values=data.sorted(),n=values.count
+                    if n>0 {
+                        print("Synthetic movement to",stage,String(format:"n = %d  median %.3f ms  p95 %.3f ms  p99 %.3f ms",n,values[n/2],values[n*95/100],values[n*99/100]))
+                    }
+                }
             }
             DispatchQueue.main.async{done(state,rate)}
         }

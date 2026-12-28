@@ -9,7 +9,8 @@ export const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
 export const angle=(a,b)=>Math.atan2(b.x-a.x,a.z-b.z);
 export function randomStream(seed=1){
   let s=seed>>>0;
-  return ()=>{s=(Math.imul(1664525,s)+1013904223)>>>0;return s/4294967296};
+  const draw=()=>{s=(Math.imul(1664525,s)+1013904223)>>>0;return s/4294967296};
+  draw.state=()=>s;return draw;
 }
 export const cover=[],banks=[];
 // Metal strips on the white concrete panels, shared by drawing and traces.

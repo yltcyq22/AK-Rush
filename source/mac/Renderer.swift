@@ -134,7 +134,12 @@ final class ArenaRenderer {
         enc.setDepthStencilState(depth)
         enc.setVertexBuffer(mesh,offset:0,index:0)
         enc.setVertexBuffer(transforms,offset:0,index:1)
-        enc.drawPrimitives(type:.triangle,vertexStart:0,vertexCount:core.drawVertices>0 ? core.drawVertices : vertices)
+        for i in 0..<Int(core.draws[0]) {
+            let first=Int(core.draws[2*i+1]),number=Int(core.draws[2*i+2])
+            if number>0 && first+number<=min(vertices,core.drawVertices){
+                enc.drawPrimitives(type:.triangle,vertexStart:first,vertexCount:number)
+            }
+        }
         enc.setRenderPipelineState(pipeline.hud)
         enc.setDepthStencilState(uiDepth)
         enc.setVertexBuffer(ui,offset:0,index:0)

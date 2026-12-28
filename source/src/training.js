@@ -1,8 +1,9 @@
+import {practiceNames} from './practice.js';
 import {wrap} from './arena.js';
 import {drillReview} from './flash.js';
 import {DEG,TURN_THRESHOLD} from './physics.js';
 
-// The most recent event represented by a frame, up to CPU submission.
+// The most recent mouse movement represented by a frame, up to CPU submission.
 // This does not sample the OS device path, GPU queue or display scanout.
 export class InputMeter{
   constructor(){this.reset()}
@@ -18,11 +19,11 @@ export class InputMeter{
   }
 }
 export const styles=['正常拉枪','主动前压','原地架点'];
-export const recordCount=18*styles.length*2+48;
-export const modeName=g=>(g.flashMode?(g.flashSide>0?'背闪 · 右区':'背闪 · 左区'):styles[g.behavior])+(g.headOnly?' · 仅爆头':'');
+export const recordCount=18*styles.length*2+48+48;
+export const modeName=g=>(g.retrying?'死亡重练':g.practice?practiceNames[g.practice]+'训练':g.flashMode?(g.flashSide>0?'背闪 · 右区':'背闪 · 左区'):styles[g.behavior])+(g.headOnly?' · 仅爆头':'');
 const rate=(a,n)=>n?Math.round(100*a/n)+'%':'—';
 export function statRows(g){
-  const t=g.session,k=g.ended?null:g.stats;
+  const t=g.session,k=g.ended||g.retrying?null:g.stats;
   const sum=key=>t[key]+(k?.[key]||0);
   return [
     ['完成回合',t.rounds],['胜场',t.wins],[g.duel?'爆后最佳':'最快清场',isFinite(t.best)?t.best.toFixed(2)+'s':'—'],
@@ -61,11 +62,19 @@ export function pierceTip(hit){
   return path+' · 损失 '+hit.lost+' · 伤害 '+hit.dealt;
 }
 export class FrameMeter {
-  constructor(){this.samples=new Float32Array(1024);this.reset()}
-  reset(){this.last=this.since=this.index=this.size=0;this.text=''}
+  constructor(){
+    this.samples=new Float32Array(4096);this.sortBuffer=new Float32Array(4096);
+    this.spikes=new Float32Array(3);this.reset();
+  }
+  reset(){this.last=this.since=this.index=this.size=this.hitches=this.nextPlot=0;this.text=this.detail='';this.spikes.fill(0)}
   tick(ms){
     if(this.last&&ms>this.last){
-      this.samples[this.index]=(ms-this.last);
+      const dt=ms-this.last;
+      this.samples[this.index]=dt;
+      if(dt>=25){
+        this.spikes[this.hitches%3]=dt;
+        this.hitches++;
+      }
       this.index=(this.index+1)%this.samples.length;
       this.size=Math.min(this.samples.length,this.size+1);
     }
@@ -74,7 +83,8 @@ export class FrameMeter {
     if(ms-this.since<500||!this.size)return this.text;
     this.since=ms;
     // Pooled recent intervals, average the slowest 1% (not a single percentile).
-    const sorted=this.samples.slice(0,this.size).sort();
+    this.sortBuffer.set(this.samples);
+    const sorted=this.sortBuffer.subarray(0,this.size).sort();
     let slow=0,total=0,count=0;
     const worst=Math.ceil(this.size*.01);
     for(let i=0;i<worst;i++)slow+=sorted[sorted.length-i-1];
@@ -82,7 +92,21 @@ export class FrameMeter {
       total+=this.samples[(this.index-1-i+this.samples.length)%this.samples.length];count++;
     }
     this.text=Math.round(1000*count/total)+' FPS  /  '+(total/count).toFixed(1)+' ms  /  1% LOW '+Math.round(worst*1000/slow);
+    const n=Math.ceil(this.size*.001);
+    let tail=0;for(let j=0;j<n;j++)tail+=sorted[this.size-1-j];
+    const low=this.size<1000?'—':Math.round(n*1000/tail);
+    this.detail='0.1% LOW '+low+'  /  卡顿 '+this.hitches;
+    for(let j=0;j<Math.min(this.hitches,3);j++)this.detail+='  '+Math.round(this.spikes[(this.hitches-1-j)%3])+' ms';
     return this.text;
+  }
+  chart(line){
+    const n=Math.min(this.size,120),len=this.samples.length;
+    let prev=0;
+    for(let j=0;j<n;j++){
+      const value=this.samples[(this.index-n+j+len)%len],v=Math.min(36,value);
+      if(j)line(120-n+j-1,prev,v,value>=25);
+      prev=v;
+    }
   }
 }
 
@@ -92,9 +116,9 @@ export class SprayReview {
   constructor(){
     this.pages=[];this.series=0;this.index=-1;
   }
-  add(p,ray,hit,target=0){
+  add(p,ray,hit,target=0,onePage=false){
     if(p.weapon!=='ak')return;
-    if(p.seq===1||!this.current){
+    if((p.seq===1&&!onePage)||!this.current){
       this.yaw=p.yaw;this.pitch=p.pitch;this.series++;
       this.current={group:this.series,shots:0};
     }
@@ -207,14 +231,20 @@ export function resultNotes(g){
   const lines=g.duel?drillReview(g):[];
   if(g.death){
     const d=g.death;
-    lines.push(d.enemy+'  '+d.meters+' m  ·  造成 '+d.damage+'  ·  首枪 '+(d.reaction==null?'—':d.reaction+' ms'));
+    const ms=t=>t==null?'—':t+' ms';
+    const cm=(v,left,right)=>v===0?'0 cm':(v<0?left:right)+' '+Math.abs(v).toFixed(1)+' cm';
+    lines.push(d.enemy+'  ·  '+d.meters+' m  ·  造成伤害 '+d.damage+' / 100');
+    lines.push('首次可见 '+ms(d.seen)+'  /  首发反应 '+ms(d.reaction));
+    if(d.error)lines.push('首发距头  '+cm(d.error.x,'左','右')+'  /  '+cm(d.error.y,'下','上'));
+    lines.push((d.offset==null?'':d.offset===0?'开火正好  ·  ':('开火'+(d.offset<0?'早 ':'晚 ')+ms(Math.abs(d.offset))+'  ·  '))+d.reason);
   }
+  if(g.practice===2)lines.push('30 发命中 '+g.stats.hits+'  ·  命中率 '+rate(g.stats.hits,g.stats.shots));
   return lines;
 }
-export const roundDelay=g=>g.duel?3.3:g.win?2.15:g.death?2.8:1.79;
+export const roundDelay=g=>g.death?4.6:g.duel?3.3:g.practice===2?4:g.win?2.15:1.79;
 export const reviewColors=[0xffffff,0xffbe40,0xffffff,0xffbe40,0x67ebde,0xd6e0eb,0xffcf70,0xc4d2dc];
 export const reviewColor=(r,i)=>r.cut&&i===5?0xb7a7ff:reviewColors[i];
 export function endNote(g,prefs,record){
-  const prefix=record?'新纪录 · ':'';
+  const prefix=g.canRetry?'B 死亡重练 · ':g.retrying?'不计战绩 · ':record?'新纪录 · ':'';
   return prefix+'Y 同点重练 · T 下一局'+(prefs.autoNext?(g.pinned?' · H 继续计时':' · H 暂停计时'):'');
 }

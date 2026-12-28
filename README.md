@@ -10,9 +10,38 @@
 
 ## 中文完整说明
 
-# AK RUSH · 01 号仓库 · 10.12.1 版
+# AK RUSH · 01 号仓库 · 10.13 版
 
-主界面顶部切换「对枪训练」和「背闪训练」。对枪训练可选 3、4 或 5 名机器人，默认 5 名。敌人使用 AK。主武器可选 AK-47 或 AWP，副武器固定为沙鹰。难度有热身、标准、挑战三档。暂停时改选其中一项将开启新回合。最快清场时间按武器、人数、难度、打法和仅爆头开关分别保存。
+主界面顶部切换「对枪训练」「专项训练」和「背闪训练」。对枪训练可选 3、4 或 5 名机器人，默认 5 名。敌人使用 AK。主武器可选 AK-47 或 AWP，副武器固定为沙鹰。难度有热身、标准、挑战三档。暂停时改选其中一项将开启新回合。最快清场时间按武器、人数、难度、打法和仅爆头开关分别保存。
+
+## 10.13 更新
+
+### 专项训练
+
+顶部点「专项训练」后选择项目。目标不还击，准备时间仍为 3 秒。切回对枪训练时恢复原来选的主武器和人数。
+
+| 项目 | 练法 | 完成条件 |
+| --- | --- | --- |
+| 急停 | 从箱边横拉，按相反方向刹停 | 回到精度地速后 0 到 100 毫秒内首发命中。提前、超时或没命中时重新横拉 |
+| 压枪 | 固定相距约 21.95 米，锁定 AK，可蹲下 | 共打 30 发。整组共用一个原点，复盘显示三组十发的平均指向偏差和命中数。此项不计最快清场 |
+| 转火 | 四个位置依次出人，每次一个目标 | 命中四个目标。热身、标准、挑战的出人间隔分别是 180、105、60 毫秒 |
+| 甩狙 | 固定 AWP，对手随机延迟、变速横拉，按右键或 V 开镜 | 击杀横拉目标。按 Y 可以重练同一开局 |
+
+### 对枪与死亡复盘
+
+- 正常拉枪加入小身位骗枪、大身位横拉和急停反打，减少直接前压。失去视野后短暂架住最后看见的位置。附近队友可能在约 240 至 620 毫秒后补枪，未触发的增援继续等待。
+- 死亡结算显示击杀者、距离、对其造成的伤害、首次可见时刻和最近一次接触的首发反应。首次可见按回合开始后的时间、掩体、镜头范围和强闪遮挡计算。它表示目标能进入画面，并不测量眼睛看向哪里。
+- 「首发距头」记录扣扳机当时准星相对头部中心的水平和垂直距离，单位为厘米。它不含本发随机散布。能测得急停时刻时也会显示开火早晚。下方给出移动开火、预瞄偏低等提示。没有视野或没有开火时不推测准星偏差。
+- 落败结算或自动进入下一回合的准备期内按 B，回到上次死亡前约两秒，原局不足两秒时从开局重练。每 100 毫秒记录一次局面，只在内存保留近期状态。重练保留血量、位置、弹药、后坐力、对手状态和随机序列，重新给 3 秒准备。重练不计战绩和纪录。Y 从原出生点重新开始整局，H 暂停结算倒计时。
+
+### 输入、配置和性能
+
+- 在设置里填鼠标 DPI 和游戏灵敏度，即时换算 eDPI 和腰射转一圈的厘米数。eDPI 等于 DPI 乘灵敏度。厘米数等于 360 × 2.54 ÷ (0.022 × eDPI)。本项不更改鼠标硬件。原始输入默认开启。
+- 展开「训练配置」，输入名称保存当前设置。选中已存配置再点「应用」会开始新训练。最多保存 32 套，同名保存会更新。可将当前设置导出为 JSON，导入时同名自动加序号，文件上限 64 KiB。个人最佳和自选枪声不写入配置，导入和应用时保留。
+- 「输入耗时」跟踪每帧最后一次有效鼠标移动，显示到处理和到提交的耗时，单位为毫秒。它不包含完整的鼠标硬件和屏幕链路。AWP 以点击前的开镜状态和方向记录首发，同帧后续回拉不会改变这一枪。开镜精度恢复仍为 100 毫秒，AK 默认后坐力仍为 0.50。
+- 「帧时间图」显示最近 120 帧，单帧耗时达到 25 毫秒时标记卡顿，保留累计次数和最近三次耗时。0.1% Low 取最近最多 4096 帧中最慢 0.1% 的平均耗时换算帧率，不足 1000 帧先显示横线。切换游戏状态时重新采样。
+- Mac 渲染线程等待可用画面缓冲期间，鼠标与键盘事件按时间顺序暂存。拿到缓冲后先读取这些事件再计算这一帧，减少事件等到下一帧才处理的情况。
+- 保留 1000 Hz 物理模拟和抗锯齿选项。渲染按视野跳过完全不可见的人物和对应阴影，复用帧时间、对手瞄准和回放缓存。掩体判定、穿射和命中逻辑保持独立。
 
 ## 10.12.1 更新
 
@@ -161,6 +190,7 @@ AK、沙鹰和 AWP 能穿过箱角，也能一枪命中排成一线的多个敌�
 | 左键 / 右键或 V | 开火或挥刀 / AWP 切换倍率 |
 | 1 / 2 / 3 / Q | 主武器、沙鹰、匕首、上一把 |
 | R / T | 换弹（关闭无限子弹时）、换出生点重开 |
+| B | 落败结算或下一局自动准备期内，回到死亡前约两秒重练 |
 | Y / H | 同点重练、暂停或恢复结算倒计时 |
 | ← / → | 结算时翻看各组 AK 弹着点，翻页后自动暂停计时 |
 | ↑ 或 ↓ / R | 结算时开启或微调转火分段、还原本页 |
@@ -185,7 +215,7 @@ AK、沙鹰和 AWP 能穿过箱角，也能一枪命中排成一线的多个敌�
 - 各武器精度地速上限取对应移动速度的 34%。AK 为 73.1 u/s，沙鹰为 78.2 u/s，AWP 腰射为 68 u/s，开镜为 34 u/s。越过上限时增加的移动散布按实时速度计算。反向急停后继续扫射会保留后坐力和当前弹序。
 - 急停时间提示以越过地速阈值为零点。开枪过早时等实际停稳后再显示时间差。急停成功率统计反向减速时的第一枪，在停稳后 0 到 100 毫秒内开枪且没有开镜与落地惩罚算成功。这是训练评分窗口，不影响子弹判定。末次急停的开火时间差也会在结算中显示。停稳率统计首发时地速合格、双脚在地面且无开镜和落地惩罚的比例。
 - 首发命中率统计 AK 后坐力回正后的首发，单发武器每枪均计。对枪训练的平均击杀用时按开局至首杀、相邻两次击杀之间的时长求平均，不含准备时间。场均击杀只统计已结束的回合。
-- 打开纯性能模式会省略枪焰、弹孔、曳光、人物阴影及箱底阴影的绘制。抗锯齿与物理步长保持不变。左下角的平均帧率与帧时间约每半秒更新，1% Low 为最近最多 1024 帧中最慢 1% 的平均帧时间对应的帧率。
+- 打开纯性能模式会省略枪焰、弹孔、曳光、人物阴影及箱底阴影的绘制。抗锯齿与物理步长保持不变。左下角的平均帧率与帧时间约每半秒更新，1% Low 为最近最多 4096 帧中最慢 1% 的平均帧时间对应的帧率。
 
 ## 重新构建
 
@@ -198,11 +228,16 @@ npm test
 npm run build
 ```
 
-运行 `npm run windows` 可生成 x64 和 ARM64 两个 Windows ZIP。若只构建一种架构，使用 `npm run windows -- x64` 或 `npm run windows -- arm64`。首次构建会下载 Electron 45.8.2 并校验 SHA-256，之后可复用 `build/cache` 里的运行环境。Windows 和 Mac 构建机需有 tar，Linux 需要 unzip。程序采用本地文件和独立进程渲染，预加载接口仅处理全屏和窗口状态。Windows 完整包内含 Electron 和 Chromium 的许可文件。
+运行 `npm run windows` 可生成 x64 和 ARM64 两个 Windows ZIP。若只构建一种架构，使用 `npm run windows -- x64` 或 `npm run windows -- arm64`。首次构建会下载 Electron 45.8.2 并校验 SHA-256，之后可复用 `build/cache` 里的运行环境。Windows 和 Mac 构建机需有 tar，Linux 需要 unzip。程序采用本地文件和独立进程渲染，预加载接口处理全屏、窗口状态和本地配置导出。Windows 完整包内含 Electron 和 Chromium 的许可文件。
 
 在 Apple 芯片 Mac 上安装了 Xcode 命令行工具时，可另行运行 `npm run mac`，构建离线 HTML 和本机签名的应用。菜单使用 WebKit，对局使用 JavaScriptCore 和 Metal。着色器在运行时编译，文字由系统字体生成。原生音频由 AVAudioEngine 和一个本地混音器生成。
 
+可用 `npm run test:browser` 在安装了 Chrome 的构建机上跑界面回归。Windows 版可在程序目录执行 `"AK Rush.exe" --verify-training`，它会用临时会话检查 WebGL 2、主菜单、专项、背闪和 1 对 5，完成后自行退出，成功退出码为 0。
+
 ## 常用修改位置
+
+- `src/practice.js` 定义四个专项、死亡复盘、重练快照和补枪。`src/profiles.js` 处理灵敏度换算和配置导入导出。
+- `tests/quality.mjs` 和 `tests/quality-browser.mjs` 检查输入、移动、训练逻辑和本地配置。
 
 - `src/flash.js` 定义半区、出口、弧线、爆闪及回拉计时。`tests/flash.mjs` 和 `tests/flash-browser.mjs` 检查判定与画面。
 - `src/trails.js` 生成双方的曳光，和场景共用深度缓冲。
@@ -224,9 +259,9 @@ The current version's feel is closer to VALORANT.
 Project-owned code is licensed under [PolyForm Noncommercial License 1.0.0](LICENSE.md). Third-party components have their own licenses; see [Third-party.txt](Third-party.txt).
 
 
-## Warehouse 01 · v10.12.1
+## Warehouse 01 · v10.13
 
-[Download this release](https://github.com/yltcyq22/AK-Rush/releases/tag/v10.12.1)
+[Download this release](https://github.com/yltcyq22/AK-Rush/releases/tag/v10.13)
 
 Open the standalone HTML in a desktop browser, launch the Apple Silicon app on macOS, or extract the entire Windows archive and run `AK Rush.exe`. Choose x64 for Intel or AMD and arm64 for Windows on Arm.
 
@@ -234,6 +269,7 @@ Use WASD to move and the mouse to aim. Left-click to shoot. Press T for a new se
 
 ### Changes since 10.11.1
 
+- [**10.13**](https://github.com/yltcyq22/AK-Rush/releases/tag/v10.13) Adds dedicated drills, death reviews, input feedback and portable settings profiles.
 - [**10.12.1**](https://github.com/yltcyq22/AK-Rush/releases/tag/v10.12.1) A turn of 70° now qualifies as a dodge. The remaining flash and ringing decrease with the angle turned.
 - [**10.12**](https://github.com/yltcyq22/AK-Rush/releases/tag/v10.12) Practice turning away from flashes on one side of the warehouse, then reacquire the opponent. Review the angle and timing after each round.
 

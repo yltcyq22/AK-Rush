@@ -211,6 +211,7 @@ export function vertices(){
       data[i]=x+b.c*u+b.s*v;data[i+2]=z+b.c*v-b.s*u;
     }
   }
+  const bodyStart=data.length/7,effectStart=effects.length/7;
   for(let id=0;id<5;id++){
     const base=1+id*STRIDE;
     slot=base;disk(0,.008,0,.334,.289,0x404350);
@@ -245,6 +246,7 @@ export function vertices(){
     }
     disk(0,0,.011,.053,.058,0xffec9a,8,true);
   }
+  const bodyStep=(data.length/7-bodyStart)/5,effectStep=(effects.length/7-effectStart)/5;
   slot=VM;rifle(true);
   box(.026,-.093,.032,.095,.126,.118,0x1c2832,-.27);
   shape(.061,-.148,0,0x35445a,[[-.45,.111],[-.153,.073],[.024,.048]],7,true);
@@ -392,6 +394,22 @@ export function vertices(){
   const mesh=new Float32Array(data.length+effects.length);
   mesh.set(data);mesh.set(effects,data.length);
   mesh.leanCount=data.length/7;
+  // Five characters use contiguous and equal spans. Precompute draw calls for
+  // every visibility mask so ordinary frames never build a new draw list.
+  mesh.batches=Array.from({length:64},(_,mask)=>{
+    const calls=new Uint32Array(32),end=mask&32?mesh.leanCount:mesh.length/7;
+    let from=0;
+    function keep(to){
+      if(to>from){const i=1+2*calls[0]++;calls[i]=from;calls[i+1]=to-from}
+    }
+    for(const [start,step] of [[bodyStart,bodyStep],[mesh.leanCount+effectStart,effectStep]]){
+      if(start>=end)break;
+      for(let i=0;i<5;i++)if(!(mask&(1<<i))){
+        const first=start+i*step;keep(first);from=first+step;
+      }
+    }
+    keep(end);return calls;
+  });
   return mesh;
 }
 const origin=[0,0,0],one=[1,1,1],up=[0,1,0],forward=[0,0,1];
@@ -580,7 +598,22 @@ export class FlatScene{
     this.projection[0]*=zoom;this.projection[5]*=scale*zoom;
     mat4.multiply(this.world,this.projection,this.view);
     mat4.copy(m[0],this.world);
-    for(let i=0;i<actors.length;i++)this.actor(actors[i],i);
+    // Conservative world-space bound encloses crouch, rifle and falling pose.
+    // Never cull just because a wall hides the centre of a player's body.
+    const v=this.view,fx=this.projection[0],fy=this.projection[5];
+    const mx=2.35*Math.sqrt(1+fx*fx),my=2.35*Math.sqrt(1+fy*fy);
+    this.mask=this.leanMode?32:0;
+    for(let i=0;i<actors.length;i++){
+      const a=actors[i],x=a.x,y=a.y+.9,z=a.z;
+      const depth=-(x*v[2]+y*v[6]+z*v[10]+v[14]);
+      if(a.hidden||a.dead>.61||depth< -2.35||
+        Math.abs(x*v[0]+y*v[4]+z*v[8]+v[12])*fx>depth+mx||
+        Math.abs(x*v[1]+y*v[5]+z*v[9]+v[13])*fy>depth+my){
+        const offset=(1+i*STRIDE)*16;this.data.fill(0,offset,offset+STRIDE*16);
+        continue;
+      }
+      this.mask|=1<<i;this.actor(a,i);
+    }
     if(actors.length<5)this.data.fill(0,(1+actors.length*STRIDE)*16,VM*16);
     this.weapon(p,source,t,dt,mirrored,menu);
     if(this.leanMode)return this.data;

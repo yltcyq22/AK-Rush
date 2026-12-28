@@ -36,7 +36,7 @@ export class Display{
     gl.attachShader(program,vs);gl.attachShader(program,fs);gl.linkProgram(program);
     if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));
     gl.deleteShader(vs);gl.deleteShader(fs);gl.useProgram(program);
-    const mesh=vertices();this.count=mesh.length/7;this.leanCount=mesh.leanCount;
+    const mesh=vertices();this.count=mesh.length/7;this.leanCount=mesh.leanCount;this.batches=mesh.batches;
     this.renderer.info.programs=[program];this.renderer.info.render.triangles=this.count/3;
     this.vao=gl.createVertexArray();gl.bindVertexArray(this.vao);
     const buffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,mesh,gl.STATIC_DRAW);
@@ -116,13 +116,13 @@ export class Display{
   sway(x,y){this.fx.sway(x,y)}
   render(g,mode,dt,t,prefs){
     const menu=mode==='menu';
-    const p=menu?this.still:g.player,bots=menu?(prefs.flashMode?this.solo:this.previewGroups[(prefs.count||5)-3]):g.bots;
+    const p=menu?this.still:g.player,bots=menu?(prefs.flashMode||prefs.practice?this.solo:this.previewGroups[(prefs.count||5)-3]):g.bots;
     if(menu){
-      p.weapon=prefs.primary||'ak';
+      p.weapon=g.primary||'ak';
       p.x=-6.42+.051*Math.sin(t*.207);p.z=15.05+Math.cos(t*.19)*.097;
       p.yaw=.066+Math.sin(t*.19)*.013;p.pitch=.013;
-      if(prefs.flashMode){
-        const side=prefs.flashSide||1;
+      if(prefs.flashMode||prefs.practice){
+        const side=prefs.flashMode?prefs.flashSide||1:1;
         p.x=side*6.75;p.yaw=-.045+Math.sin(t*.21)*.011;p.pitch=-.024;
         this.solo[0].x=side*6.6;
       }
@@ -134,9 +134,12 @@ export class Display{
     const target=this.target;
     if(target)gl.bindFramebuffer(gl.FRAMEBUFFER,target.frame);
     gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.bufferSubData(gl.UNIFORM_BUFFER,0,data);
-    const count=this.fx.leanMode?this.leanCount:this.count;
+    const calls=this.batches[this.fx.mask];
+    let count=0;
+    for(let j=0;j<calls[0];j++){
+      const n=calls[2*j+2];gl.drawArrays(gl.TRIANGLES,calls[2*j+1],n);count+=n;
+    }
     this.renderer.info.render.triangles=count/3;
-    gl.drawArrays(gl.TRIANGLES,0,count);
     if(target){
       const {w,h}=target;
       gl.invalidateFramebuffer(gl.FRAMEBUFFER,[gl.DEPTH_ATTACHMENT]);

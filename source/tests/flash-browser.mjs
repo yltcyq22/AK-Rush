@@ -46,6 +46,9 @@ try{
     wait(490);g.input.s=0;
     for(let n=0;n<2000&&(!g.duel.spot||g.clock-g.duel.cast<.32);n++)g.step();
     const p=g.player,s=g.duel.spot,dx=s.x-p.x,dz=p.z-s.z;
+    // Isolate the exact 70-degree boundary. Coasting through the turn
+    // changes the explosion angle and can legitimately produce 125 ms.
+    p.vx=p.vz=0;
     const elevation=Math.atan2(s.y-64*.0254,Math.hypot(dx,dz));
     p.yaw=Math.atan2(dx,dz)+Math.acos(Math.cos(70*Math.PI/180)/Math.cos(elevation));
     D.prefs.dimFlash=false;

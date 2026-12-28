@@ -163,12 +163,12 @@ function readKeys(){
   i.walk=held.has('ShiftLeft')||held.has('ShiftRight');
   i.duck=held.has('KeyC')||held.has('ControlLeft')||held.has('ControlRight');
 }
-const keys=new Set(['Digit1','Digit2','Digit3','KeyV','KeyQ','KeyA','KeyW','KeyS','KeyD','ControlLeft','ControlRight','ShiftLeft','ShiftRight','KeyC','KeyR','KeyT','KeyY','KeyH','ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Space','KeyP','Tab','Enter','Escape']);
+const keys=new Set(['Digit1','Digit2','Digit3','KeyV','KeyQ','KeyA','KeyW','KeyS','KeyD','ControlLeft','ControlRight','ShiftLeft','ShiftRight','KeyC','KeyR','KeyT','KeyY','KeyB','KeyH','ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Space','KeyP','Tab','Enter','Escape']);
 // Input event timestamps can precede delivery by several ms on busy frames.
 // Native host and synthetic events without a compatible clock use arrival time.
-function advanceInput(e){
+function advanceInput(e,motion=false){
   const now=performance.now(),t=e.timeStamp;
-  if(prefs.inputMeter&&running&&t>0&&t<=now){sampleAt=t;sampleWait=now-t}
+  if(motion&&prefs.inputMeter&&running&&t>0&&t<=now){sampleAt=t;sampleWait=now-t}
   advance(t>0&&t<=now&&now-t<134?Math.max(simTime,t):now);
 }
 function keyDown(e){
@@ -190,6 +190,9 @@ function keyDown(e){
   e.preventDefault();if(e.repeat)return;
   advanceInput(e);
   if(k==='Escape'||k==='KeyP'){pause();return}
+  if(k==='KeyB'&&game.canRetry){
+    sound.stop();clearInput();game.rewind();budget=0;return;
+  }
   if(k==='KeyY'){startRound(true);return}
   if(game.ended&&(k==='ArrowUp'||k==='ArrowDown'||k==='KeyR')){
     if(prefs.review)game.splitReview(k==='KeyR'?0:k==='ArrowUp'?1:-1);
@@ -251,7 +254,7 @@ function look(e){
   }
   const x=e.movementX||0,y=e.movementY||0;
   if(!x&&!y)return;
-  advanceInput(e);
+  advanceInput(e,true);
   turnView(game.player,x,y,prefs,display);
 }
 // Prefer one stream for the lifetime of this lock, even across round resets.
@@ -304,8 +307,9 @@ function frame(time){
       see('inputTime',true);
     }
     lastPaint=now;refresh=false;
-    if(prefs.fps&&running){
+    if((prefs.fps||prefs.frameGraph)&&running){
       const status=meter.tick(now);
+      if(prefs.frameGraph&&now>=meter.nextPlot){ui.plotFrames(meter);meter.nextPlot=now+75}
       if(status!==$('fpsValue').textContent)$('fpsValue').textContent=status;
     }
   }

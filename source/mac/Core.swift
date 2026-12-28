@@ -9,8 +9,9 @@ enum ArenaError:Error {
 }
 final class GameCore {
     let vm:JSContext
-    let mesh:JSValue,matrices:JSValue,ui:JSValue,channels:JSValue
+    let mesh:JSValue,commands:JSValue,matrices:JSValue,ui:JSValue,channels:JSValue
     private let render:JSValue,start:JSValue,send:JSValue,state:JSValue,clear:JSValue
+    var draws=[UInt32](repeating:0,count:32)
     let matrixBytes:Int
     let meshBytes:Int
     private(set) var drawVertices=0
@@ -31,14 +32,14 @@ final class GameCore {
         let source=try String(contentsOf:root.appendingPathComponent("core.js"),encoding:.utf8)
         context.evaluateScript(source)
         guard context.exception==nil,let obj=context.objectForKeyedSubscript("core"),obj.isObject else{throw ArenaError.broken(context.exception?.toString() ?? "No core")}
-        mesh=obj.forProperty("mesh");matrices=obj.forProperty("mats");ui=obj.forProperty("ui");channels=obj.forProperty("channels")
+        mesh=obj.forProperty("mesh");commands=obj.forProperty("commands");matrices=obj.forProperty("mats");ui=obj.forProperty("ui");channels=obj.forProperty("channels")
         start=obj.forProperty("start");send=obj.forProperty("input");state=obj.forProperty("state")
         render=obj.forProperty("tick");clear=obj.forProperty("clearSounds")
         let ref=context.jsGlobalContextRef
         meshBytes=JSObjectGetTypedArrayByteLength(ref,mesh.jsValueRef,nil)
         matrixBytes=JSObjectGetTypedArrayByteLength(ref,matrices.jsValueRef,nil)
         uiCapacity=JSObjectGetTypedArrayByteLength(ref,ui.jsValueRef,nil)
-        guard meshBytes>0,meshBytes%84==0,matrixBytes>0,uiCapacity>=32768 else{throw ArenaError.broken("Unexpected geometry")}
+        guard JSObjectGetTypedArrayByteLength(ref,commands.jsValueRef,nil)==128,meshBytes>0,meshBytes%84==0,matrixBytes>0,uiCapacity>=32768 else{throw ArenaError.broken("Unexpected geometry")}
         vm.exceptionHandler={ [weak self] _,error in
             self?.failed=true
             NSLog("AK RUSH game error: %@",error?.toString() ?? "unknown")
@@ -53,7 +54,7 @@ final class GameCore {
         drawVertices=requested>0 && requested<=meshBytes/28 && requested%3==0 ? requested : meshBytes/28
     }
     func input(_ kind:String,_ x:Any,_ y:Double,_ time:Double){
-        if measure && time>0 {
+        if measure && kind=="move" && time>0 {
             eventAt=time;received=max(0,(CACurrentMediaTime()-time)*1000)
         }
         send.call(withArguments:[kind,x,y,time])
@@ -70,6 +71,9 @@ final class GameCore {
         let args:[Any]=submitMS>0 ? [now,width,height,fps,waitMS,submitMS] : [now,width,height,fps]
         submitMS=0
         guard let n=render.call(withArguments:args)?.toInt32(),n>0,!failed else{return 0}
+        guard let cmd=JSObjectGetTypedArrayBytesPtr(vm.jsGlobalContextRef,commands.jsValueRef,nil) else{return 0}
+        draws.withUnsafeMutableBytes{ ptr in ptr.baseAddress!.copyMemory(from:cmd,byteCount:128) }
+        guard draws[0]>0 && draws[0]<=15 else{return 0}
         let bytes=Int(n)*32
         guard bytes<=uiCapacity,copy(matrices,to:transforms.contents(),n:matrixBytes),copy(ui,to:overlay.contents(),n:bytes) else{return 0}
         if let ptr=JSObjectGetTypedArrayBytesPtr(vm.jsGlobalContextRef,channels.jsValueRef,nil) {

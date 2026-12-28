@@ -8,7 +8,7 @@ import {STEP,turnView} from './physics.js';
 import {HUD} from './nativeHUD.js';
 import {crossShape,setViewport} from './view.js';
 
-const mesh=vertices();
+const mesh=vertices(),commands=new Uint32Array(32);
 const scene=new FlatScene(),sound=new Sound(),hud=new HUD();
 const channels=new Float32Array(1+7*96);
 let prefs={},started=false,previous=0,cursor=0,residual=0,active=false;
@@ -81,6 +81,7 @@ function input(kind,x,y,time){
     if(x)game.triggerDown();else game.input.shoot=false;
   }else if(kind==='key'){
     if(x==='Tab'){hud.tab=!!y;return}
+    if(y&&x==='KeyB'&&game.canRetry){held.clear();game.rewind();residual=0;return}
     if(y&&x==='KeyY'){restart(true);return}
     if(y&&game.ended&&(x==='ArrowUp'||x==='ArrowDown'||x==='KeyR')){
       if(prefs.review)game.splitReview(x==='KeyR'?0:x==='ArrowUp'?1:-1);
@@ -104,15 +105,17 @@ function tick(now,width,height,fps,wait,submit){
   if(prefs.inputMeter&&submit>0)timing.add(wait,submit,now*1000);
   advance(now);
   scene.update(game.player,game.bots,width/height,clamp(now-previous,0,.134),now,prefs.leftHand,false,prefs.viewMode);
+  commands.set(mesh.batches[scene.mask]);
   previous=now;
-  const count=hud.paint(game,prefs,width,height,prefs.fps?meter.tick(now*1000):'',scene.world,timing.label);
+  const fpsText=prefs.fps||prefs.frameGraph?meter.tick(now*1000):'';
+  const count=hud.paint(game,prefs,width,height,fpsText,scene.world,timing.label,meter);
   return count;
 }
 function state(stop=false){
   if(stop){active=false;held.clear();game.input=emptyInput()}
   const {clock,after,win,ended,level,stats,session,player,lastShot}=game;
-  return JSON.stringify({clock,freeze:game.freeze,duel:game.duel,death:game.death,summary:game.summary,lastBrake:game.lastBrake,pierce:game.pierce,pinned:game.pinned,after,win,ended,level,stats,session,player,lastShot,
+  return JSON.stringify({clock,freeze:game.freeze,retrying:game.retrying,drill:game.drill,duel:game.duel,death:game.death,summary:game.summary,lastBrake:game.lastBrake,pierce:game.pierce,pinned:game.pinned,after,win,ended,level,stats,session,player,lastShot,
     bots:game.bots.map(({ai,...rest})=>rest),best:prefs.best});
 }
-globalThis.core={start:begin,input,tick,state,mesh,mats:scene.data,ui:hud.data,channels,
+globalThis.core={start:begin,input,tick,state,mesh,commands,mats:scene.data,ui:hud.data,channels,
   clearSounds:()=>{channels[0]=0},best:()=>JSON.stringify(prefs.best)};
