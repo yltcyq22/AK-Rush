@@ -10,9 +10,17 @@
 
 ## 中文完整说明
 
-# AK RUSH · 01 号仓库 · 10.14 版
+# AK RUSH · 01 号仓库 · 10.15 版
 
 主界面顶部切换「对枪训练」「专项训练」和「背闪训练」。对枪训练可选 3、4 或 5 名机器人，默认 5 名。敌人使用 AK。主武器可选 AK-47 或 AWP，副武器固定为沙鹰。难度有热身、标准、挑战三档。暂停时改选其中一项将开启新回合。最快清场时间按武器、人数、难度、打法和仅爆头开关分别保存。
+
+## 10.15 更新
+
+- 主菜单改用浅色布局。左侧选武器、人数和难度，右侧预览 01 号仓库。红色表示对手或专项目标，蓝色表示自己，背闪模式下橙色标记表示出闪位置。示意图随项目、人数和半区变化，不显示下一局的实际随机出生点或路线。
+- 在场地预览上横向拖动可旋转模型，双击恢复初始视角。下方两个图标切换立体与俯视。小窗口优先显示训练选项。
+- 用 Tab 聚焦一组按钮后，可以按左右方向键切换选项，Home 和 End 分别选第一项和最后一项。菜单中的滑动、按压和视角切换会跟随系统的「减少动态效果」偏好。
+- 「训练设置」增加分组和搜索。试试「鼠标」「准星」「帧时间」。按 Esc 先清空搜索，再按一次关闭面板。
+- 初始预热结束后，主菜单停止持续绘制被遮挡的 3D 场景。场地预览只在内容、视角或尺寸发生变化时重绘。实战 HUD、武器参数、移动、机器人逻辑和地图碰撞保持不变。
 
 ## 10.14 更新
 
@@ -292,9 +300,9 @@ The current version's feel is closer to VALORANT.
 Project-owned code is licensed under [PolyForm Noncommercial License 1.0.0](LICENSE.md). Third-party components have their own licenses; see [Third-party.txt](Third-party.txt).
 
 
-## Warehouse 01 · v10.14
+## Warehouse 01 · v10.15
 
-[Download this release](https://github.com/yltcyq22/AK-Rush/releases/tag/v10.14)
+[Download this release](https://github.com/yltcyq22/AK-Rush/releases/tag/v10.15)
 
 Open the standalone HTML in a desktop browser, launch the Apple Silicon app on macOS, or extract the entire Windows archive and run `AK Rush.exe`. Choose x64 for Intel or AMD and arm64 for Windows on Arm.
 
@@ -302,6 +310,7 @@ Use WASD to move and the mouse to aim. Left-click to shoot. Press T for a new se
 
 ### Changes since 10.11.1
 
+- [**10.15**](https://github.com/yltcyq22/AK-Rush/releases/tag/v10.15) Introduces a light menu and a rotating miniature of the warehouse. Drag to rotate, double-click to reset or switch to an overhead view.
 - [**10.14**](https://github.com/yltcyq22/AK-Rush/releases/tag/v10.14) Updates counter-strafe, target transfer and AWP drills, with more detailed timing and input feedback.
 - [**10.13**](https://github.com/yltcyq22/AK-Rush/releases/tag/v10.13) Adds dedicated drills, death reviews, input feedback and portable settings profiles.
 - [**10.12.1**](https://github.com/yltcyq22/AK-Rush/releases/tag/v10.12.1) A turn of 70° now qualifies as a dodge. The remaining flash and ringing decrease with the angle turned.

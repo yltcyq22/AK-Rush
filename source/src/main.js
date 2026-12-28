@@ -193,7 +193,7 @@ function keyDown(e){
   const k=e.code==='Numpad2'?'Digit2':e.code==='Numpad3'?'Digit3':e.code==='Numpad1'?'Digit1':e.code;
   if(!$('archive').hidden){if(k==='Escape'){e.preventDefault();$('closeLog').click()}return}
   if(!$('prefs').hidden){
-    if(k==='Escape'){e.preventDefault();ui.settings(false)}
+    if(k==='Escape'){e.preventDefault();if($('findSetting').value)ui.front.findReset();else ui.settings(false)}
     if(k==='Enter'&&e.target?.tagName==='INPUT'){e.preventDefault();e.target.blur();ui.settings(false)}
     return;
   }
@@ -315,7 +315,8 @@ function frame(time){
   }
   setViewport(game,display.aspect,prefs.viewMode);
   advance(now);
-  const paint=running||refresh||mode==='menu'&&now-lastPaint>=31;
+  // The light menu owns its preview. Let the WebGL pipeline warm up, then idle.
+  const paint=running||refresh||mode==='menu'&&display.frameCount<6;
   if(paint){
     const drawStart=prefs.frameGraph&&running?performance.now():0;
     display.render(game,mode,running?dt:Math.min((now-lastPaint)/1000,.1),now*.001,prefs);

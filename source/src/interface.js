@@ -1,9 +1,10 @@
+import {initFront} from './front.js';
 import {bindDiary} from './diary.js';
 import {bindProfiles} from './profiles.js';
 import {practiceNames,practiceInfo,practiceHint} from './practice.js';
 import {DODGE_ANGLE,paintOrb,flashOpacity,drillHint} from './flash.js';
 import {bindShots} from './shotFiles.js';
-import {clamp,angle,wrap,MAX,cover} from './arena.js';
+import {clamp,angle,wrap,MAX} from './arena.js';
 import {resultNotes,resultTitle,roundDelay,turnTip,statRows,modeName,recordCount,shotTip,shotColor,pierceTip,plotReview,reviewText,reviewColor,endNote} from './training.js';
 import {boltProgress,centerRatio,speed,speedLimit,readyToAim,scopeBlur,stanceLabel,sight,guns,DEFAULT_RECOIL} from './physics.js';
 import {difficulties} from './match.js';
@@ -109,6 +110,7 @@ export class UI{
       this.refresh();
     };
     bindDiary();
+    this.front=initFront();
     $('prep').onchange=()=>{prefs.prep=+$('prep').value;this.match.prep=prefs.prep;
       if(this.match.freeze&&this.mode==='menu')this.match.freeze=this.match.freezeMax=prefs.prep*1000;
       this.refresh()};
@@ -141,7 +143,7 @@ export class UI{
   settings(open){
     if(open!==$('prefs').hidden)return;
     if(open){this.focus=document.activeElement;this.refresh()}
-    see('prefs',open);$('front').inert=open;
+    this.front.findReset();see('prefs',open);$('front').inert=open;
     if(open)$('dismiss').focus({preventScroll:true});else{this.closeShots();save(this.prefs);this.focus?.focus({preventScroll:true})}
   }
   best(){
@@ -155,31 +157,6 @@ export class UI{
     el.dataset.source=source;
     text(el,inputLabels[source]);
   }
-  trainingDiagram(kind){
-    let svg='<rect x="4" y="8" width="262" height="176" rx="5" fill="#0e1924" stroke="#465665"/>';
-    for(let k=1;k<10;k++)svg+='<path d="M'+(5+26*k)+' 9v174" stroke="#1e2c39"/>';
-    for(let k=1;k<7;k++)svg+='<path d="M5 '+(8+25*k)+'H265" stroke="#1e2c39"/>';
-    const line=(d,c='#ffbc47',extra='')=>svg+='<path d="'+d+'" fill="none" stroke="'+c+'" stroke-width="2.5" stroke-linejoin="round" '+extra+'/>';
-    const target=(x,y,r=18)=>{
-      svg+='<g transform="translate('+x+' '+y+')"><circle r="'+r+'" stroke="#65e4d6" fill="#17363c" stroke-width="2"/><circle r="4" fill="#65e4d6"/></g>';
-    };
-    if(kind===1){
-      line('M25 49H94L155 142H242');
-      line('M25 112H244','#8196a6','stroke-dasharray="4 5"');target(136,113,10);
-      svg+='<g fill="#f0f4f6" font-size="18" font-weight="bold"><text x="48" y="38">A</text><text x="109" y="57">D</text><text x="153" y="102" font-size="14">100 ms</text></g>';
-    }else if(kind===2){
-      target(134,99,35);line('M130 153L130 94 121 63 95 40 129 46 190 52 176 37 99 43','#ffbd4d','stroke-dasharray="3 5" stroke-linecap="round"');
-      for(let i=0;i<17;i++)svg+='<circle cx="'+(134+Math.sin(i*4)*14)+'" cy="'+(100+Math.sin(i*7)*12)+'" r="2.4" fill="#79e8d5"/>';
-    }else if(kind===3){
-      line('M40 132L93 48 169 125 224 60','#ffbd4d','stroke-dasharray="5 5"');
-      for(const [x,y] of [[40,132],[93,48],[169,125],[224,60]])target(x,y);
-    }else{
-      line('M135 20V172 M59 96H211','#7c94a7');
-      svg+='<circle cx="135" cy="96" r="69" fill="none" stroke="#7c94a7" stroke-width="2"/>';
-      line('M38 69H167 M155 61L167 69 155 77');target(194,69,16);
-    }
-    $('laneMap').innerHTML=svg;
-  }
   plotFrames(meter){
     put('frameDetail',meter.detail||'0.1% LOW —');put('costs',meter.costs||'');
     const c=$('frames').getContext('2d');c.clearRect(0,0,480,82);
@@ -188,21 +165,6 @@ export class UI{
     meter.chart((j,a,b,spike)=>{
       c.strokeStyle=spike?'#ff986b':'#74e3af';c.beginPath();c.moveTo(j*4,76-2*a);c.lineTo(j*4+4,76-2*b);c.stroke();
     });
-  }
-  map(){
-    const side=this.prefs.flashSide;
-    const x=v=>135+v*9.5,z=v=>96+v*5.42;
-    let map='<rect x="13" y="8" width="244" height="176" rx="3" fill="#0e1924" stroke="#536373"/>';
-    map+='<rect x="'+(side>0?135:13)+'" y="8" width="122" height="176" fill="#ffbf3c" opacity=".105"/>';
-    for(const c of cover){
-      const corners=c.corners||[[c.x0,c.z0],[c.x0,c.z1],[c.x1,c.z1],[c.x1,c.z0]];
-      map+='<polygon points="'+corners.map(([u,v])=>x(u)+','+z(v)).join(' ')+'" fill="'+(c.x*side>0?'#aebac1':'#364453')+'"/>';
-    }
-    map+='<path d="M135 8V184" stroke="#e4b457" stroke-width="1.5" stroke-dasharray="4 4"/>';
-    map+='<g transform="translate(135 0) scale('+side+' 1)"><path d="M29 43Q49 45 49 67 M77 28Q64 32 64 51 M108 29Q114 40 93 52" fill="none" stroke="#ffb145" stroke-width="2.3" stroke-linecap="round"/>';
-    for(const [u,v] of [[49,67],[64,51],[93,52]])map+='<circle cx="'+u+'" cy="'+v+'" r="7.4" fill="#ff851b" opacity=".2"/><circle cx="'+u+'" cy="'+v+'" r="3.6" fill="#ffc053"/>';
-    map+='<path d="M61 150V86" stroke="#6ae2ce" stroke-dasharray="4 4"/><path d="M61 132l-7 15 7-3 7 3z" fill="#6ae2ce"/></g>';
-    $('laneMap').innerHTML=map;
   }
   refresh(){
     const p=this.prefs;
@@ -223,7 +185,7 @@ export class UI{
     const fixed=p.practice===2||p.practice===4||this.match.burst;
     see('variant',p.flashMode||p.practice===1);
     $('variant').setAttribute('aria-pressed',String(p.flashMode?p.advancedFlash:p.stopBurst));
-    put('variant',p.flashMode?(p.advancedFlash?'进阶背闪  ·  已开启':'进阶背闪  ·  关闭'):(p.stopBurst?'急停连射  ·  已开启':'急停连射  ·  关闭'));
+    put('variant',p.flashMode?'进阶背闪':'急停连射');
     document.querySelector('.sidegun').hidden=fixed;
     for(const b of $('loadout').children)b.disabled=fixed&&b.dataset.primary!==this.match.primary;
     for(const b of $('practiceKinds').children){
@@ -232,7 +194,7 @@ export class UI{
     }
     $('difficulty').parentNode.classList.toggle('fixedDrill',!!p.practice&&p.practice<=2);
     if(p.practice){
-      this.drawnSide=null;
+
       put('briefSide','专项训练  /  '+practiceNames[p.practice]);
       put('briefCount',p.practice===2?'30 发':p.practice===3?'4 目标':'1 目标');
       put('briefTitle',['','反向急停首发','控制三段弹道','连续切换目标','横拉跟枪'][p.practice]);
@@ -243,7 +205,7 @@ export class UI{
         const best=i=>p.best[i]?p.best[i].toFixed(3)+' s':'—';
         put('drillRule','露头开始计时。对手会急停和变向。开镜最佳 '+best(index)+'，盲狙最佳 '+best(index+6)+'。');
       }
-      if(this.figure!==p.practice){this.figure=p.practice;this.trainingDiagram(p.practice)}
+
     }
     for(const [id,attr,key] of [['drills','drill','flashMode'],['triggers','timing','flashRandom'],['halves','half','flashSide']]){
       for(const b of $(id).children){
@@ -252,8 +214,8 @@ export class UI{
       }
     }
     if(p.flashMode){
-      this.figure=0;put('briefTitle',p.advancedFlash?'辨别真假闪':'背闪后回拉击杀');put('briefCount',p.advancedFlash?'随机组合':'1 V 1');
-      if(this.drawnSide!==p.flashSide){this.drawnSide=p.flashSide;this.map()}
+      put('briefTitle',p.advancedFlash?'辨别真假闪':'背闪后回拉击杀');put('briefCount',p.advancedFlash?'随机组合':'1 V 1');
+
       put('briefSide',(p.flashSide>0?'右':'左')+'半区  /  三个出口');
       put('drillRule',(p.flashRandom?'准备结束后随机出闪。':'拉进走廊后随机出闪。')+(p.advancedFlash?'真闪需转开 70°，另有假闪、干拉、延迟和不同出口连续两闪。':'视线与爆点相差 '+DODGE_ANGLE+'° 即可背闪，角度越大，余闪越弱。'));
     }
@@ -297,7 +259,7 @@ export class UI{
       for(const opt of $('msaa').options)opt.disabled=+opt.value>0&&!d.supported.includes(+opt.value);
       $('msaa').value=d.samples;
     }
-    this.best();save(p);
+    this.best();this.front.update(this.match,p);save(p);
   }
   screen(mode){
     this.mode=mode;
@@ -305,6 +267,7 @@ export class UI{
     const front=mode==='menu'||mode==='paused';
     see('boot',false);see('front',front);see('hud',!front);
     see('pauseTitle',mode==='paused');see('pauseButtons',mode==='paused');see('homeTitle',mode==='menu');
+    this.front.show(front);
     if(front){
       this.tab(false);
       put('startText',mode==='menu'?'开始训练':this.match.ended?'下一回合':'继续训练');

@@ -1,0 +1,213 @@
+import {X,Z,cover,banks} from './arena.js';
+
+// Orthographic miniature built from the collision footprints. All preview
+// objects are local to this canvas, independent of the live random streams.
+const PI=Math.PI;
+const corners=b=>b.corners||[[b.x0,b.z0],[b.x0,b.z1],[b.x1,b.z1],[b.x1,b.z0]];
+const rect=(x,z)=>[[-x,-z],[-x,z],[x,z],[x,-z]];
+const blue=['#85e4ff','#218cff','#0654d5','#063689'];
+const red=['#ffb79b','#ff654b','#e03822','#962e28'];
+const orange=['#ffefa0','#ffb62c','#ff8300','#c95808'];
+const soft=(a,b,f)=>a+(b-a)*f;
+function render(canvas,state,rotation,plan){
+  const ctx=canvas.getContext('2d');
+  const w=canvas.width,h=canvas.height;
+  if(!w||!h)return;
+  const a=rotation*(1-plan),c=Math.cos(a),s=Math.sin(a);
+  const tilt=soft(.617,1,plan),rise=Math.sqrt(1-tilt*tilt);
+  const scale=Math.min(w/(2*(X*Math.abs(c)+Z*Math.abs(s))+4),h/((X*Math.abs(s)+Z*Math.abs(c))*2*tilt+5.4));
+  const px=(x,z)=>c*x+s*z,depth=(x,z)=>c*z-s*x;
+  const pt=(x,z,y=0)=>[px(x,z),depth(x,z)*tilt-y*rise];
+  ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,w,h);
+  ctx.setTransform(scale,0,0,scale,w/2,h*.488);
+  ctx.lineJoin='round';ctx.lineCap='round';
+  function grad(args,stops,round=false){
+    const g=round?ctx.createRadialGradient(...args):ctx.createLinearGradient(...args);
+    stops.forEach((v,i)=>g.addColorStop(i/(stops.length-1),v));return g;
+  }
+  const path=(p,close=true)=>{
+    ctx.beginPath();ctx.moveTo(...p[0]);for(let j=1;j<p.length;j++)ctx.lineTo(...p[j]);
+    if(close)ctx.closePath();
+  };
+  function ink(color,stroke,width=.04){
+    if(color){ctx.fillStyle=color;ctx.fill()}
+    if(stroke){ctx.lineWidth=width;ctx.strokeStyle=stroke;ctx.stroke()}
+  }
+  const poly=(p,...args)=>{path(p);ink(...args)};
+  const line=(p,color,width,dash=[])=>{path(p,false);ctx.setLineDash(dash);ink(null,color,width);ctx.setLineDash([])};
+  const oval=(x,y,rx,ry,...args)=>{ctx.beginPath();ctx.ellipse(x,y,rx,ry,0,0,2*PI);ink(...args)};
+  const at=(p,y=0)=>p.map(([x,z])=>pt(x,z,y));
+  // Shadow rendering is restricted to menu changes. Offsets and radii
+  // are in device pixels, independent of the current camera transform.
+  function shade(color,blur,x=0,y=0){
+    ctx.shadowColor=color;ctx.shadowBlur=scale*blur;ctx.shadowOffsetX=scale*x;ctx.shadowOffsetY=scale*y;
+  }
+  function unshade(){ctx.shadowColor='transparent';ctx.shadowBlur=ctx.shadowOffsetX=ctx.shadowOffsetY=0}
+  function plate(extra,height,color,radius,stroke,width){
+    ctx.save();ctx.transform(c,-s*tilt,s,c*tilt,0,-height*rise);
+    ctx.beginPath();ctx.roundRect(-X-extra,-Z-extra,2*(X+extra),2*(Z+extra),radius);
+    ink(color,stroke,width);ctx.restore();
+  }
+  // Rounded double skin with a small undercut, like a cast porcelain model.
+  shade('#29466b3a',1.65,.46,1.15);plate(.29,-1.16,'#b4c0d0',1.27);unshade();
+  shade('#27395131',.52,.2,.38);plate(.29,-1.14,'#b9c4d3',1.24);unshade();
+  const lip=grad([-16,0,16,0],['#dde4f0','#f7faff','#bbc9de','#9cabc4','#d0d8e7']);
+  for(let j=13;j>0;j--)plate(.39,-j*.079,lip,1.35);
+  plate(.39,0,'#fff',1.35,'#ffffff',.055);
+  plate(.025,0,grad([-10,-Z,5,Z],['#ced9e8','#e6edf7','#dbe5f1']),1.04,'#b5c3d6',.066);
+  plate(-.36,0,null,.76,'#ffffffdc',.10);
+  const {kind,half,count}=state;
+  const pieces=horizon();
+  const dots=kind===5?[[5.05*half,-5.78],[6.86*half,-9.12],[9.53*half,-9.1]]
+    :kind===4?[[8.7,-7]]:kind===3?[[4.7,-5.4],[9.2,-6.8],[5.25,-10.5],[9.2,-2.5]]
+    :kind?[[6.8,-10.97]]:[[-8,-12],[-5.78,-8.65],[0,-11.5],[5.56,-8.65],[8,-12]].filter((p,i)=>count===5||i%2===0||count===4&&i===3);
+  const home=kind===5?[5.8*half,11.25]:kind?[kind===1?2.57:6.8,10.9728]:[.2,11.1];
+  for(const i of [-1,1]){
+    line(at([[6.82*i,-11.8],[6.82*i,11.8]]),'#ffffffde',.18,[.91,.59]);
+    for(const j of [-1,1])line(at([[i*4.7,j*10.9],[i*8.3,j*10.9]]),'#ffffffc9',.11);
+  }
+  if(half){
+    poly(at([[0,-Z+.26],[0,Z-.26],[half*(X-.5),Z-.26],[half*(X-.5),-Z+.26]]),'#228dff28');
+    line(at([[0,-Z+.32],[0,Z-.32]]),'#2182f5',.12,[.46,.32]);
+  }
+  const [hx,hz]=home;
+  const light=grad([...pt(hx,hz),...pt(hx,hz-10)],['#217dff70','#3291ff32','#3291ff00']);
+  poly(at([[hx,hz],[hx-3.65,hz-10],[hx+3.65,hz-10]]),light);
+  if(kind===3)line(at([home,...dots]),'#187fffad',.13,[.38,.31]);
+  if(kind===4||kind===1){
+    const z=kind===4?-7:10.97;
+    line(at([[kind===4?4.9:2.5,z],[kind===4?9.4:6.9,z]]),'#1586ff',.2,[.37,.31]);
+  }
+  function horizon(){
+    const list=[...cover,...banks].map(b=>({b,d:depth(b.x,b.z)}));return list;
+  }
+  for(const {b} of pieces){
+    const p=at(corners(b));shade('#2b477564',.54,.16,.33);poly(p,'#9eafc6');unshade();
+    shade('#46628f42',.48,.55*rise,.53*rise);poly(p,'#97aac6');unshade();
+  }
+  function block(b){
+    const p=corners(b),base=at(p),high=b.type==='bank'?1.16:b.h;
+    const upper=at(p,high);
+    const bank=b.type==='bank';
+    for(let i=0;i<4;i++){
+      const j=(i+1)%4;
+      const dx=base[j][0]-base[i][0];
+      if(dx<=0)continue;
+      const ratio=(base[i][1]-base[j][1])/Math.hypot(dx,base[i][1]-base[j][1]);
+      const side=ratio<0?['#eef3fb','#d4e0f0','#afbdd2']:['#ccd9eb','#afbed6','#8899b3'];
+      poly([base[i],base[j],upper[j],upper[i]],grad([...upper[i],...base[i]],side),'#afbed133',.04);
+      line([upper[i],upper[j]],'#fbfdffb5',.052);
+      if(!bank){
+        const mid=n=>[base[n][0],soft(base[n][1],upper[n][1],.51)];
+        line([mid(i),mid(j)],'#899cb546',.034);
+      }
+    }
+    poly(upper,grad([...upper[0],...upper[2]],bank?['#eaf0f7','#fdfdff']:['#ffffff','#f4f8ff']),'#ffffff',.095);
+    if(!bank){
+      const rim=p.map(([x,z])=>pt(soft(b.x,x,.84),soft(b.z,z,.84),high));
+      line([...rim,rim[0]],'#b6c5d973',.044);
+    }
+  }
+  function token(x,z,palette,flash){
+    const [u,v]=pt(x,z);
+    const [hi,lit,mid,dark]=palette,player=palette===blue;
+    const k=player?1.08:flash?.86:.94;
+    if(player){
+      const arrow=at([[x,z-3.14],[x-.56,z-2.29],[x,z-2.45],[x+.56,z-2.29]]);
+      poly(arrow,'#076bf6','#ffffffb3',.05);
+    }
+    ctx.save();ctx.translate(u,v);ctx.scale(k,k);
+    shade('#17285260',.43,.14,.29);
+    oval(0,0,1.01,tilt*1.01,'#f9fbff');unshade();
+    oval(0,0,.91,tilt*.91,lit+'36',lit,.088);
+    const r=.705;
+    const h=soft(1.65,.18,plan);
+    const body=grad([-.73,-1,.7,-.68],[hi,lit,mid,dark]);
+    if(!flash){
+      ctx.beginPath();ctx.roundRect(-.63,-h,.63*2,h+.12,.55);ink(body,dark+'3d',.04);
+      oval(0,-h+.37,.64,.24,dark+'91');
+    }
+    const top=flash?-h*.9:-h;
+    shade('#1b2f5b32',.19,.07,.12);
+    oval(0,top,r,r,grad([-.28,top-.34,.035,.015,top,.87],[hi,lit,mid,dark],true),'#ffffff77',.055);unshade();
+    oval(-.19,top-.41,.23,.094,'#ffffff77');
+    if(flash){
+      poly([[-.05,top-.49],[-.36,top+.08],[-.04,top+.08],[-.12,top+.52],[.35,top-.1],[.07,top-.1],[.16,top-.49]],'#fff');
+    }else if(!player&&plan<.91){
+      ctx.globalAlpha=1-plan;ctx.save();ctx.translate(0,top+.12);
+      ctx.rotate(-.10);ctx.beginPath();ctx.roundRect(-.60,-.134,1.03,.318,.15);ink('#28354d','#502c2d32',.047);
+      line([[-.45,-.034],[-.16,-.034]],'#afdef7',.064);ctx.restore();
+    }
+    ctx.restore();
+  }
+  for(const [x,z] of dots)pieces.push({x,z,d:depth(x,z),palette:half?orange:red});
+  pieces.push({x:hx,z:hz,d:depth(hx,hz),palette:blue});
+  pieces.sort((l,r)=>l.d-r.d);
+  for(const q of pieces){
+    ctx.globalAlpha=half&&q.b&&q.b.x*half<0?.45:1;
+    if(q.b)block(q.b);else token(q.x,q.z,q.palette,q.palette===orange);
+  }
+  ctx.globalAlpha=1;
+}
+export function createModel(){
+  const canvas=document.getElementById('tabletop'),group=document.getElementById('angles');
+  const reduced=matchMedia('(prefers-reduced-motion: reduce)');
+  const initial=-.565;
+  let rot=initial,plan=0,transition=null,frame=0,last='',state=null,held=null,enabled=false;
+  function paint(){
+    frame=0;if(!enabled||!state||!canvas.clientWidth)return;
+    const ratio=Math.min(2,devicePixelRatio*1.25);
+    const w=Math.ceil(canvas.clientWidth*ratio),h=Math.ceil(canvas.clientHeight*ratio);
+    if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h}
+    render(canvas,state,rot,plan);
+  }
+  const request=()=>{if(!frame&&enabled)frame=requestAnimationFrame(paint)};
+  new ResizeObserver(request).observe(canvas);
+  function reset(top){
+    if(frame)cancelAnimationFrame(frame);
+    const start=performance.now(),p=plan,r=rot;
+    const goal=rot+Math.atan2(Math.sin(initial-rot),Math.cos(initial-rot));
+    held=null;transition={plan:+top,rot:goal};
+    group.children[0].setAttribute('aria-pressed',String(!top));
+    group.children[1].setAttribute('aria-pressed',String(top));
+    const step=t=>{
+      if(!enabled){frame=0;return}
+      const u=reduced.matches?1:Math.max(0,Math.min(1,(t-start)/350));
+      const k=u*u*(3-2*u);plan=soft(p,+top,k);rot=soft(r,goal,k);
+      paint();if(u<1)frame=requestAnimationFrame(step);else transition=null;
+    };
+    frame=requestAnimationFrame(step);
+  }
+  group.children[0].onclick=()=>reset(false);
+  group.children[1].onclick=()=>reset(true);
+  canvas.onpointerdown=e=>{
+    if(e.button!==0||transition||plan>.01)return;
+    held={x:e.clientX,start:rot,pointer:e.pointerId};
+    canvas.setPointerCapture(e.pointerId);
+  };
+  canvas.onpointermove=e=>{
+    if(!held||e.pointerId!==held.pointer)return;
+    rot=held.start+(e.clientX-held.x)*3.7/canvas.clientWidth;request();
+  };
+  canvas.onlostpointercapture=()=>held=null;
+  canvas.ondblclick=()=>reset(false);
+  return {
+    set(p){
+      const kind=p.flashMode?5:p.practice||0,half=p.flashMode?p.flashSide:0;
+      const key=[kind,half,p.count].join('/');
+      if(key===last)return;
+      state={kind,half,count:p.count};last=key;
+      const role=half?'出闪点':kind?'目标':'对手';
+      document.getElementById('modelRole').textContent=role;
+      canvas.setAttribute('aria-label','01 号仓库 · '+(half?(half>0?'右区':'左区')+'三个出闪点':(kind?kind===3?4:1:p.count)+' 名'+role)+'示意图');
+      request();
+    },
+    show(b){
+      enabled=b;held=null;
+      if(b){request();return}
+      if(frame)cancelAnimationFrame(frame);
+      frame=0;
+      if(transition){plan=transition.plan;rot=transition.rot;transition=null}
+    }
+  };
+}
