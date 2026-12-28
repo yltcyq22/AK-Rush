@@ -65,11 +65,11 @@ final class ArenaRenderer {
         guard let noop=d.makeDepthStencilState(descriptor:ds) else{throw ArenaError.broken("HUD")}
         uiDepth=noop
         let glyphFile=try Data(contentsOf:root.appendingPathComponent("text.coverage"))
-        let fmt=MTLTextureDescriptor.texture2DDescriptor(pixelFormat:.r8Unorm,width:1024,height:1024,mipmapped:false)
+        let fmt=MTLTextureDescriptor.texture2DDescriptor(pixelFormat:.r8Unorm,width:1024,height:2048,mipmapped:false)
         fmt.storageMode = .shared
         fmt.usage = [.shaderRead]
-        guard glyphFile.count==1024*1024,let tex=d.makeTexture(descriptor:fmt) else{throw ArenaError.broken("Text renderer")}
-        glyphFile.withUnsafeBytes { tex.replace(region:MTLRegionMake2D(0,0,1024,1024),mipmapLevel:0,withBytes:$0.baseAddress!,bytesPerRow:1024) }
+        guard glyphFile.count==1024*2048,let tex=d.makeTexture(descriptor:fmt) else{throw ArenaError.broken("Text renderer")}
+        glyphFile.withUnsafeBytes { tex.replace(region:MTLRegionMake2D(0,0,1024,2048),mipmapLevel:0,withBytes:$0.baseAddress!,bytesPerRow:1024) }
         letters=tex
         guard let geo=d.makeBuffer(length:model.meshBytes,options:.storageModeShared),
               model.copy(model.mesh,to:geo.contents(),n:model.meshBytes) else{throw ArenaError.broken("Mesh")}
@@ -144,6 +144,7 @@ final class ArenaRenderer {
         if let drawable=drawable{command.present(drawable)}
         command.addCompletedHandler{ [gate] _ in gate.signal() }
         command.commit()
+        core.submitted()
         return command
     }
 }

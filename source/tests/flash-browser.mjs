@@ -1,0 +1,61 @@
+import {visit} from './visit.mjs';
+import assert from 'node:assert/strict';
+const {browser,page,shot}=await visit(1280,720),errors=[];
+page.on('pageerror',e=>errors.push(e.message));
+const ready=()=>page.waitForFunction(()=>window.D?.t>3,null,{timeout:10000});
+try{
+  await ready();
+  await page.click('[data-count="4"]');await page.click('[data-drill="1"]');
+  await page.click('[data-half="-1"]');await page.click('[data-timing="1"]');
+  await page.click('#settingsBtn');await page.check('#inputMeter');await page.check('#dimFlash');
+  await page.click('#apply');await page.reload();await ready();
+  assert.deepEqual(await page.evaluate(()=>[D.game.count,D.game.flashSide,D.prefs.flashRandom,D.prefs.inputMeter,D.prefs.dimFlash,D.user.x<0]),[1,-1,true,true,true,true]);
+  assert.equal(await page.isVisible('#opponents'),false);
+  for(const [width,height] of [[390,780],[720,460],[1024,768],[1280,720]]){
+    await page.setViewportSize({width,height});await page.waitForTimeout(160);
+    assert(await page.evaluate(()=>{
+      const boxes=['.brand','#drills','nav','.intro','#briefing','footer'].map(s=>document.querySelector(s).getBoundingClientRect());
+      return boxes.every((b,i)=>b.width===0||(b.x>=0&&b.right<=innerWidth+1&&b.y>=0&&b.bottom<=innerHeight+1&&boxes.slice(i+1).every(c=>!c.width||Math.min(c.right,b.right)-Math.max(c.left,b.left)<1||Math.min(c.bottom,b.bottom)-Math.max(c.top,b.top)<1)));
+    }),width+' menu overlap');
+  }
+  await page.click('[data-drill="0"]');assert.equal(await page.evaluate(()=>D.game.count),4);
+  await page.click('[data-drill="1"]');await page.click('[data-half="1"]');await page.click('[data-timing="0"]');
+  await page.waitForTimeout(240);await shot('menu112');
+  await page.click('#start');await page.waitForFunction(()=>D.owned());await page.keyboard.press('KeyF');
+  await page.mouse.move(4,2);await page.keyboard.press('KeyW');await page.waitForSelector('#inputTime',{timeout:3000});
+  const orb=await page.evaluate(()=>{
+    D.freeze();const g=D.game;g.reset(true);g.freeze=0;g.input.s=1;
+    for(let i=0;i<490;i++)g.step();
+    g.input.s=0;
+    for(let n=0;n<2000&&(!g.duel.spot||g.clock-g.duel.cast<.4);n++)g.step();
+    D.display.render(g,'locked',.016,1,D.prefs);D.ui.render();
+    const cv=document.querySelector('#fireOrb');
+    return [g.duel.phase,cv.getContext('2d').getImageData(0,0,cv.width,cv.height).data.some(v=>v!==0),g.bots[0].hidden];
+  });
+  assert.deepEqual(orb,['flight',true,true]);await shot('flight112');
+  const fail=await page.evaluate(()=>{
+    for(let i=0;i<150;i++)D.game.step();D.ui.render();
+    const el=document.querySelector('#blind');
+    return [el.hidden,el.classList.contains('dim'),el.style.opacity,D.game.duel.blind];
+  });
+  assert.deepEqual(fail,[false,true,'1',1.5]);
+  const result=await page.evaluate(()=>{
+    const g=D.game;g.reset(true);g.freeze=0;g.input.s=1;
+    const wait=n=>{while(n-->0)g.step()};
+    wait(490);g.input.s=0;
+    for(let n=0;n<2000&&(!g.duel.spot||g.clock-g.duel.cast<.32);n++)g.step();
+    const p=g.player,b=g.bots[0];p.yaw=2.3;wait(260);p.yaw=0;
+    for(let n=0;n<2000&&(g.duel.visibleAt===null||g.clock-g.duel.visibleAt<.25);n++)g.step();
+    p.yaw=Math.atan2(b.x-p.x,p.z-b.z);p.pitch=0;
+    g.rng=()=>0;g.triggerDown();g.input.shoot=false;
+    D.display.render(g,'locked',.016,2,D.prefs);D.ui.render();D.paint();
+    return [g.duel.dodged,g.win,g.stats.kills,document.querySelector('#blind').hidden,document.querySelector('#result').textContent];
+  });
+  assert.deepEqual(result,[true,true,1,true,'背闪击杀']);await page.waitForTimeout(240);await shot('duel112');
+  assert(await page.locator('#duelResult').isVisible());
+  for(const [width,height] of [[1280,720],[854,480],[720,460]]){
+    await page.setViewportSize({width,height});
+    assert(await page.evaluate(()=>{const r=document.querySelector('.resultBox').getBoundingClientRect();return r.y>=0&&r.bottom<=innerHeight&&r.x>=0}),width+' post-round layout');
+  }
+  assert.deepEqual(errors,[]);console.log('PASS drill menu, preference persistence, HUD, flight, dark flash, return and kill');
+}finally{await browser.close()}

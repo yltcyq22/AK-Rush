@@ -1,21 +1,37 @@
 import {wrap} from './arena.js';
+import {drillReview} from './flash.js';
 import {DEG,TURN_THRESHOLD} from './physics.js';
 
+// The most recent event represented by a frame, up to CPU submission.
+// This does not sample the OS device path, GPU queue or display scanout.
+export class InputMeter{
+  constructor(){this.reset()}
+  reset(){this.n=this.wait=this.submit=this.next=0;this.label=''}
+  add(wait,submit,t){
+    if(!Number.isFinite(wait+submit)||wait<0||submit<wait||submit>500)return this.label;
+    this.n++;this.wait+=wait;this.submit+=submit;
+    if(t>=this.next){
+      this.label='输入等待 '+(this.wait/this.n).toFixed(1)+' ms  ·  提交 '+(this.submit/this.n).toFixed(1)+' ms';
+      this.next=t+250;this.n=this.wait=this.submit=0;
+    }
+    return this.label;
+  }
+}
 export const styles=['正常拉枪','主动前压','原地架点'];
-export const recordCount=18*styles.length*2;
-export const modeName=g=>styles[g.behavior]+(g.headOnly?' · 仅爆头':'');
+export const recordCount=18*styles.length*2+48;
+export const modeName=g=>(g.flashMode?(g.flashSide>0?'背闪 · 右区':'背闪 · 左区'):styles[g.behavior])+(g.headOnly?' · 仅爆头':'');
 const rate=(a,n)=>n?Math.round(100*a/n)+'%':'—';
 export function statRows(g){
   const t=g.session,k=g.ended?null:g.stats;
   const sum=key=>t[key]+(k?.[key]||0);
   return [
-    ['完成回合',t.rounds],['胜场',t.wins],['最快清场',isFinite(t.best)?t.best.toFixed(2)+'s':'—'],
+    ['完成回合',t.rounds],['胜场',t.wins],[g.duel?'爆后最佳':'最快清场',isFinite(t.best)?t.best.toFixed(2)+'s':'—'],
     ['击杀',sum('kills')],['爆头率',rate(sum('hs'),sum('kills'))],['停稳率',rate(sum('good'),sum('first'))],
     ['开火',sum('shots')],['命中率',rate(sum('hits'),sum('shots'))],['最高连胜',t.top],
     ['首发命中率',rate(sum('openHits'),sum('first'))],['急停成功率',rate(sum('braked'),sum('moving'))],
     ['场均击杀',t.rounds?(t.kills/t.rounds).toFixed(2):'—'],
-    ['穿射命中',sum('wallHits')],['穿射击杀',sum('wallKills')],
-    ['平均击杀用时',sum('kills')?(sum('killTime')/sum('kills')).toFixed(2)+'s':'—']
+    ...(g.duel?[['背闪成功率',rate(sum('dodges'),sum('flashes'))],['背闪击杀',t.wins]]:[['穿射命中',sum('wallHits')],['穿射击杀',sum('wallKills')]]),
+    [g.duel?'爆后平均击杀用时':'平均击杀用时',sum('kills')?(sum('killTime')/sum('kills')).toFixed(2)+'s':'—']
   ];
 }
 
@@ -142,7 +158,12 @@ export class SprayReview {
       if(i+1===cut)front=err;
       extent=Math.max(extent,Math.abs(p.tx),Math.abs(p.ty),Math.abs(p.cx),Math.abs(p.cy),Math.abs(p.x),Math.abs(p.y));
     }
-    return {points,hits,mean:(err/points.length).toFixed(2),range:Math.ceil(extent*4.28)/4,
+    const groups=[];
+    for(let n=0;n<points.length;n+=10){
+      const part=points.slice(n,n+10);
+      groups.push((part.reduce((sum,p)=>sum+Math.hypot(p.cx,p.cy),0)/part.length).toFixed(2));
+    }
+    return {points,hits,groups,mean:(err/points.length).toFixed(2),range:Math.ceil(extent*4.28)/4,
       cut,means:cut?[(front/cut).toFixed(2),((err-front)/(points.length-cut)).toFixed(2)]:null,
       group:burst.group,first,last:first+points.length-1,page:this.index+1,total};
   }
@@ -176,9 +197,22 @@ export function reviewText(r){
     r.cut?'后段偏差 '+r.means[1]+'°':'弹着点 · 绿色命中'
   ];
   if(r.points.length>=4)rows.push(r.cut?'↑↓ 调整 · R 还原':'↑↓ 转火分段');
+  if(r.groups?.length>1)rows.push('每十发 '+r.groups.join(' / ')+'°');
   return rows;
 }
-export const reviewColors=[0xffffff,0xffbe40,0xffffff,0xffbe40,0x67ebde,0xd6e0eb,0xffcf70];
+export function resultTitle(g){
+  return g.win?g.clearTitle:g.duel&&g.stats.kills?'击杀未背闪':g.player.hp<=0?'本回合落败':'弹药耗尽';
+}
+export function resultNotes(g){
+  const lines=g.duel?drillReview(g):[];
+  if(g.death){
+    const d=g.death;
+    lines.push(d.enemy+'  '+d.meters+' m  ·  造成 '+d.damage+'  ·  首枪 '+(d.reaction==null?'—':d.reaction+' ms'));
+  }
+  return lines;
+}
+export const roundDelay=g=>g.duel?3.3:g.win?2.15:g.death?2.8:1.79;
+export const reviewColors=[0xffffff,0xffbe40,0xffffff,0xffbe40,0x67ebde,0xd6e0eb,0xffcf70,0xc4d2dc];
 export const reviewColor=(r,i)=>r.cut&&i===5?0xb7a7ff:reviewColors[i];
 export function endNote(g,prefs,record){
   const prefix=record?'新纪录 · ':'';

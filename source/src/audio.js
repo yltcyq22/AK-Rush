@@ -141,6 +141,12 @@ export class Sound {
     const pan=d?Math.sin(angle(me,p)-me.yaw)*.91:0;
     const fall=1/(1+.115*d),vary=()=>.954+Math.random()*.087;
     switch(type){
+      case 'cast':
+        this.play('swish',.40,.68,pan);this.play('tick',.105,1.48,pan);break;
+      case 'pop':
+        this.play('snap',.31,.79,pan);this.play('bass',.32,1.43,pan);
+        if(b>0)this.play('chime',.135,1.65,pan);
+        break;
       case 'step':this.play('step',self?.245:.419*fall,vary()*(self?.86:1),pan,0,self?0:4902);break;
       case 'jump':this.play('step',.21,1.36);break;
       case 'land':this.play('step',.49,.75);this.play('mag',.123,.85,0,.032);break;

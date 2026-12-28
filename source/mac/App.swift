@@ -384,6 +384,7 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
                 print("READY",s)
                 if CommandLine.arguments.contains("--verify-input"){self.testMouseRoute()}
                 else if CommandLine.arguments.contains("--verify-buttons"){self.testScopeButtons()}
+                else if CommandLine.arguments.contains("--verify-flash"){self.testFlash()}
                 else{self.testRound()}
             }else{
                 print("Loading",val ?? "-")
@@ -462,6 +463,58 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
                                             print("PASS Mac raw opt-in, hotplug, duplicate filtering, user toggle and resumed round")
                                             exit(0)
                                         }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    private func testFlash(){
+        let begin="""
+        document.querySelector('[data-drill="1"]').click();
+        document.querySelector('[data-half="1"]').click();
+        document.querySelector('[data-timing="1"]').click();
+        document.querySelector('#inputMeter').click();
+        document.querySelector('#start').click();true
+        """
+        func check(_ action:@escaping ([String:Any],[String:Any])->Void){
+            guard self.captured,self.inMetal,let panel=self.panel else {exit(81)}
+            panel.loop.check{str,_ in
+                guard let data=str.data(using:.utf8),
+                      let g=try? JSONSerialization.jsonObject(with:data) as? [String:Any],
+                      let d=g["duel"] as? [String:Any],
+                      let bots=g["bots"] as? [[String:Any]],bots.count==1
+                else {print("FAIL no solo match",str.prefix(300));exit(82)}
+                action(g,d)
+            }
+        }
+        web.evaluateJavaScript(begin){_,error in
+            if let error=error {print(error);exit(80)}
+            DispatchQueue.main.asyncAfter(deadline:.now()+3.18){
+                check{ g,d in
+                    let clock=g["clock"] as! Double,cast=d["cast"] as! Double
+                    DispatchQueue.main.asyncAfter(deadline:.now()+max(0,cast-clock+0.235)){
+                        check{ g,d in
+                            guard d["phase"] as? String=="flight",
+                                  (g["bots"] as? [[String:Any]])?.first?["hidden"] as? Bool==true
+                            else {print("FAIL flash flight",d);exit(83)}
+                            let dx=4500.0
+                            if self.usingRaw { self.rawMotion(dx,0) } else { self.systemMotion(dx,0);self.flush() }
+                            try? FileManager.default.copyItem(atPath:"shots/native-play.png",toPath:"shots/native-flash.png")
+                            DispatchQueue.main.asyncAfter(deadline:.now()+0.52){
+                                if self.usingRaw { self.rawMotion(-dx,0) } else { self.systemMotion(-dx,0);self.flush() }
+                                DispatchQueue.main.asyncAfter(deadline:.now()+0.175){
+                                    check{ g,d in
+                                        guard d["dodged"] as? Bool==true,
+                                              d["blind"] as? Double==0,
+                                              d["returnMS"] is Double,
+                                              (g["bots"] as? [[String:Any]])?.first?["hidden"] as? Bool==false
+                                        else {print("FAIL turn",d);exit(84)}
+                                        print("PASS Metal flash",d["portal"]!,"angle",d["angle"]!,"margin",d["margin"]!,"return",d["returnMS"]!)
+                                        exit(0)
                                     }
                                 }
                             }

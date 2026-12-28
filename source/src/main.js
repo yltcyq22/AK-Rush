@@ -1,6 +1,8 @@
-import {FrameMeter} from './training.js';
-const meter=new FrameMeter();
+import {FrameMeter,InputMeter} from './training.js';
+const meter=new FrameMeter(),timing=new InputMeter();
+let sampleAt=0,sampleWait=0;
 import recordings from './recordings.js';
+import {setViewport} from './view.js';
 import {Display} from './display.js';
 import {Match,emptyInput} from './match.js';
 import {Sound} from './audio.js';
@@ -32,6 +34,7 @@ function emit(type,...args){
 const game=new Match(emit);
 game.configure(prefs);game.reset();
 function clearInput(){
+  sampleAt=0;timing.reset();see('inputTime',false);
   game.input=emptyInput();held.clear();dragging=false;edgeX=edgeY=0;
   ui?.tab(false);
 }
@@ -165,6 +168,7 @@ const keys=new Set(['Digit1','Digit2','Digit3','KeyV','KeyQ','KeyA','KeyW','KeyS
 // Native host and synthetic events without a compatible clock use arrival time.
 function advanceInput(e){
   const now=performance.now(),t=e.timeStamp;
+  if(prefs.inputMeter&&running&&t>0&&t<=now){sampleAt=t;sampleWait=now-t}
   advance(t>0&&t<=now&&now-t<134?Math.max(simTime,t):now);
 }
 function keyDown(e){
@@ -287,11 +291,18 @@ function frame(time){
     if(!game.ended&&!game.input.shoot){game.player.yaw=wrap(game.player.yaw+edgeX*dt*1.94);game.player.pitch=clamp(game.player.pitch-edgeY*dt*1.38,-1.547,1.547)}
     if(now>freeHint)see('fallback',false);
   }
+  setViewport(game,display.aspect,prefs.viewMode);
   advance(now);
   const paint=running||refresh||mode==='menu'&&now-lastPaint>=31;
   if(paint){
     display.render(game,mode,running?dt:Math.min((now-lastPaint)/1000,.1),now*.001,prefs);
     if(running)ui.render();
+    if(prefs.inputMeter&&running&&sampleAt){
+      const end=performance.now(),label=timing.add(sampleWait,end-sampleAt,end);
+      sampleAt=0;
+      if(label!==$('inputTime').textContent)$('inputTime').textContent=label;
+      see('inputTime',true);
+    }
     lastPaint=now;refresh=false;
     if(prefs.fps&&running){
       const status=meter.tick(now);

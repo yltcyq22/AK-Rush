@@ -1,6 +1,7 @@
+import {paintOrb,flashOpacity,drillHint} from './flash.js';
 import {bindShots} from './shotFiles.js';
-import {clamp,angle,wrap,MAX} from './arena.js';
-import {turnTip,statRows,modeName,recordCount,shotTip,shotColor,pierceTip,plotReview,reviewText,reviewColor,endNote} from './training.js';
+import {clamp,angle,wrap,MAX,cover} from './arena.js';
+import {resultNotes,resultTitle,roundDelay,turnTip,statRows,modeName,recordCount,shotTip,shotColor,pierceTip,plotReview,reviewText,reviewColor,endNote} from './training.js';
 import {boltProgress,centerRatio,speed,speedLimit,readyToAim,scopeBlur,stanceLabel,sight,guns,DEFAULT_RECOIL} from './physics.js';
 import {difficulties} from './match.js';
 import {aimScale,horizontalScale,crossShape} from './view.js';
@@ -15,15 +16,16 @@ export const clockText=s=>fmt(Math.floor(s/60))+':'+fmt(Math.floor(s)%60)+'.'+Ma
 const ratio=(v,t)=>t?Math.round(v/t*100)+'%':'—';
 const svg=(id,cls='')=>'<svg class="ic '+cls+'"><use href="#'+id+'"/></svg>';
 const palette=['#78ff79','#72f5ff','#fff','#ffe345','#ff699c'];
-const options=['rawInput','airCoach','wheelJump','headOnly','leanMode','review','infinite','tracers','linkCross','coach','autoNext','leftHand','follow','marker','fps'];
+const options=['inputMeter','dimFlash','rawInput','airCoach','wheelJump','headOnly','leanMode','review','infinite','tracers','linkCross','coach','autoNext','leftHand','follow','marker','fps'];
 const inputLabels={ready:'绕过系统鼠标加速',raw:'上次训练已使用原始输入',system:'使用系统鼠标输入',fallback:'暂不可用，已切回系统输入',unknown:'浏览器未确认原始输入'};
-export const defaults={rawInput:true,scope1:1,scope2:1,airCoach:true,wheelJump:false,behavior:0,headOnly:false,leanMode:false,review:true,count:5,primary:'ak',infinite:true,recoil:DEFAULT_RECOIL,tracers:true,viewMode:1,sensitivity:1.20,volume:.52,msaa:4,quality:window.akMetal?2:1,fpsCap:360,cross:5,crossY:5,crossBase:5,linkCross:true,color:0,level:1,coach:true,autoNext:true,marker:true,leftHand:false,follow:false,fps:true};
+export const defaults={flashMode:false,flashSide:1,flashRandom:false,dimFlash:false,inputMeter:false,rawInput:true,scope1:1,scope2:1,airCoach:true,wheelJump:false,behavior:0,headOnly:false,leanMode:false,review:true,count:5,primary:'ak',infinite:true,recoil:DEFAULT_RECOIL,tracers:true,viewMode:1,sensitivity:1.20,volume:.52,msaa:4,quality:window.akMetal?2:1,fpsCap:360,cross:5,crossY:5,crossBase:5,linkCross:true,color:0,level:1,coach:true,autoNext:true,marker:true,leftHand:false,follow:false,fps:true};
 const key='akRush.warehouse.01';
 export function load(){
   let saved={};
   try{saved=JSON.parse(localStorage.getItem(key)||'{}')||{}}catch{}
   const prefs={...defaults};
   for(const k in defaults)if(typeof saved[k]===typeof defaults[k])prefs[k]=saved[k];
+  prefs.flashSide=prefs.flashSide===-1?-1:1;
   prefs.viewMode=prefs.viewMode===0?0:1;
   prefs.recoil=clamp(Math.round(prefs.recoil*20)/20,.25,1);
   for(const k of ['scope1','scope2'])prefs[k]=clamp(prefs[k],.01,3);
@@ -42,7 +44,7 @@ export function load(){
   return prefs;
 }
 export const save=prefs=>{try{localStorage.setItem(key,JSON.stringify(prefs))}catch{}};
-export const delay=match=>match.win?2.15:1.79;
+export const delay=roundDelay;
 const style=(el,k,n)=>{if(el.style[k]!==n)el.style[k]=n};
 let noticeTimer=0;
 export function notice(s,time=2200){
@@ -60,6 +62,9 @@ export class UI{
     $('colors').innerHTML=palette.map((c,i)=>'<button style="--c:'+c+'" title="'+names[i]+'色" aria-label="'+names[i]+'色"></button>').join('');
     for(const [idx,b] of [...$('colors').children].entries()){
       b.onclick=()=>{prefs.color=idx;this.refresh()};
+    }
+    for(const [id,attr,key] of [['drills','drill','flashMode'],['triggers','timing','flashRandom'],['halves','half','flashSide']]){
+      for(const b of $(id).children)b.onclick=()=>this.choose(key,attr==='half'?+b.dataset[attr]:!!+b.dataset[attr]);
     }
     for(const b of $('difficulty').children)b.onclick=()=>this.choose('level',Number(b.dataset.level));
     for(const b of $('loadout').children)b.onclick=()=>this.choose('primary',b.dataset.primary);
@@ -101,7 +106,7 @@ export class UI{
     this.match.nativeRestart=true;this.match.configure(this.prefs);this.match.resetSession();this.match.reset();
     this.refresh();
     if(this.mode==='paused'){
-      put('pauseData',guns[this.prefs.primary].name+'　·　1 V '+this.prefs.count+'　·　'+difficulties[this.prefs.level].name+'　·　新回合');
+      put('pauseData',guns[this.prefs.primary].name+'　·　1 V '+this.match.count+'　·　'+difficulties[this.prefs.level].name+'　·　新回合');
       put('startText','开始训练');
     }
   }
@@ -114,13 +119,28 @@ export class UI{
   best(){
     const t=this.prefs.best[this.match.recordIndex];
     see('pb',Number(t)>0);
-    if(t)text($('pb').querySelector('span'),'最佳 '+Number(t).toFixed(2)+' s');
+    if(t)text($('pb').querySelector('span'),(this.match.flashMode?'爆后最佳 ':'最佳 ')+Number(t).toFixed(2)+' s');
   }
   // Show the last capture, not a prediction based on the user's preference.
   inputSource(source){
     const el=$('rawState');
     el.dataset.source=source;
     text(el,inputLabels[source]);
+  }
+  map(){
+    const side=this.prefs.flashSide;
+    const x=v=>135+v*9.5,z=v=>96+v*5.42;
+    let map='<rect x="13" y="8" width="244" height="176" rx="3" fill="#0e1924" stroke="#536373"/>';
+    map+='<rect x="'+(side>0?135:13)+'" y="8" width="122" height="176" fill="#ffbf3c" opacity=".105"/>';
+    for(const c of cover){
+      const corners=c.corners||[[c.x0,c.z0],[c.x0,c.z1],[c.x1,c.z1],[c.x1,c.z0]];
+      map+='<polygon points="'+corners.map(([u,v])=>x(u)+','+z(v)).join(' ')+'" fill="'+(c.x*side>0?'#aebac1':'#364453')+'"/>';
+    }
+    map+='<path d="M135 8V184" stroke="#e4b457" stroke-width="1.5" stroke-dasharray="4 4"/>';
+    map+='<g transform="translate(135 0) scale('+side+' 1)"><path d="M29 43Q49 45 49 67 M77 28Q64 32 64 51 M108 29Q114 40 93 52" fill="none" stroke="#ffb145" stroke-width="2.3" stroke-linecap="round"/>';
+    for(const [u,v] of [[49,67],[64,51],[93,52]])map+='<circle cx="'+u+'" cy="'+v+'" r="7.4" fill="#ff851b" opacity=".2"/><circle cx="'+u+'" cy="'+v+'" r="3.6" fill="#ffc053"/>';
+    map+='<path d="M61 150V86" stroke="#6ae2ce" stroke-dasharray="4 4"/><path d="M61 132l-7 15 7-3 7 3z" fill="#6ae2ce"/></g>';
+    $('laneMap').innerHTML=map;
   }
   refresh(){
     const p=this.prefs;
@@ -131,6 +151,19 @@ export class UI{
     if(p.linkCross)p.crossBase=p.crossY=p.cross;
     for(const k of options)$(k).checked=p[k];
     $('behavior').value=p.behavior;
+    $('behavior').closest('.setrow').hidden=p.flashMode;
+    see('countLabel',!p.flashMode);see('opponents',!p.flashMode);see('drillOpts',p.flashMode);see('briefing',p.flashMode);
+    for(const [id,attr,key] of [['drills','drill','flashMode'],['triggers','timing','flashRandom'],['halves','half','flashSide']]){
+      for(const b of $(id).children){
+        const on=+b.dataset[attr]===+p[key];
+        b.classList.toggle('on',on);b.setAttribute('aria-pressed',String(on));
+      }
+    }
+    if(p.flashMode){
+      if(this.drawnSide!==p.flashSide){this.drawnSide=p.flashSide;this.map()}
+      put('briefSide',(p.flashSide>0?'右':'左')+'半区  /  三个出口');
+      put('drillRule',(p.flashRandom?'准备结束后随机出闪。':'拉进走廊后随机出闪。')+'听到出闪声转开至少 90°，再回头击杀。');
+    }
     $('tracers').disabled=p.leanMode;
     $('tracers').closest('label').classList.toggle('inactive',p.leanMode);
     put('practiceLabel',modeName(this.match));
@@ -147,7 +180,7 @@ export class UI{
     put('volText',Math.round(p.volume*100)+'%');
     $('soundBtn').querySelector('use').setAttribute('href',p.volume?'#sound':'#muted');
     $('soundBtn').title=getHint(p);$('soundBtn').setAttribute('aria-label',getHint(p));
-    put('versusCount',p.count);see('scopeHint',p.primary==='awp');
+    put('versusCount',this.match.count);see('scopeHint',p.primary==='awp');
     for(const key of ['count','primary'])for(const b of document.querySelectorAll('[data-'+key+']')){
       const on=b.dataset[key]===String(p[key]);b.classList.toggle('on',on);b.setAttribute('aria-pressed',String(on));
     }
@@ -203,7 +236,7 @@ export class UI{
     const g=this.match;
     this.hitAt=this.hurtAt=this.feedbackAt=-6;
     this.pierced=false;see('pierce',false);see('pierceDetail',false);see('analysis',false);see('wallResult',false);
-    this.record=false;
+    this.record=false;this.hitAt=this.hurtAt=this.feedbackAt=-100;
     $('feed').replaceChildren();
     if($('enemies').childElementCount!==g.count)$('enemies').innerHTML=Array.from({length:g.count},()=>'<span class="botMark">'+svg('bot')+'</span>').join('');
     put('knifeReturn','1　切回 '+guns[g.primary].name);
@@ -215,6 +248,8 @@ export class UI{
     see('end',false);see('aimPoint',true);see('flashTip',false);
   }
   drawReview(m){
+    const notes=resultNotes(m);
+    see('duelResult',notes.length);put('duelResult',notes.join('\n'));
     const r=m.summary,enabled=this.prefs.review&&!!r;
     see('analysis',enabled);
     const last=m.lastBrake;
@@ -270,19 +305,43 @@ export class UI{
       }
       case 'end':{
         const p=this.prefs;
-        if(m.win&&(!p.best[m.recordIndex]||m.clock<p.best[m.recordIndex])){p.best[m.recordIndex]=m.clock;this.record=true;save(p)}
+        if(m.win&&(!p.best[m.recordIndex]||m.scoredSeconds<p.best[m.recordIndex])){p.best[m.recordIndex]=m.scoredSeconds;this.record=true;save(p)}
         const s=m.stats;
         see('end',true);see('aimPoint',false);this.drawReview(m);
-        put('result',a?m.clearTitle:m.lastEnemy&&m.player.hp<=0?'本回合落败':'弹药耗尽');
-        $('result').style.color=a?'var(--gold)':'#fff';put('resultTime',m.clock.toFixed(2)+' s');
+        put('result',resultTitle(m));
+        $('result').style.color=a?'var(--gold)':'#fff';put('resultTime',m.scoredSeconds.toFixed(2)+' s');
         $('resultStats').innerHTML='击杀 <b>'+s.kills+'/'+m.count+'</b> 爆头 <b>'+s.hs+'</b> 停稳率 <b>'+ratio(s.good,s.first)+'</b>';
         break;
       }
     }
   }
+  flashFrame(g,s){
+    const d=g.duel,flight=d?.phase==='flight'&&!g.ended;
+    if(!d&&!this.hadDrill)return;
+    this.hadDrill=!!d;
+    const veil=$('blind'),canvas=$('fireOrb');
+    const alpha=d&&!g.ended?flashOpacity(d,g.clock):0;
+    show(veil,alpha>0);
+    if(alpha>0){style(veil,'opacity',String(alpha));veil.classList.toggle('dim',s.dimFlash)}
+    const hint=drillHint(g);
+    see('drillHint',hint);if(hint)put('drillHint',hint);
+    show(canvas,flight);
+    if(!flight)return;
+    const w=innerWidth,h=innerHeight;
+    if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h}
+    const c=canvas.getContext('2d');c.clearRect(0,0,w,h);
+    const ink=col=>'#'+col.toString(16).padStart(6,'0');
+    paintOrb(g,this.display.fx.world,w,h,(x,y,u,v,r,col,a)=>{
+      c.beginPath();c.moveTo(x,y);c.lineTo(u,v);c.lineWidth=r;c.lineCap='round';
+      c.strokeStyle=ink(col);c.globalAlpha=a;c.stroke();
+    },(x,y,r,col,a)=>{
+      c.beginPath();c.arc(x,y,r,0,Math.PI*2);c.fillStyle=ink(col);c.globalAlpha=a;c.fill();
+    });
+  }
   render(){
     const g=this.match,el=this.els,p=g.player,now=g.clock+g.after;
     const s=this.prefs;
+    this.flashFrame(g,s);
     if(this.openTab&&Math.floor(now*10)!==this.statAt){this.statAt=Math.floor(now*10);this.updateStats()}
     show(el.ready,g.freeze>0);show(el.timer,!g.freeze);
     if(g.freeze>0){

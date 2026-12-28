@@ -206,9 +206,16 @@ function resolve(p,b){
 // repeatedly can present the exact same input at 1000 Hz. Keep only one
 // expensive solution. Never match approximately or skip actor separation.
 let lastCorner=null;
+function divider(p){
+  if(p.half*p.x<R){
+    p.x=p.half*R;
+    if(p.half*p.vx<0)p.vx=0;
+  }
+}
 export function constrain(p){
+  if(p.half)divider(p);
   const px=p.x,pz=p.z,py=p.y,vx=p.vx,vz=p.vz,q=lastCorner;
-  if(q&&q.px===px&&q.pz===pz&&q.py===py&&q.vx===vx&&q.vz===vz){
+  if(q&&q.half===p.half&&q.px===px&&q.pz===pz&&q.py===py&&q.vx===vx&&q.vz===vz){
     p.x=q.x;p.z=q.z;p.vx=q.outX;p.vz=q.outZ;return;
   }
   if(Math.abs(p.x)>X-R){p.x=Math.sign(p.x)*(X-R);if(p.vx*p.x>0)p.vx=0}
@@ -228,8 +235,9 @@ export function constrain(p){
       for(const b of hulls){
         if(p.y<b.h-.0001&&Math.abs(p.x-b.x)<=b.extX+R&&Math.abs(p.z-b.z)<=b.extZ+R)resolve(p,b);
       }
+      if(p.half)divider(p);
       if(Math.abs(p.x-x)+Math.abs(p.z-z)<1e-9){
-        if(pass>8)lastCorner={px,pz,py,vx,vz,x:p.x,z:p.z,outX:p.vx,outZ:p.vz};
+        if(pass>8)lastCorner={half:p.half,px,pz,py,vx,vz,x:p.x,z:p.z,outX:p.vx,outZ:p.vz};
         break;
       }
     }
@@ -295,7 +303,7 @@ export function move(p,dx,dz,walk,duck,jump,dt,emit){
 export function separate(actors){
   for(let i=0;i<actors.length;i++)for(let j=i+1;j<actors.length;j++){
     const a=actors[i],b=actors[j];
-    if(a.hp<=0||b.hp<=0||Math.abs(a.y-b.y)>1.5)continue;
+    if(a.hidden||b.hidden||a.hp<=0||b.hp<=0||Math.abs(a.y-b.y)>1.5)continue;
     const dx=b.x-a.x,dz=b.z-a.z,d=hypot(dx,dz);
     if(d>R*2)continue;
     // A bot crossing the rear row yields to a guard still waiting for
@@ -473,7 +481,7 @@ export function trace(ray,targets){
   const {x,y,z,dx,dy,dz}=ray;
   let hit=rayWorld(x,y,z,dx,dy,dz);
   for(const p of targets){
-    if(p.hp<=0)continue;
+    if(p.hidden||p.hp<=0)continue;
     const h=hitBody(ray,p,hit.t);
     if(h)hit={...h,target:p,x:x+dx*h.t,y:y+dy*h.t,z:z+dz*h.t};
   }
@@ -486,7 +494,7 @@ export function traceBullet(ray,targets,weapon,playerShot=true){
   const wall=rayWorld(x,y,z,dx,dy,dz,layers);
   const boxes=layers.length;
   for(const target of targets){
-    if(target.hp<=0)continue;
+    if(target.hidden||target.hp<=0)continue;
     let h=hitBody(ray,target,wall.t,0,playerShot);
     // A posed hand can extend into a box. Ignore embedded parts and
     // retest the rest of this pose beyond that box's far face.

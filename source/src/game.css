@@ -323,3 +323,33 @@ select#behavior{width:152px;text-align:left;padding:0 12px;cursor:pointer}
 .scopeInputs button:hover{color:var(--goldHi);border-color:#ffbe4066}
 .scopeInputs input{width:75px;user-select:text;-webkit-user-select:text;padding:0 4px;cursor:text;text-align:center}
 #scopeOptions p{font-size:12px;color:#bac8d4;line-height:1.65;margin:6px 0 8px;font-weight:450}
+
+/* Half-arena training */
+#drills{display:flex;position:absolute;left:50%;transform:translateX(-50%);background:#0a141fcc;border:1px solid #d0e1ec32;border-radius:6px;overflow:hidden}
+#drills button{position:relative;min-height:clamp(36px,5.2vh,52px);padding:0 clamp(14px,1.65vw,36px);font-size:clamp(14px,1.1vw,20px);font-weight:700;color:#ced8df;letter-spacing:.035em;white-space:nowrap}
+#drills button:hover{background:#53607066}
+#drills button.on{color:var(--gold);background:#9f700833}
+#drills button.on:after{content:"";position:absolute;bottom:0;left:0;right:0;height:2px;background:var(--gold)}
+#drills .ic{width:1.3em;height:1.3em}
+#drillOpts{display:grid;grid-template-columns:39% 1fr;gap:clamp(10px,1.1vw,18px)}
+#drillOpts .switch{gap:4px}
+#drillOpts button{font-size:clamp(12px,min(1.1vw,1.7vh),17px);letter-spacing:0;white-space:nowrap}
+#briefing{position:absolute;right:var(--side);top:50%;transform:translateY(-50%);width:clamp(240px,22.8vw,370px);padding:clamp(16px,1.55vw,27px);border-radius:7px;background:linear-gradient(115deg,#101821f5,#162536eb);border:1px solid #c7d5df33;box-shadow:0 16px 38px #08101a30}
+.routeCaption{display:flex;align-items:center;justify-content:space-between;font-size:clamp(13px,1vw,18px);font-weight:650;color:#e8eff5}
+.routeCaption b{font:700 1.22em Figures;color:var(--gold)}
+#laneMap{width:100%;display:block;margin:1.25em auto 1em;max-height:32vh}
+#briefing strong{font-size:clamp(16px,1.34vw,22px);letter-spacing:.035em}
+#briefing p{font-size:clamp(13px,1vw,17px);line-height:1.75;color:#c5d1dc;margin:7px 0 0}
+#drillHint,#fireOrb,#blind{position:absolute;pointer-events:none}
+#fireOrb,#blind{inset:0;width:100%;height:100%}
+#blind{background:radial-gradient(ellipse,#fff4d9 5%,#ffe3bd 73%,#ffce99)}
+#blind.dim{background:#131c27}
+#drillHint{left:50%;top:17%;transform:translateX(-50%);background:#101922db;white-space:nowrap;color:var(--gold);font-size:clamp(13px,1.7vh,21px);font-weight:650;border-radius:3px;padding:.4em 1em}
+#duelResult{white-space:pre-line;line-height:1.7;color:#ffda91;font-size:14px;margin-top:10px;font-variant-numeric:tabular-nums}
+.hud:has(#inputTime:not([hidden])) .bottomLeft{bottom:max(43px,var(--bottom))}
+#inputTime{position:absolute;bottom:22px;left:8px;color:#aafa9e;font:12px monospace;text-shadow:0 1px 2px #030a13,1px 0 2px #030a13}
+#plotKey div:nth-child(8){font-size:12px;line-height:1.5}
+@media(max-width:855px){.brand small{display:none}#drills button{padding:0 12px;gap:6px}#briefing{right:4vw}}
+@media(max-width:700px){#briefing,.brand span{display:none}#drills{position:static;transform:none}#drills button{font-size:13px;padding:0 9px}}
+@media(max-width:455px){#drills .ic,.brand{display:none}#drills button{padding:0 6px}}
+@media(max-height:550px){#briefing{padding:14px}#laneMap{max-height:28vh;margin:8px auto}#drills button{min-height:32px}#duelResult{font-size:12px;line-height:1.45;margin-top:4px}.resultBox:has(#duelResult:not([hidden])){padding:10px 20px}#plotKey{line-height:1.3}}

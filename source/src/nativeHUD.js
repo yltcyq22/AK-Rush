@@ -1,5 +1,6 @@
 import {angle,wrap,clamp,MAX} from './arena.js';
-import {turnTip,statRows,modeName,shotTip,shotColor,pierceTip,plotReview,reviewText,reviewColor,endNote} from './training.js';
+import {flashOpacity,drillHint,paintOrb} from './flash.js';
+import {resultNotes,resultTitle,roundDelay,turnTip,statRows,modeName,shotTip,shotColor,pierceTip,plotReview,reviewText,reviewColor,endNote} from './training.js';
 import {boltProgress,speed,speedLimit,readyToAim,scopeBlur,stanceLabel,sight,guns} from './physics.js';
 import {difficulties} from './match.js';
 import {aimScale,horizontalScale} from './view.js';
@@ -14,7 +15,7 @@ const clip=t=>Math.max(0,Math.min(1,t));
 const textScale=1/44;
 export class HUD{
   constructor(){
-    this.data=new Float32Array(8192*8);
+    this.data=new Float32Array(16384*8);
     this.tab=false;this.clear();
   }
   clear(){
@@ -36,8 +37,8 @@ export class HUD{
       this.feed.push({t:g.clock,from:a.id?a.name:'你',to:b.id?b.name:'你',head:c==='head',gun:a.weapon,user:b.id>0,pierced:d>0});
     }
     if(type==='end'){
-      this.record=g.win&&(!prefs.best[g.recordIndex]||g.clock<prefs.best[g.recordIndex]);
-      if(this.record)prefs.best[g.recordIndex]=g.clock;
+      this.record=g.win&&(!prefs.best[g.recordIndex]||g.scoredSeconds<prefs.best[g.recordIndex]);
+      if(this.record)prefs.best[g.recordIndex]=g.scoredSeconds;
     }
   }
   pt(x,y,u,v,color,opacity){
@@ -72,7 +73,7 @@ export class HUD{
       let p=left;
       for(let j=0;j<str.length;j++){
         const ch=str[j],g=glyphs[ch]||glyphs['?'];
-        if(ch!==' ')this.rect(p,top+(pass?0:1.42),g[2]*k,g[3]*k,color,alpha,g[0]/1024,g[1]/1024,(g[0]+g[2])/1024,(g[1]+g[3])/1024);
+        if(ch!==' ')this.rect(p,top+(pass?0:1.42),g[2]*k,g[3]*k,color,alpha,g[0]/1024,g[1]/2048,(g[0]+g[2])/1024,(g[1]+g[3])/2048);
         p+=g[4]*k;
       }
     }
@@ -131,10 +132,21 @@ export class HUD{
     this.rect(x-r,y-half,2*r,2*half,c,1-.48*blur);
     this.rect(x-half,y-r,2*half,2*r,c,1-.48*blur);
   }
-  paint(g,s,pw,ph,fps){
+  disc(x,y,r,col,alpha){
+    const step=Math.PI/8;
+    let u=x+r,v=y;
+    for(let k=1;k<16;k+=2){
+      const a=x+r*Math.cos((k+1)*step),b=y+r*Math.sin((k+1)*step);
+      this.poly(x,y,u,v,x+r*Math.cos(k*step),y+r*Math.sin(k*step),a,b,col,alpha);
+      u=a;v=b;
+    }
+  }
+  paint(g,s,pw,ph,fps,world,timing){
     const scale=Math.min(ph/870,pw/1210),w=pw/scale,h=ph/scale,x=w*.5,y=h*.5;
     this.sx=2/w;this.sy=2/h;this.i=0;
     const p=g.player,now=g.clock+g.after,st=g.stats,ss=g.session;
+    if(world&&g.duel?.phase==='flight'&&!g.ended)
+      paintOrb(g,world,w,h,(...v)=>this.line(...v),(...v)=>this.disc(...v));
     if(p.zoom&&!g.ended)this.scope(x,y,scale,scopeBlur(p));
     const grd=(y,h,c,a,b)=>this.rect(0,y,w,h,c,a,-1,-1,-1,-1,b);
     grd(h-163,163,0x09131e,0,.57);grd(0,104,0x0f1824,.33,0);
@@ -232,6 +244,7 @@ export class HUD{
         this.label(this.tip,x,h-89,14,this.tipColor,.5,alpha);
       }
     }
+    if(s.inputMeter&&timing)this.label(timing,11,h-28,12,0xa1f49a,0,1,true);
     if(s.fps&&fps)this.label(fps,11,h-14,12,0xa1f49a,0,1,true);
     if(p.reload>0&&!g.ended){
       this.label('换弹中',x,y+69,15,white,.5,1,true);
@@ -260,14 +273,23 @@ export class HUD{
         const b=10+3*clip(1-ht*7);
         this.line(q+i*b,r+j*b,q+i*(b+5),r+j*(b+5),2,this.head?gold:this.kill?bad:white,alpha);
       }
+      if(g.duel){
+        const opacity=flashOpacity(g.duel,g.clock);
+        if(opacity>0)this.rect(0,0,w,h,s.dimFlash?0x131c27:0xffe5c1,opacity);
+        const tip=drillHint(g);
+        if(tip){
+          this.rect(x-119,140,238,32,ink,.85);
+          this.label(tip,x,156,16,gold,.5);
+        }
+      }
     }else{
-      const r=s.review&&g.summary,wall=s.marker&&g.pierce;
+      const r=s.review&&g.summary,wall=s.marker&&g.pierce,notes=resultNotes(g);
       const brake=s.coach&&g.lastBrake?.offset!=null;
-      const height=149+(r?226:0)+(wall?30:0)+(brake?28:0),top=y-height*.5-20;
+      const height=149+notes.length*24+(r?226:0)+(wall?30:0)+(brake?28:0),top=y-height*.5-20;
       this.rect(x-222,top,444,height,ink,.96);
       this.rect(x-222,top,444,3,g.win?gold:bad);
-      this.label(g.win?g.clearTitle:p.hp<=0?'本回合落败':'弹药耗尽',x-192,top+34,26,g.win?gold:white);
-      this.label(g.clock.toFixed(2)+' s',x+192,top+34,20,white,1);
+      this.label(resultTitle(g),x-192,top+34,26,g.win?gold:white);
+      this.label(g.scoredSeconds.toFixed(2)+' s',x+192,top+34,20,white,1);
       this.rect(x-192,top+61,384,1,white,.18);
       this.label('击杀  '+st.kills+'/'+g.count+'      爆头  '+st.hs+'      停稳率  '+rate(st.good,st.first),x,top+83,16,white,.5);
       if(r){
@@ -275,12 +297,13 @@ export class HUD{
         this.rect(X,Y,208,208,0x0b131c);
         plotReview(r,208,(a,b,u,v,l,c)=>this.line(X+a,Y+b,X+u,Y+v,l,c),
           (a,b,w,c)=>this.rect(X+a-w/2,Y+b-w/2,w,w,c));
-        reviewText(r).forEach((s,i)=>this.label(s,x+38,Y+19+i*26+(i>=3?10:0),i?14:17,reviewColor(r,i)));
+        reviewText(r).forEach((s,i)=>this.label(s,x+38,Y+16+i*24+(i>=3?10:0),i===7?11:i?14:17,reviewColor(r,i)));
       }
+      notes.forEach((str,i)=>this.label(str,x,top+height-57-(wall?30:0)-(brake?28:0)-(notes.length-1-i)*24,15,0xffda91,.5));
       if(brake)this.label('末次'+shotTip(g.lastBrake),x,top+height-57-(wall?30:0),14,shotColor(g.lastBrake),.5);
       if(wall)this.label('末次穿射'+dot+pierceTip(wall),x,top+height-57,14,gold,.5);
       this.label(endNote(g,s,this.record),x,top+height-25,14,dim,.5);
-      if(s.autoNext)this.rect(x-222,top+height-3,444*clip(1-g.after/(g.win?2.15:1.79)),3,gold);
+      if(s.autoNext)this.rect(x-222,top+height-3,444*clip(1-g.after/roundDelay(g)),3,gold);
     }
     if(this.tab){
       this.rect(x-262,y-235,524,470,ink,.975);

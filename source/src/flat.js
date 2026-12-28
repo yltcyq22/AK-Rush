@@ -449,7 +449,7 @@ export class FlatScene{
   }
   actor(a,id){
     const root=this.model,base=1+id*STRIDE,m=this.m;
-    if(a.dead>.61){this.data.fill(0,base*16,(base+STRIDE)*16);return}
+    if(a.hidden||a.dead>.61){this.data.fill(0,base*16,(base+STRIDE)*16);return}
     const f=clamp(a.dead/.418,0,1),down=f*(2-f);
     local(root,a.x,a.y+down*.169-Math.max(0,a.dead-.418)*3.34,a.z,down*1.401,-a.yaw,(id%2?.44:-.35)*down);
     mat4.multiply(root,this.world,root);

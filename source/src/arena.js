@@ -276,18 +276,26 @@ for(const s of [-1,1])for(const e of [-1,1]){
     if(isFree(s*x,e*z,R+.08))nodes.push({x:s*x,z:e*z});
   }
 }
-const count=nodes.length, cost=new Float32Array(count*count).fill(Infinity), route=new Int16Array(count*count).fill(-1);
-for(let i=0;i<count;i++)for(let j=0;j<count;j++){
-  if(i===j||pathFree(nodes[i],nodes[j])){cost[i*count+j]=dist(nodes[i],nodes[j]);route[i*count+j]=j}
+const count=nodes.length;
+function routeGraph(divided){
+  const cost=new Float32Array(count*count).fill(Infinity), route=new Int16Array(count*count).fill(-1);
+  for(let i=0;i<count;i++)for(let j=0;j<count;j++){
+    if(divided&&(Math.abs(nodes[i].x)<R||Math.abs(nodes[j].x)<R||nodes[i].x*nodes[j].x<0))continue;
+    if(i===j||pathFree(nodes[i],nodes[j])){cost[i*count+j]=dist(nodes[i],nodes[j]);route[i*count+j]=j}
+  }
+  for(let k=0;k<count;k++)for(let i=0;i<count;i++)for(let j=0;j<count;j++){
+    const t=cost[i*count+k]+cost[k*count+j];
+    if(t<cost[i*count+j]-.0001){cost[i*count+j]=t;route[i*count+j]=route[i*count+k]}
+  }
+  return {cost,route};
 }
-for(let k=0;k<count;k++)for(let i=0;i<count;i++)for(let j=0;j<count;j++){
-  const t=cost[i*count+k]+cost[k*count+j];
-  if(t<cost[i*count+j]-.0001){cost[i*count+j]=t;route[i*count+j]=route[i*count+k]}
-}
+const whole=routeGraph(false),divided=routeGraph(true);
 export function findPath(a,b){
+  const {cost,route}=a.half?divided:whole;
   if(pathFree(a,b,R-.008))return [b];
   const starts=[],ends=[];
   for(let i=0;i<count;i++){
+    if(a.half&&a.half*nodes[i].x<R)continue;
     if(pathFree(a,nodes[i],R-.01))starts.push(i);
     if(pathFree(b,nodes[i],R-.01))ends.push(i);
   }
@@ -297,7 +305,7 @@ export function findPath(a,b){
   }
   if(x===-1){
     let near=null;
-    for(const n of nodes)if(pathFree(a,n,R*.77)){
+    for(const n of nodes)if((!a.half||a.half*n.x>=R)&&pathFree(a,n,R*.77)){
       const d=dist(a,n)+dist(n,b);if(d<min){min=d;near=n}
     }
     return near?[near,b]:[b];

@@ -5,6 +5,12 @@
 export const SOURCE=4/3, TARGET=16/9, STRETCH=TARGET/SOURCE;
 export function horizontalScale(mode){return mode===0?1:STRETCH}
 export function frameScale(aspect,mode){return mode===0?1:Math.min(1,aspect/TARGET)}
+export function setViewport(game,aspect,mode){
+  if(game.aspect===aspect&&game.viewMode===mode)return;
+  game.aspect=aspect;game.viewMode=mode;
+  game.halfHeight=.75/frameScale(aspect,mode);
+  game.halfWidth=game.halfHeight*aspect/horizontalScale(mode);
+}
 export function aimScale(width,height,mode){
   return height*frameScale(width/height,mode)/1.5;
 }

@@ -1,4 +1,5 @@
 import Foundation
+import QuartzCore
 import JavaScriptCore
 import Metal
 
@@ -15,6 +16,15 @@ final class GameCore {
     private(set) var drawVertices=0
     let uiCapacity:Int
     private var failed=false
+    private var measure=false
+    private var eventAt=0.0,received=0.0,waitMS=0.0,submitMS=0.0
+    func submitted(){
+        if measure && eventAt>0 {
+            waitMS=received
+            submitMS=max(0,(CACurrentMediaTime()-eventAt)*1000)
+            eventAt=0
+        }
+    }
     init(_ root:URL) throws{
         guard let context=JSContext() else{throw ArenaError.unsupported("JSContext")}
         vm=context
@@ -36,10 +46,16 @@ final class GameCore {
     }
     func begin(_ prefs:String,reset:Bool,newSession:Bool,time:Double){
         failed=false
+        let settings=try? JSONSerialization.jsonObject(with:Data(prefs.utf8)) as? [String:Any]
+        measure=settings?["inputMeter"] as? Bool ?? false
+        eventAt=0;submitMS=0
         let requested=Int(start.call(withArguments:[prefs,reset,newSession,time])?.toInt32() ?? 0)
         drawVertices=requested>0 && requested<=meshBytes/28 && requested%3==0 ? requested : meshBytes/28
     }
     func input(_ kind:String,_ x:Any,_ y:Double,_ time:Double){
+        if measure && time>0 {
+            eventAt=time;received=max(0,(CACurrentMediaTime()-time)*1000)
+        }
         send.call(withArguments:[kind,x,y,time])
     }
     func snapshot(stop:Bool=false)->String{
@@ -51,7 +67,9 @@ final class GameCore {
         memcpy(dst,ptr,n);return true
     }
     func step(now:Double,width:Int,height:Int,fps:Int,transforms:MTLBuffer,overlay:MTLBuffer,audio:Bool)->Int{
-        guard let n=render.call(withArguments:[now,width,height,fps])?.toInt32(),n>0,!failed else{return 0}
+        let args:[Any]=submitMS>0 ? [now,width,height,fps,waitMS,submitMS] : [now,width,height,fps]
+        submitMS=0
+        guard let n=render.call(withArguments:args)?.toInt32(),n>0,!failed else{return 0}
         let bytes=Int(n)*32
         guard bytes<=uiCapacity,copy(matrices,to:transforms.contents(),n:matrixBytes),copy(ui,to:overlay.contents(),n:bytes) else{return 0}
         if let ptr=JSObjectGetTypedArrayBytesPtr(vm.jsGlobalContextRef,channels.jsValueRef,nil) {

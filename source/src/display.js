@@ -61,6 +61,7 @@ export class Display{
     this.still=person(0,'preview',-6.42,14.22,.015);
     this.preview=[[-4.38,7.89,-2.81],[-6.46,2.24,3.09],[-4.61,-1.79,-2.85],[-8.44,-6.72,2.98],[-5.12,-10.9,-2.98]].map(
       ([x,z,yaw],i)=>person(i+1,'',x,z,yaw));
+    this.solo=[person(1,'RIFT',6.94,1.3,Math.PI)];
     this.previewGroups=[this.preview.slice(0,3),this.preview.slice(0,4),this.preview];
     // The first UI refresh applies both saved settings before painting.
     this.quality=-1;
@@ -115,11 +116,16 @@ export class Display{
   sway(x,y){this.fx.sway(x,y)}
   render(g,mode,dt,t,prefs){
     const menu=mode==='menu';
-    const p=menu?this.still:g.player,bots=menu?(this.previewGroups[(prefs.count||5)-3]):g.bots;
+    const p=menu?this.still:g.player,bots=menu?(prefs.flashMode?this.solo:this.previewGroups[(prefs.count||5)-3]):g.bots;
     if(menu){
       p.weapon=prefs.primary||'ak';
       p.x=-6.42+.051*Math.sin(t*.207);p.z=15.05+Math.cos(t*.19)*.097;
       p.yaw=.066+Math.sin(t*.19)*.013;p.pitch=.013;
+      if(prefs.flashMode){
+        const side=prefs.flashSide||1;
+        p.x=side*6.75;p.yaw=-.045+Math.sin(t*.21)*.011;p.pitch=-.024;
+        this.solo[0].x=side*6.6;
+      }
       for(const b of bots){b.bob=t*1.14+b.id*1.2;b.stride=.122;b.pitch=.017*Math.sin(t*1.12+b.id)-.034}
     }
     this.fx.setLean(prefs.leanMode);

@@ -1,12 +1,12 @@
-import {FrameMeter,recordCount} from './training.js';
-const meter=new FrameMeter();
+import {InputMeter,FrameMeter,recordCount,roundDelay} from './training.js';
+const meter=new FrameMeter(),timing=new InputMeter();
 import {Match,emptyInput} from './match.js';
 import {FlatScene,vertices} from './flat.js';
 import {Sound,clipNames as clips} from './audio.js';
 import {clamp} from './arena.js';
 import {STEP,turnView} from './physics.js';
 import {HUD} from './nativeHUD.js';
-import {crossShape} from './view.js';
+import {crossShape,setViewport} from './view.js';
 
 const mesh=vertices();
 const scene=new FlatScene(),sound=new Sound(),hud=new HUD();
@@ -45,14 +45,14 @@ function advance(now){
   residual+=Math.min(.134,now-cursor);cursor=now;
   while(residual+1e-10>=STEP){
     game.step();residual-=STEP;
-    if(game.ended&&!game.pinned&&prefs.autoNext&&game.after>=(game.win?2.15:1.79))restart('auto');
+    if(game.ended&&!game.pinned&&prefs.autoNext&&game.after>=roundDelay(game))restart('auto');
   }
 }
 function begin(json,reset,newSession,now){
   const prior=prefs;
   prefs=JSON.parse(json);sound.custom.awp=prefs.customAWP;sound.custom.rifle=prefs.customAK;
   prefs.viewMode=prefs.viewMode===0?0:1;
-  prefs.reticle=crossShape(prefs);scene.setLean(prefs.leanMode);meter.reset();
+  prefs.reticle=crossShape(prefs);scene.setLean(prefs.leanMode);meter.reset();timing.reset();
   game.setRecoil(prefs.recoil);
   if(game.configure(prefs)||newSession||!started){
     game.resetSession();reset=true;
@@ -99,17 +99,19 @@ function input(kind,x,y,time){
     read();
   }
 }
-function tick(now,width,height,fps){
+function tick(now,width,height,fps,wait,submit){
+  setViewport(game,width/height,prefs.viewMode);
+  if(prefs.inputMeter&&submit>0)timing.add(wait,submit,now*1000);
   advance(now);
   scene.update(game.player,game.bots,width/height,clamp(now-previous,0,.134),now,prefs.leftHand,false,prefs.viewMode);
   previous=now;
-  const count=hud.paint(game,prefs,width,height,prefs.fps?meter.tick(now*1000):'');
+  const count=hud.paint(game,prefs,width,height,prefs.fps?meter.tick(now*1000):'',scene.world,timing.label);
   return count;
 }
 function state(stop=false){
   if(stop){active=false;held.clear();game.input=emptyInput()}
   const {clock,after,win,ended,level,stats,session,player,lastShot}=game;
-  return JSON.stringify({clock,freeze:game.freeze,summary:game.summary,lastBrake:game.lastBrake,pierce:game.pierce,pinned:game.pinned,after,win,ended,level,stats,session,player,lastShot,
+  return JSON.stringify({clock,freeze:game.freeze,duel:game.duel,death:game.death,summary:game.summary,lastBrake:game.lastBrake,pierce:game.pierce,pinned:game.pinned,after,win,ended,level,stats,session,player,lastShot,
     bots:game.bots.map(({ai,...rest})=>rest),best:prefs.best});
 }
 globalThis.core={start:begin,input,tick,state,mesh,mats:scene.data,ui:hud.data,channels,
