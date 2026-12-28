@@ -29,10 +29,16 @@ export const styles=['正常拉枪','主动前压','原地架点'];
 export const transferNames={ak:'AK-47',awp:'AWP',deagle:'沙鹰',mixed:'混用'};
 export const transferRecord=(g,gun)=>234+g.level+3*(+g.headOnly+2*Object.keys(transferNames).indexOf(gun));
 export const recordCount=234+6*Object.keys(transferNames).length;
-export const modeName=g=>(g.retrying?'死亡重练':g.burst?'急停连射':g.advanced?'进阶背闪':g.practice?practiceNames[g.practice]+'训练':g.flashMode?(g.flashSide>0?'背闪 · 右区':'背闪 · 左区'):styles[g.behavior])+(g.headOnly?' · 仅爆头':'');
+export const modeName=g=>g.loopFlash?'连续回拉':(g.retrying?'死亡重练':g.burst?'急停连射':g.advanced?'进阶背闪':g.practice?practiceNames[g.practice]+'训练':g.flashMode?(g.flashSide>0?'背闪 · 右区':'背闪 · 左区'):styles[g.behavior])+(g.headOnly?' · 仅爆头':'');
 const rate=(a,n)=>n?Math.round(100*a/n)+'%':'—';
+export const gpuLabel=ms=>'GPU '+(Number.isFinite(ms)&&ms>0?ms.toFixed(2)+' ms':'—');
 export function statRows(g){
   const t=g.session,k=g.ended||g.retrying?null:g.stats;
+  if(g.practice===2)return [['完成回合',t.rounds],['完成往返',t.wins],['最高连胜',t.top],['本局清点',g.drill.rounds.length+' / 8'],['击杀',sum('kills')],['爆头率',rate(sum('hs'),sum('kills'))],['开火',sum('shots')],['命中率',rate(sum('hits'),sum('shots'))],['首发命中率',rate(sum('openHits'),sum('first'))]];
+  if(g.loopFlash){
+    const n=g.loopResults.filter(d=>d.returnMS!=null);
+    return [['完成回合',t.rounds],['全中回合',t.wins],['最高连胜',t.top],['出闪',sum('flashes')],['背闪成功率',rate(sum('dodges'),sum('flashes'))],['挡闪',sum('covered')],['本局回正',n.length+' / 5'],['最快回正',n.length?Math.min(...n.map(d=>d.returnMS))+' ms':'—'],['平均回正',n.length?Math.round(n.reduce((s,d)=>s+d.returnMS,0)/n.length)+' ms':'—']];
+  }
   const flickBest=n=>n==null?'—':n.toFixed(3)+'s';
   const sum=key=>t[key]+(k?.[key]||0);
   return [
@@ -134,9 +140,9 @@ export class SprayReview {
   constructor(){
     this.pages=[];this.series=0;this.index=-1;
   }
-  add(p,ray,hit,target=0,onePage=false){
+  add(p,ray,hit,target=0){
     if(p.weapon!=='ak')return;
-    if((p.seq===1&&!onePage)||!this.current){
+    if(p.seq===1||!this.current){
       this.yaw=p.yaw;this.pitch=p.pitch;this.series++;
       this.current={group:this.series,shots:0};
     }
@@ -234,23 +240,31 @@ export function plotReview(review,size,line,point){
 export function reviewText(r){
   if(r.flick)return flickText(r.flick);
   const rows=[
-    r.total===1?(r.cut?'AK 分段复盘':'AK 压枪复盘'):'← 复盘 '+r.page+' / '+r.total+' →',
+    r.total===1?(r.cut?'AK 分段复盘':'AK 弹着复盘'):'← 复盘 '+r.page+' / '+r.total+' →',
     r.cut?'第 '+(r.first+r.cut)+' 发起转火':'第 '+r.group+' 组 · '+(r.first===r.last?r.first:r.first+'–'+r.last)+' 发',
     '命中 '+r.hits+' · 偏差 '+r.mean+'°','理论弹道',
-    r.cut?'前段偏差 '+r.means[0]+'°':'压枪后指向',
+    r.cut?'前段偏差 '+r.means[0]+'°':'实际瞄准方向',
     r.cut?'后段偏差 '+r.means[1]+'°':'弹着点 · 绿色命中'
   ];
   if(r.points.length>=4)rows.push(r.cut?'↑↓ 调整 · R 还原':'↑↓ 转火分段');
   if(r.groups?.length>1)rows.push('每十发 '+r.groups.join(' / ')+'°');
   return rows;
 }
+export function loopScore(g){
+  const done=g.loopResults.filter(d=>d.returnMS!=null);
+  return '背闪 '+g.stats.dodges+' / 5     回正 '+done.length+' / 5     平均 '+(done.length?Math.round(done.reduce((s,d)=>s+d.returnMS,0)/done.length)+' ms':'—');
+}
+import {courseReview} from './course.js';
 export function resultTitle(g){
+  if(g.practice===2&&g.drill.fault)return '走位失误';
   if(g.win)return g.clearTitle;
+  if(g.loopFlash)return '回拉复盘';
   if(g.player.hp<=0)return g.duel?.previous?'第二个出口阵亡':g.duel?.next?'第一个出口阵亡':'本回合落败';
   if(g.duel&&g.duel.killMS!=null)return g.duel.previous?'双闪未全部躲过':'击杀未背闪';
   return '弹药耗尽';
 }
 export function resultNotes(g){
+  if(g.practice===2)return courseReview(g);
   const lines=g.duel?drillReview(g):stopNotes(g);
   if(g.practice===3&&g.drill.used)lines.push('转火计分 · '+transferNames[g.transferGun]);
   if(g.flick?.entryMS!=null){
@@ -264,16 +278,18 @@ export function resultNotes(g){
     const cm=(v,left,right)=>v===0?'0 cm':(v<0?left:right)+' '+Math.abs(v).toFixed(1)+' cm';
     lines.push(d.enemy+'  ·  '+d.meters+' m  ·  造成伤害 '+d.damage+' / 100');
     lines.push('首次可见 '+ms(d.seen)+'  /  '+(d.prefire?'预开枪 · 不计首枪反应':d.sameTick?'同刻开火 · 不计首枪反应':'首发反应 '+ms(d.reaction)));
+    if(d.lead)lines.push(d.lead);
     if(d.error)lines.push('首发距头  '+cm(d.error.x,'左','右')+'  /  '+cm(d.error.y,'下','上'));
     lines.push((d.offset==null?'':d.offset===0?'开火正好  ·  ':('开火'+(d.offset<0?'早 ':'晚 ')+ms(Math.abs(d.offset))+'  ·  '))+d.reason);
   }
-  if(g.practice===2)lines.push('30 发命中 '+g.stats.hits+'  ·  命中率 '+rate(g.stats.hits,g.stats.shots));
   return lines;
 }
-export const roundDelay=g=>g.death?4.6:g.duel?3.3:g.practice===2?4:g.win?2.15:1.79;
+export const roundDelay=g=>g.practice===2?8:g.loopFlash?5:g.death?4.6:g.duel?3.3:g.win?2.15:1.79;
 export const reviewColors=[0xffffff,0xffbe40,0xffffff,0xffbe40,0x67ebde,0xd6e0eb,0xffcf70,0xc4d2dc];
 export const reviewColor=(r,i)=>r.cut&&i===5?0xb7a7ff:reviewColors[i];
 export function endNote(g,prefs,record){
+  if(g.practice===2)return (g.tape?.ready?'K 回放 · ':'')+'Y 原路重练 · T 换点'+(prefs.autoNext?(g.pinned?' · H 继续':' · H 暂停'):'');
+  if(g.tape?.ready)return 'K 回放 · B 重练 · Y 同点 · T 下一局'+(prefs.autoNext?(g.pinned?' · H 继续':' · H 暂停'):'');
   const prefix=g.retrying?'B 再练 · 不计战绩 · ':g.canRetry?'B 死亡重练 · ':record?'新纪录 · ':'';
   return prefix+'Y 同点重练 · T 下一局'+(prefs.autoNext?(g.pinned?' · H 继续计时':' · H 暂停计时'):'');
 }

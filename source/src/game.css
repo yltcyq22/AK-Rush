@@ -335,3 +335,27 @@ select#behavior{width:152px;text-align:left;padding:0 12px;cursor:pointer}
 }
 @media(max-height:650px){.logPanel .panelHeader{padding:8px 0}.reportToolbar,#archiveInfo{padding:7px 0}}
 @media(max-height:560px){.resultBox:has(#duelResult:not([hidden])) #plot{width:min(24vh,145px)}#plotKey{line-height:1.22}#plotKey div:nth-child(3){margin-bottom:2px}}
+
+#routeCard{position:absolute;left:var(--edge);top:29%;width:clamp(113px,18vh,166px);background:#101a28e8;color:#e5efff;border-radius:12px;padding:9px;text-align:center;font-size:clamp(11px,1.52vh,14px);font-variant-numeric:tabular-nums}
+#coursePlot{display:block;width:100%;height:auto;margin:4px 0}
+#routeGuide{color:#b2d6ff}#routeLabel{font-weight:650}
+@media(max-width:740px){#routeCard{left:6px;width:96px;padding:5px;font-size:10px}}
+@media(max-width:640px){.hud:has(#routeCard:not([hidden])):has(#end:not([hidden])) #routeCard{display:none}}
+#replayBar{position:fixed;inset:0;pointer-events:none;z-index:9;font-variant-numeric:tabular-nums;color:white}
+.replayPanel{position:absolute;bottom:5.5%;left:50%;transform:translateX(-50%);width:min(500px,94vw);padding:16px 22px;border-radius:15px;background:#101a28f0;box-shadow:0 12px 44px #080f2033}
+.replayPanel>div:first-child{display:flex;justify-content:space-between;gap:8px;font-size:clamp(12px,2vw,15px)}
+#replayLead{color:#a8d7ff}.replayRail{height:3px;background:#ffffff24;margin:13px 0}
+#replayFill{display:block;height:100%;transform-origin:left;background:#58acff}
+#replayKeys{text-align:center;white-space:pre;color:#e5effe;font-size:clamp(11px,2vw,14px)}
+#replayAim{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);background:#74ffad;width:13px;height:2px}
+#replayAim:before{content:"";position:absolute;left:5.5px;width:2px;height:13px;top:-5.5px;background:inherit}
+#hud.loop :is(.bottomLeft,.bottomRight,.stop){display:none}
+#drillHint{border-radius:12px;color:#a6d4ff;background:#101a28e6}
+.resultBox{border-radius:16px;background:#101a28f2;border-top-color:#50adff}
+#result,#sessionData>span:nth-child(3n) b{color:#97cdff}
+#duelResult{color:#c3dfff}#nextLabel{color:#d3deee}
+#progress{background:#50adff}#sessionData{border-radius:12px}
+#framePlot{width:min(42vw,395px)}
+
+#replayBar>.lens{display:none;--soft:0;position:absolute;inset:0;margin:auto}
+#replayBar.zoomed>.lens{display:block}#replayBar.zoomed>#replayAim{display:none}

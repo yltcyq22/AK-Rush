@@ -73,9 +73,10 @@ for(const side of [-1,1]){
   assert.equal(g.metrics.chain,1);assert.equal(g.metrics.late,1);assert.equal(g.metrics.stops,2);
 }
 {
-  const g=start(2);g.triggerDown();tick(g,3000);assert.equal(g.stats.shots,30);assert.equal(roundData(g),null);
+  const g=start(2);g.input.jump=true;tick(g,2);assert(g.ended&&!g.win);
+  assert.equal(roundData(g).mode,'preaim');assert.equal(roundData(g),null);
 }
-console.log('PASS brake bins and burst, spray excluded');
+console.log('PASS brake bins and burst, preaim archived once');
 const arrange=(roll)=>{
  const g=start(0,206,{count:3});
  Object.assign(g.player,{x:6.9,z:6,yaw:0});

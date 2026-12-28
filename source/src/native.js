@@ -91,7 +91,7 @@ function applyInput(kind,x,y,time){
   if(kind==='move'){
     if(game.ended)return;
     turnView(game.player,x,y,prefs,scene);
-    if(game.flick)game.trackLook();
+    if(game.flick||game.practice===2)game.trackLook();
   }else if(kind==='wheel'){
     if(prefs.wheelJump&&game.player.ground&&!game.freeze&&!game.ended)game.input.jump=true;
   }else if(kind==='scope'){game.scope();
@@ -99,6 +99,7 @@ function applyInput(kind,x,y,time){
     if(x)game.triggerDown();else game.input.shoot=false;
   }else if(kind==='key'){
     if(x==='Tab'){hud.tab=!!y;return}
+    if(y&&game.ended&&game.tape.key(game,x)){hud.tab=false;return}
     if(y&&x==='KeyB'&&game.canRetry){held.clear();game.rewind();residual=0;return}
     if(y&&x==='KeyY'){restart(true);return}
     if(y&&game.ended&&(x==='ArrowUp'||x==='ArrowDown'||x==='KeyR')){
@@ -124,12 +125,14 @@ function motionBatch(n){
   for(let i=0;i<n;i++)applyInput('move',packets[3*i],packets[3*i+1],packets[3*i+2]);
   if(t)inputCost+=Math.max(0,game.stamp()-t-(cpuCost-before));
 }
-function tick(now,width,height,fps,wait,submit){
+function tick(now,width,height,fps,wait,submit,gpuMS=0){
+  if(prefs.frameGraph)meter.gpu=gpuMS;
   setViewport(game,width/height,prefs.viewMode);
   if(prefs.inputMeter&&submit>0)timing.add(wait,submit,now*1000);
   advance(now);
   const drawStart=prefs.frameGraph?game.stamp():0;
-  scene.update(game.player,game.bots,width/height,clamp(now-previous,0,.134),now,prefs.leftHand,false,prefs.viewMode);
+  const replay=game.tape.frame();
+  scene.update(replay?.camera||game.player,replay?.others||game.bots,width/height,clamp(now-previous,0,.134),now,prefs.leftHand,false,prefs.viewMode,!!replay);
   commands.set(mesh.batches[scene.mask]);
   previous=now;
   const fpsText=prefs.fps||prefs.frameGraph?meter.tick(now*1000):'';
@@ -140,7 +143,7 @@ function tick(now,width,height,fps,wait,submit){
 function state(stop=false){
   if(stop){active=false;held.clear();game.input=emptyInput()}
   const {clock,after,win,ended,level,stats,session,player,lastShot}=game;
-  return JSON.stringify({clock,metrics:game.metrics,flick:game.flick,freezeMax:game.freezeMax,freeze:game.freeze,retrying:game.retrying,drill:game.drill,duel:game.duel,death:game.death,summary:game.summary,lastBrake:game.lastBrake,pierce:game.pierce,pinned:game.pinned,after,win,ended,level,stats,session,player,lastShot,
+  return JSON.stringify({clock,playing:game.tape.playing,metrics:game.metrics,flick:game.flick,freezeMax:game.freezeMax,freeze:game.freeze,retrying:game.retrying,drill:game.drill,duel:game.duel,death:game.death,summary:game.summary,lastBrake:game.lastBrake,pierce:game.pierce,pinned:game.pinned,after,win,ended,level,stats,session,player,lastShot,
     bots:game.bots.map(({ai,...rest})=>rest),best:prefs.best});
 }
 globalThis.core={packets,motionBatch,start:begin,input,tick,state,mesh,commands,mats:scene.data,ui:hud.data,channels,

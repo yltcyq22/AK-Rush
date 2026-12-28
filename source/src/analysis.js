@@ -1,3 +1,4 @@
+import {courseSamples} from './course.js';
 import {angle,dist,wrap,canSee} from './arena.js';
 import {DEG,eye} from './physics.js';
 
@@ -149,7 +150,7 @@ export function stopNotes(g){
 }
 // Only aggregate counters leave the match. Raw traces stay in this round.
 export function roundData(g){
-  if(g.retrying||g.practice===2||g.archived)return null;
+  if(g.retrying||g.archived)return null;
   g.archived=true;
   const m={...g.metrics,rounds:1,wins:+g.win};
   // Old days mix prefire and real reactions. Keep old totals readable,
@@ -166,12 +167,33 @@ export function roundData(g){
     bump(m,'flicks');bump(m,'flickMS',f.firstHit);bump(m,'overSum',f.over);bump(m,'corrections',f.reversals);
     if(f.scopeMS!=null){bump(m,'scopeMS',f.scopeMS);bump(m,'scopedShots')}
   }
-  for(const d of [g.duel?.previous,g.duel])if(d){
+  for(const d of g.loopFlash?g.loopResults:[g.duel?.previous,g.duel])if(d){
+    if(d.type==='fake'&&d.pop!=null){bump(m,'fakes');if(d.fakeTurned)bump(m,'fooled')}
+    if(d.real&&d.pop!=null){
+      const side=d.side<0?'left':'right';
+      bump(m,side+'Flash');if(d.dodged)bump(m,side+'Dodge');
+      bump(m,'extraAngle',Math.max(0,d.angle-90));bump(m,'turnSamples');
+      if(d.reactMS!=null){bump(m,'turns');bump(m,'turnMS',d.reactMS)}
+      if(g.loopFlash){bump(m,'loopTries');if(d.returnMS!=null)bump(m,'loopDone')}
+    }
     if(d.real&&d.pop!=null){bump(m,'angleSum',d.angle);bump(m,'blindSum',ms(d.blind))}
     if(d.returnMS!=null){bump(m,'returns');bump(m,'returnSum',d.returnMS)}
     if(d.lockMS!=null){bump(m,'locks');bump(m,'lockSum',d.lockMS)}
     if(d.real&&d.killMS!=null){bump(m,'flashKills');bump(m,'flashKillMS',d.killMS)}
   }
-  const mode=g.flashMode?(g.advanced?'mixed':'flash'):g.practice===4?(f.scoped?'scope':'blind'):g.practice===3?'transfer_'+g.transferGun:g.practice===1?(g.burst?'burst':'stop'):'duel';
+  if(g.practice===2){
+    const d=g.drill;m.course=1;m.gates=d.rounds.length;
+    if(d.fault){
+      m.walkFail=1;
+      const code=d.fault.code;
+      m[code==='skip'?'skipFail':code==='stand'||code==='duck'?'stanceFail':code==='moving'?'runFail':'pathFail']=1;
+    }
+    for(const q of courseSamples(g))if(q.error){
+      bump(m,'preSeen');bump(m,'preX',Math.abs(q.error.x));bump(m,'preY',Math.abs(q.error.y));
+      if(q.direct)bump(m,'direct');
+      if(q.ms!=null){bump(m,'preHits');bump(m,'preTime',q.ms);bump(m,'preFix',q.adjust)}
+    }
+  }
+  const mode=g.loopFlash?'return':g.practice===2?'preaim':g.flashMode?(g.advanced?'mixed':'flash'):g.practice===4?(f.scoped?'scope':'blind'):g.practice===3?'transfer_'+g.transferGun:g.practice===1?(g.burst?'burst':'stop'):'duel';
   return {mode,m};
 }

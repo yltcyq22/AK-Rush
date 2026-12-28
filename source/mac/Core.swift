@@ -57,9 +57,11 @@ final class GameCore {
             NSLog("AK RUSH game error: %@",error?.toString() ?? "unknown")
         }
     }
+    private(set) var frameGraph=false
     func begin(_ prefs:String,reset:Bool,newSession:Bool,time:Double){
         failed=false
         let settings=try? JSONSerialization.jsonObject(with:Data(prefs.utf8)) as? [String:Any]
+        frameGraph=settings?["frameGraph"] as? Bool ?? false
         measure=settings?["inputMeter"] as? Bool ?? false
         eventAt=0;submitMS=0
         let requested=Int(start.call(withArguments:[prefs,reset,newSession,time])?.toInt32() ?? 0)
@@ -99,8 +101,8 @@ final class GameCore {
         guard let ptr=JSObjectGetTypedArrayBytesPtr(vm.jsGlobalContextRef,array.jsValueRef,nil) else{return false}
         memcpy(dst,ptr,n);return true
     }
-    func step(now:Double,width:Int,height:Int,fps:Int,transforms:MTLBuffer,overlay:MTLBuffer,audio:Bool)->Int{
-        let args:[Any]=submitMS>0 ? [now,width,height,fps,waitMS,submitMS] : [now,width,height,fps]
+    func step(now:Double,width:Int,height:Int,fps:Int,transforms:MTLBuffer,overlay:MTLBuffer,audio:Bool,gpuMS:Double=0)->Int{
+        let args:[Any]=frameGraph ? [now,width,height,fps,waitMS,submitMS,gpuMS] : submitMS>0 ? [now,width,height,fps,waitMS,submitMS] : [now,width,height,fps]
         submitMS=0
         guard let n=render.call(withArguments:args)?.toInt32(),n>0,!failed else{return 0}
         guard let cmd=JSObjectGetTypedArrayBytesPtr(vm.jsGlobalContextRef,commands.jsValueRef,nil) else{return 0}

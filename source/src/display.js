@@ -16,6 +16,7 @@ export class Display{
     canvas.addEventListener('webglcontextrestored',()=>{this.create();this.resize()});
   }
   create(){
+    this.timerExt=undefined;this.query=null;this.gpu=0;this.nextSample=0;
     const gl=this.gl;
     const program=this.program=gl.createProgram();
     const vs=shader(gl,gl.VERTEX_SHADER,`#version 300 es
@@ -114,9 +115,34 @@ export class Display{
   }
   reset(){this.fx.clear()}
   sway(x,y){this.fx.sway(x,y)}
+  sampleGPU(active,t){
+    const gl=this.gl;
+    if(!active){
+      if(this.query){gl.deleteQuery(this.query);this.query=null}
+      this.gpu=0;return false;
+    }
+    if(this.timerExt===undefined)this.timerExt=gl.getExtension('EXT_disjoint_timer_query_webgl2');
+    const ext=this.timerExt;
+    if(!ext||t<this.nextSample)return false;
+    // Poll asynchronously, never wait on the command queue.
+    if(gl.getParameter(ext.GPU_DISJOINT_EXT)){
+      if(this.query)gl.deleteQuery(this.query);
+      this.query=null;this.gpu=0;this.nextSample=t+.25;return false;
+    }
+    if(this.query){
+      if(!gl.getQueryParameter(this.query,gl.QUERY_RESULT_AVAILABLE)){this.nextSample=t+.05;return false}
+      this.gpu=gl.getQueryParameter(this.query,gl.QUERY_RESULT)*1e-6;
+      gl.deleteQuery(this.query);this.query=null;
+    }
+    this.nextSample=t+.25;
+    this.query=gl.createQuery();
+    if(!this.query)return false;
+    gl.beginQuery(ext.TIME_ELAPSED_EXT,this.query);return true;
+  }
   render(g,mode,dt,t,prefs){
     const menu=mode==='menu';
-    const p=menu?this.still:g.player,bots=menu?(prefs.flashMode||prefs.practice?this.solo:this.previewGroups[(prefs.count||5)-3]):g.bots;
+    const replay=!menu&&g.tape?.frame();
+    const p=menu?this.still:replay?.camera||g.player,bots=menu?(prefs.flashMode||prefs.practice?this.solo:this.previewGroups[(prefs.count||5)-3]):replay?.others||g.bots;
     if(menu){
       p.weapon=g.primary||'ak';
       p.x=-6.42+.051*Math.sin(t*.207);p.z=15.05+Math.cos(t*.19)*.097;
@@ -129,8 +155,9 @@ export class Display{
       for(const b of bots){b.bob=t*1.14+b.id*1.2;b.stride=.122;b.pitch=.017*Math.sin(t*1.12+b.id)-.034}
     }
     this.fx.setLean(prefs.leanMode);
-    const data=this.fx.update(p,bots,this.aspect,dt,t,prefs.leftHand,menu,prefs.viewMode);
+    const data=this.fx.update(p,bots,this.aspect,dt,t,prefs.leftHand,menu,prefs.viewMode,!!replay);
     const gl=this.gl;
+    const timed=this.sampleGPU(prefs.frameGraph&&!menu&&!g.ended,t);
     const target=this.target;
     if(target)gl.bindFramebuffer(gl.FRAMEBUFFER,target.frame);
     gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.bufferSubData(gl.UNIFORM_BUFFER,0,data);
@@ -147,6 +174,7 @@ export class Display{
       gl.blitFramebuffer(0,0,w,h,0,0,w,h,gl.COLOR_BUFFER_BIT,gl.NEAREST);
       gl.bindFramebuffer(gl.READ_FRAMEBUFFER,null);
     }
+    if(timed)gl.endQuery(this.timerExt.TIME_ELAPSED_EXT);
     this.frameCount++;
   }
 }

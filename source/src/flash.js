@@ -60,12 +60,14 @@ export function updateDrill(g){
     if(d.cast===null||t+1e-9<d.cast)return;
     if(d.type==='dry'){d.phase='pop';d.pop=t;d.emerge=0}
     else{
-      d.phase='flight';d.cast=t;d.spot=orbAt(d,1);g.emit('cast',d.arc[0]);
+      d.phase='flight';d.cast=t;d.spot=orbAt(d,1);d.startAngle=viewAngle(p,d.spot);g.emit('cast',d.arc[0]);
     }
   }
+  if(d.type==='fake'&&(d.phase==='flight'||d.phase==='pop')&&viewAngle(p,d.spot)-d.startAngle>=35)d.fakeTurned=true;
   if(d.phase==='flight'){
     if(!d.real){if(t<d.cast+.28)return;d.phase='pop';d.pop=t;d.emerge=.18;return}
     const look=viewAngle(p,d.spot);
+    if(d.reactMS==null&&d.startAngle<DODGE_ANGLE&&look-d.startAngle>=5)d.reactMS=Math.round((t-d.cast)*1000);
     // A turn must cross the scoring boundary during flight. Starting at
     // 70–89 degrees reduces exposure, but holding there earns no dodge.
     if(look+1e-9<DODGE_ANGLE){d.wasFacing=true;d.turned=null}
@@ -83,6 +85,16 @@ export function updateDrill(g){
   // Centre the corridor independently of the hidden opponent.
   if(d.returnMS==null&&d.dodged&&Math.abs(wrap(angle(p,d.spot)-p.yaw))<20*DEG&&Math.abs(p.pitch)<.35)
     d.returnMS=Math.round((t-d.pop)*1000);
+  if(g.loopFlash){
+    if(d.returnMS==null&&t+1e-9<d.pop+1.2)return;
+    g.loopResults.push(d);
+    if(g.loopResults.length===5){
+      g.finish(g.loopResults.every(x=>x.returnMS!=null));return;
+    }
+    const next=makeDrill(g,g.peekRandom,d.idx);
+    next.index=0;next.cast=Math.max(t+.62,d.pop+d.blind+.2)+next.delay*.35;
+    g.duel=next;return;
+  }
   if(d.phase==='pop'&&t+1e-9>=d.pop+d.emerge){
     d.phase='peek';b.hidden=false;
   }
@@ -92,7 +104,7 @@ export function updateDrill(g){
 }
 export function checkLock(g){
   const d=g.duel,p=g.player,t=g.clock,b=g.bots[d.index];
-  if(d.lockMS!=null||b.hidden||!b.hp||!canSee(b,eye(b),p,eye(p)))return;
+  if(!b||d.lockMS!=null||b.hidden||!b.hp||!canSee(b,eye(b),p,eye(p)))return;
   if(d.visibleAt==null)d.visibleAt=t;
   const r=dist(p,b),yaw=p.yaw+(p.zoom?p.rx:p.camX),pitch=p.pitch+(p.zoom?p.ry:p.camY-p.hurt*.003);
   if(flashOpacity(d,t)<.95&&Math.abs(wrap(angle(p,b)-yaw))<=Math.atan2(.24,r)&&
@@ -108,6 +120,13 @@ export function flashOpacity(d,t){
 export function drillHint(g){
   const d=g.duel;
   if(!d||g.ended)return '';
+  if(g.loopFlash){
+    const prefix='回拉  '+(g.loopResults.length+1)+' / 5  ·  ';
+    if(d.cast===null)return prefix+'进入'+(d.side>0?'右':'左')+'侧走廊';
+    if(d.phase==='waiting')return prefix+'等待出闪';
+    if(d.phase==='flight')return prefix+'转开视角';
+    return prefix+(d.dodged?'回正':d.covered?'掩体挡闪':!d.wasFacing?'提前背身':'中闪');
+  }
   if(g.freeze)return '背闪后击杀  ·  每轮一人';
   if(d.cast===null)return '进入'+(d.side>0?'右':'左')+'侧走廊';
   if(d.pop==null||!d.real||g.clock-d.pop>1.38)return '';
@@ -116,6 +135,7 @@ export function drillHint(g){
 export function drillReview(g){
   const d=g.duel;
   if(!d)return [];
+  if(g.loopFlash)return g.loopResults.map((x,i)=>(i+1)+'  ·  '+x.portal+'  ·  '+Math.floor(x.angle)+'°  ·  '+(x.returnMS!=null?'回正 '+x.returnMS+' ms':x.covered?'掩体挡闪':x.dodged?'回正超时':!x.wasFacing?'提前背身':'中闪'));
   if(d.previous||d.next){
     const first=d.previous||d,second=d.next||d;
     const line=(m,i)=>{
@@ -128,11 +148,12 @@ export function drillReview(g){
     return [line(first,1),line(second,2),'回正/锁定 ms · ① '+times(first)+' · ② '+times(second)];
   }
   if(d.pop==null)return ['未出闪'];
-  if(!d.real)return [d.portal+' · '+(d.type==='dry'?'直接干拉':'假闪')+' · '+(d.killMS==null?'未击杀':'击杀 '+d.killMS+' ms'),'可见后锁定 '+(d.lockMS==null?'—':d.lockMS+' ms')];
+  if(!d.real)return [d.portal+' · '+(d.type==='dry'?'直接干拉':d.fakeTurned?'假闪受骗':'识破假闪')+' · '+(d.killMS==null?'未击杀':'击杀 '+d.killMS+' ms'),'可见后锁定 '+(d.lockMS==null?'—':d.lockMS+' ms')];
   const result=d.covered?'遮挡':d.dodged?'背闪成功  ·  提前 '+d.margin+' ms':!d.wasFacing?'提前背身':'中闪 '+Math.round(d.blind*1000)+' ms';
   return [d.portal+'  ·  '+Math.floor(d.angle+1e-9)+'°  ·  '+result,
     (d.dodged?'余闪 '+Math.round(d.blind*1000)+' ms  /  ':'')+'回拉 '+(d.returnMS==null?'—':d.returnMS+' ms')+'  /  击杀 '+(d.killMS==null?'—':d.killMS+' ms'),
-    '可见后锁定 '+(d.lockMS==null?'—':d.lockMS+' ms')+(d.type==='delay'?'  ·  延迟拉出':'')];
+    '可见后锁定 '+(d.lockMS==null?'—':d.lockMS+' ms')+(d.type==='delay'?'  ·  延迟拉出':''),
+    '转身反应 '+(d.reactMS==null?'—':d.reactMS+' ms')+'  /  超过 90°  '+Math.max(0,Math.round(d.angle-90))+'°'];
 }
 // One camera projection and curve for WebGL and Metal, including both scope
 // zooms and stretch. Occlusion is evaluated per trail point, in world space.

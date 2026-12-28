@@ -88,7 +88,7 @@ function bindSearch(){
   const rows=Array.from(body.children).filter(el=>el.id!=='noMatch');
   const normalize=v=>v.trim().toLowerCase().replace(/\s+/g,'');
   // Include common in-game names for controls labelled in Chinese.
-  const aliases={rawInput:'raw input',fps:'fps',frameGraph:'fps 1% low',msaa:'msaa',viewMode:'4:3 16:9',recoil:'ak47',colors:'crosshair',sensitivity:'sens',dimFlash:'背闪',leanMode:'帧率 fps'};
+  const aliases={rawInput:'raw input',fps:'fps',frameGraph:'fps 1% low gpu',msaa:'msaa',viewMode:'4:3 16:9',recoil:'ak47',colors:'crosshair',sensitivity:'sens',dimFlash:'背闪',leanMode:'帧率 fps'};
   function matches(el,q){
     if(normalize(el.textContent).includes(q))return true;
     return [...el.querySelectorAll('[id]')].some(control=>normalize(control.id+' '+(aliases[control.id]||'')).includes(q));

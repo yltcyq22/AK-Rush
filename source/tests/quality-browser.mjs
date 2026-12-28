@@ -23,7 +23,7 @@ try{
     assert(await page.isVisible('#practiceOpts'));assert(!await page.isVisible('#opponents'));
     assert.equal(await page.isVisible('#difficulty'),n>=3);
     assert.equal(await page.isDisabled('[data-primary="ak"]'),n===4);
-    assert.equal(await page.isDisabled('[data-primary="awp"]'),n===2);
+    assert.equal(await page.isDisabled('[data-primary="awp"]'),false);
   }
   await mode(1);await mode(0);assert.equal(await page.evaluate(()=>D.game.count),4);
   await mode(2);assert.equal(await page.evaluate(()=>D.game.practice),4);
@@ -59,17 +59,15 @@ try{
   await launch();
   await page.waitForFunction(()=>document.querySelector('#frameDetail').textContent.includes('0.1%'));
   await page.waitForTimeout(1600);await shot('graph113');
-  const spray=await page.evaluate(()=>{
-    D.freeze();const g=D.game;g.freeze=0;
-    for(let i=0;i<30;i++){
-      const p=g.player;p.yaw=-p.rx*.95;p.pitch=-p.ry*.93;
-      g.triggerDown();g.input.shoot=false;
-      for(let j=0;j<100;j++)g.step();
-    }
-    D.ui.render();D.paint();
-    return [g.win,g.summary.points.length,document.querySelector('#result').textContent];
+  const preaim=await page.evaluate(()=>{
+    D.freeze();const g=D.game;g.reset();g.freeze=0;
+    const b=g.bots[0],p=g.player;
+    Object.assign(b,{x:g.drill.side*7.6,z:5.8});
+    g.input.s=g.drill.side;for(let i=0;i<315;i++)g.step();
+    g.triggerDown();D.ui.render();D.paint();
+    return [p.hp,g.drill.fault?.code,document.querySelector('#result').textContent];
   });
-  assert.deepEqual(spray,[true,30,'压枪完成']);await fits('.resultBox');await shot('spray113');
+  assert.deepEqual(preaim,[0,'moving','走位失误']);await fits('.resultBox');await shot('preaim116');
   await page.reload();await ready();await mode(0);await launch();
   const review=await page.evaluate(()=>{
     D.freeze();const g=D.game;g.freeze=0;g.think=()=>{};
@@ -83,7 +81,7 @@ try{
     D.ui.render();D.paint();return [g.ended,g.canRetry,g.session.rounds];
   });
   assert.deepEqual(review,[true,true,1]);
-  assert.match(await page.innerText('#duelResult'),/首次可见 2100 ms.*首发反应 200 ms\n首发距头.*\n.*预瞄偏低/);
+  assert.match(await page.innerText('#duelResult'),/首次可见 2100 ms.*首发反应 200 ms\n对手发现时间未知\n首发距头.*\n.*预瞄偏低/);
   await fits('.resultBox');await shot('death113');
   for(const [width,height] of [[854,480],[720,460],[1280,720]]){
     await page.setViewportSize({width,height});await fits('.resultBox');
@@ -92,5 +90,5 @@ try{
   assert.deepEqual(await page.evaluate(()=>[D.game.retrying,D.game.freeze,D.game.session.rounds,Math.round(D.game.clock*1000),D.user.hp]),[true,3000,1,400,100]);
   await page.keyboard.press('KeyY');assert(!await page.evaluate(()=>D.game.retrying));
   assert.deepEqual(errors,[]);
-  console.log('PASS 10.13 browser drills, profile round trip, invalid import, frame graph, spray and death review, B and Y');
+  console.log('PASS 10.13 browser drills, profile round trip, invalid import, frame graph, preaim and death review, B and Y');
 }finally{await browser.close()}

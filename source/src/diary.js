@@ -1,7 +1,7 @@
 // One compact aggregate per local calendar day and drill. No input paths,
 // imported settings, sounds or user identifiers are persisted here.
 const prefix='akRush.days.v1.';
-const modes={duel:'对枪',stop:'急停首发',burst:'急停连射',transfer:'转火',transfer_ak:'转火 AK',transfer_awp:'转火 AWP',transfer_deagle:'转火沙鹰',transfer_mixed:'转火混用',scope:'开镜甩狙',blind:'盲狙',flash:'经典背闪',mixed:'进阶背闪'};
+const modes={duel:'对枪',preaim:'往返预瞄',stop:'急停首发',burst:'急停连射',transfer:'转火',transfer_ak:'转火 AK',transfer_awp:'转火 AWP',transfer_deagle:'转火沙鹰',transfer_mixed:'转火混用',scope:'开镜甩狙',blind:'盲狙',return:'连续回拉',flash:'经典背闪',mixed:'进阶背闪'};
 const $=id=>document.getElementById(id);
 const day=t=>t.getFullYear()+'-'+String(t.getMonth()+1).padStart(2,'0')+'-'+String(t.getDate()).padStart(2,'0');
 const ago=(t,n)=>day(new Date(t.getFullYear(),t.getMonth(),t.getDate()-n));
@@ -43,11 +43,17 @@ export function summarize(days,span,mode,now=new Date()){
   return {curr,prev,trend};
 }
 const rows=[
+  ['场均清点','gates','course','处'],['走位失误率','walkFail','course','%',true],['漏停占比','skipFail','walkFail','%',true],
+  ['站蹲错误占比','stanceFail','walkFail','%',true],['跑打占比','runFail','walkFail','%',true],['其他走位错误','pathFail','walkFail','%',true],
+  ['预瞄直接命中','direct','preSeen','%'],['水平偏差','preX','preSeen','cm',true],['高度偏差','preY','preSeen','cm',true],
+  ['预瞄至命中','preTime','preHits','ms',true],['视角修正','preFix','preHits','°',true],
   ['胜率','wins','rounds','%'],['首发命中率','openHits','first','%'],['爆头率','hs','kills','%'],['首枪反应','responseSum','responses','ms',true],
   ['预开枪占比','prefires','contactsScored','%',true],['出场到入镜','entrySum','entries','ms',true],['入镜到首枪','entryShotSum','entryShots','ms',true],
   ['左拉急停','leftReady','left','%'],['右拉急停','rightReady','right','%'],['小身位','shortReady','short','%'],['大身位','wideReady','wide','%'],
   ['连续 AD','chainReady','chain','%'],['停稳命中','stopsHit','stops','%'],['甩狙首中','flickMS','flicks','ms',true],['开镜至开火','scopeMS','scopedShots','ms',true],
   ['横向过甩','overSum','flicks','°',true],['平均回拉','corrections','flicks','次',true],['背闪成功率','dodges','flashes','%'],
+  ['假闪受骗率','fooled','fakes','%',true],['转身反应','turnMS','turns','ms',true],['超出 90°','extraAngle','turnSamples','°',true],
+  ['左区背闪','leftDodge','leftFlash','%'],['右区背闪','rightDodge','rightFlash','%'],['回拉完成率','loopDone','loopTries','%'],
   ['背闪角度','angleSum','flashes','°'],['平均余闪','blindSum','flashes','ms',true],['背闪回正','returnSum','returns','ms',true],
   ['露头至锁定','lockSum','locks','ms',true],['出闪后击杀','flashKillMS','flashKills','ms',true]
 ];
@@ -63,7 +69,7 @@ export function bindDiary(){
     $('compare').textContent=span?'与此前 '+span+' 天对比，比例变化用百分点表示':'全部本地训练记录';
     $('emptyLog').hidden=!!m.rounds;
     $('logCharts').hidden=!m.rounds;
-    $('archiveInfo').textContent=failed?'本机存储不可用或已满，部分记录未保存。':'按本地日期汇总已结束的回合，死亡重练和压枪专项除外。';
+    $('archiveInfo').textContent=failed?'本机存储不可用或已满，部分记录未保存。':'按本地日期汇总已结束的回合，死亡重练除外。';
     if(!m.rounds)return;
     if(m.contactsScored)$('archiveInfo').textContent+=' 预开枪 '+(m.prefires||0)+' 次，同刻开火 '+(m.sameTick||0)+' 次，计入反应 '+(m.responses||0)+' 次。';
     if(m.reactions>(m.responses||0))$('archiveInfo').textContent+=' 旧版未区分预开枪，首枪反应仅计新版样本。';

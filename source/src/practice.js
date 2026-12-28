@@ -1,16 +1,17 @@
-import {dist,canSee,angle,randomStream,R} from './arena.js';
-import {eye,move,pose,STEP} from './physics.js';
+import {startCourse,updateCourse,courseHint} from './course.js';
+import {dist,canSee,angle,wrap,randomStream,R} from './arena.js';
+import {eye,move,pose,STEP,DEG} from './physics.js';
 
-export const practiceNames=['残局','急停','压枪','转火','甩狙'];
+export const practiceNames=['残局','急停','预瞄','转火','甩狙'];
 export const practiceInfo=[
   '',
   '用 A 或 D 从箱边横拉，按反方向键急停。在停稳后 100 ms 内用第一枪命中。每次横拉只有一次机会。',
-  '固定距离 21.95 米。用 AK 连续打完 30 发，目标不还击。结算可查看每十发偏差。',
+  '一侧清四段，到对面换边打回。黄圈站停，蓝圈推进。走错即阵亡，Y 原路重练。',
   '四个目标依次出现。击中当前目标后立即转向下一个，尽量在一组扫射内完成。',
   '对手从随机方向横拉，开镜后用 AWP 命中躯干或头部。按 Y 重练同一条路线。'
 ];
 export function startPractice(g,rng){
-  const kind=g.practice,side=kind===2?1:rng()<.5?-1:1;
+  const kind=g.practice,side=rng()<.5?-1:1;
   const p=g.player;
   const x=kind===1?2.57:6.8;
   Object.assign(p,{x:side*x,z:10.9728,yaw:0,pitch:0});
@@ -24,17 +25,16 @@ export function startPractice(g,rng){
     for(const mark of line){mark[0]+=(rng()-.5)*.42;mark[1]+=(rng()-.5)*.52}
   }else{rng();rng()}
   g.drill={side,burstHits:0,burstShots:0,burstUntil:-1,active:0,next:0,miss:'',until:0,shots:0,dir:far?-1:1,target:0,wait:.24+rng()*.65};
+  if(kind===2){startCourse(g,rng);return}
   for(const [i,b] of g.bots.entries()){
     const [u,z]=kind===3?line[i]:kind===4?[far?9.98:4.47,-6.1-rng()*4]:[6.8,-10.9728];
-    Object.assign(b,{x:side*u,z,yaw:Math.PI,hp:kind===2?10000:kind===4?100:g.burst?3:1,hidden:i>0||kind===4});
+    Object.assign(b,{x:side*u,z,yaw:Math.PI,hp:kind===4?100:g.burst?3:1,hidden:i>0||kind===4});
     b.yaw=angle(b,p);
   }
 }
 export function updatePractice(g){
   const d=g.drill,t=g.clock,kind=g.practice;
-  if(kind===2){
-    const p=g.player;p.x=g.origin.x;p.z=g.origin.z;p.vx=p.vz=0;
-  }
+  if(kind===2){updateCourse(g);if(!g.ended)checkPreaim(g);return}
   if(kind===3){
     if(d.next&&t>=d.next){g.bots[d.active].hidden=false;d.next=0}
   }else if(kind===4&&t>=d.wait){
@@ -55,8 +55,27 @@ export function updatePractice(g){
     b.z=Math.min(b.z,-5.6);
   }
 }
+// Record the first visible frame only, even if the player ducks back.
+export function checkPreaim(g){
+  const d=g.drill,p=g.player,b=g.bots[0];
+  if(d.turn||b.hp<=0)return;
+  if(d.seen==null){
+    if(!g.inView(b)||!canSee(p,eye(p),b,eye(b)))return;
+    d.seen=g.clock;d.error=aimError(p,b);
+    d.entryYaw=p.yaw;d.entryPitch=p.pitch;d.adjust=0;
+  }
+  d.adjust=Math.max(d.adjust,Math.hypot(wrap(p.yaw-d.entryYaw),p.pitch-d.entryPitch)/DEG);
+}
 export function practiceHit(g,first,ok,recover,hit,time){
   const d=g.drill,a=g.attempt;
+  if(g.practice===2){
+    if(d.seen==null)return false;
+    if(hit){
+      d.hitMS=Math.round((time-d.seen)*1000);
+      d.direct=g.stats.shots===d.fireStart&&d.adjust<=.25;d.killAt=time;
+    }
+    return true;
+  }
   if(g.practice===1){
     const pass=first&&a?.opposite&&a.lateral&&a.reached&&!a.scored&&ok&&!recover&&time-a.ready<=.10000001;
     if(g.burst){
@@ -84,7 +103,7 @@ export function practiceHint(g){
   if(g.clock<d.until)return d.miss;
   if(g.burst)return g.clock<=d.burstUntil?'急停连射 · '+d.burstShots+' / 6 发 · 命中 '+d.burstHits+' / 3':'横拉急停 · 六发内连中三枪';
   if(g.practice===1)return (d.side<0?'A 左拉 · D 急停':'D 右拉 · A 急停')+'  /  首发命中';
-  if(g.practice===2)return 'AK 压枪  ·  '+g.stats.shots+' / 30  ·  命中 '+g.stats.hits;
+  if(g.practice===2)return courseHint(g);
   if(g.practice===3)return '连续转火  ·  '+g.stats.kills+' / 4';
   return g.freeze||g.bots[0].hidden?'AWP 甩狙  ·  等待横拉':'';
 }

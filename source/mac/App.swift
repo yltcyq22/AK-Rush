@@ -34,7 +34,7 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     #endif
     private var inputKeys: [UInt16: String] = [
         0: "KeyA", 1: "KeyS", 2: "KeyD", 8:"KeyC", 13: "KeyW",
-        15:"KeyR", 17:"KeyT", 16:"KeyY", 4:"KeyH",11:"KeyB", 123:"ArrowLeft", 124:"ArrowRight", 125:"ArrowDown", 126:"ArrowUp", 35:"KeyP", 36:"Enter", 48:"Tab", 49:"Space",
+        15:"KeyR", 17:"KeyT", 16:"KeyY", 4:"KeyH",11:"KeyB", 40:"KeyK", 38:"KeyJ", 37:"KeyL", 123:"ArrowLeft", 124:"ArrowRight", 125:"ArrowDown", 126:"ArrowUp", 35:"KeyP", 36:"Enter", 48:"Tab", 49:"Space",
         53:"Escape", 76:"Enter", 12:"KeyQ", 18:"Digit1", 19:"Digit2", 20:"Digit3", 83:"Digit1", 84:"Digit2", 85:"Digit3", 9:"KeyV"
     ]
     private var modifiers: [UInt16: (NSEvent.ModifierFlags, String)] = [
@@ -540,18 +540,20 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
             if let error=error {print(error);exit(90)}
             DispatchQueue.main.asyncAfter(deadline:.now()+3.35){
                 guard self.inMetal,self.captured else{exit(91)}
-                self.testButton(true)
-                DispatchQueue.main.asyncAfter(deadline:.now()+3.28){
-                    self.testButton(false)
-                    self.panel?.loop.check{str,_ in
-                        guard let g=try? JSONSerialization.jsonObject(with:Data(str.utf8)) as? [String:Any],
-                              g["win"] as? Bool==true,let stats=g["stats"] as? [String:Any],
-                              stats["shots"] as? Int==30,stats["taken"] as? Int==0,
-                              let summary=g["summary"] as? [String:Any],
-                              let groups=summary["groups"] as? [String],groups.count==3 else{exit(92)}
-                        try? FileManager.default.copyItem(atPath:"shots/native-play.png",toPath:"shots/native-spray113.png")
-                        print("PASS Metal practice, graph, 30 AK shots",groups)
-                        exit(0)
+                self.panel?.loop.check{str,_ in
+                    guard let state=try? JSONSerialization.jsonObject(with:Data(str.utf8)) as? [String:Any],
+                          let drill=state["drill"] as? [String:Any],let side=drill["side"] as? Int else{exit(92)}
+                    let key:UInt16=side<0 ? 0 : 2
+                    self.testKey(key,true)
+                    DispatchQueue.main.asyncAfter(deadline:.now()+0.58){
+                        self.testKey(key,false)
+                        self.panel?.loop.check{str,_ in
+                            guard let g=try? JSONSerialization.jsonObject(with:Data(str.utf8)) as? [String:Any],
+                                  let d=g["drill"] as? [String:Any],(d["spots"] as? [Any])?.count==8,
+                                  let stats=g["stats"] as? [String:Any],stats["taken"] as? Int==0 else{exit(92)}
+                            print("PASS Metal practice, graph, preaim")
+                            exit(0)
+                        }
                     }
                 }
             }

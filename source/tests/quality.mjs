@@ -67,8 +67,11 @@ for(let kind=1;kind<=4;kind++){
       g.input.s=g.drill.side;tick(g,520);
       reverse(g,-g.drill.side);
     }else if(kind===2){
-      assert.equal(p.weapon,'ak');g.input.s=1;g.input.f=1;g.input.jump=true;tick(g,300);
-      assert.equal(p.x,g.origin.x);assert.equal(p.z,g.origin.z);assert.equal(p.y,0);
+      assert.equal(p.half,g.drill.side);
+      const route=JSON.stringify(g.drill.spots);g.input.jump=true;tick(g,1);
+      assert.equal(p.hp,0);assert.equal(g.drill.fault.code,'jump');
+      g.reset(true);assert.equal(JSON.stringify(g.drill.spots),route);
+      continue;
     }else if(kind===4){
       assert.equal(p.weapon,'awp');assert(g.bots[0].hidden);g.scope();
       for(let j=0;j<3500;j++){g.step();const b=g.bots[0];if(j%20===0)assert(isFree(b.x,b.z,R-.001))}
@@ -78,8 +81,7 @@ for(let kind=1;kind<=4;kind++){
       assert.equal(g.bots.filter(x=>!x.hidden&&x.hp>0).length,1);
       assert(!b.hidden&&canSee(p,1.6,b,1.6)&&isFree(b.x,b.z,R-.001));
       p.yaw=angle(p,b);p.pitch=0;
-      if(kind===2){g.triggerDown();tick(g,2902);assert.equal(g.stats.shots,30)}
-      else{fire(g);tick(g,530)}
+      fire(g);tick(g,530)
     }
     assert(g.win&&g.stats.taken===0);
     g.reset(true);assert.deepEqual(g.bots.map(b=>[b.x,b.z]),start);
@@ -93,20 +95,21 @@ for(let kind=1;kind<=4;kind++){
 }
 console.log('PASS 192 drill rounds, routes, hit tests, replay, early and late shot rejection');
 for(const compensate of [false,true]){
-  const g=run(2),p=g.player;assert.equal(p.recoil,.5);
+  const g=open(),p=g.player;assert.equal(p.recoil,.5);
+  Object.assign(g.bots[0],{x:6,z:-10,hp:10000,hidden:false,yaw:Math.PI});
   for(let i=0;i<30;i++){
     if(compensate){p.yaw=-p.rx;p.pitch=-p.ry}
     fire(g);tick(g,100);
   }
-  const q=g.summary;assert.equal(q.groups.length,3);
+  g.finish(true);const q=g.summary;assert.equal(q.groups.length,3);
   if(compensate){assert.deepEqual(q.groups,['0.00','0.00','0.00']);assert(g.stats.hits>20)}
   else assert(q.groups[0]>0&&+q.groups[0]<+q.groups[1]);
   const actual=[0,10,20].map(i=>(q.points.slice(i,i+10).reduce((r,b)=>r+Math.hypot(b.x,b.y),0)/10).toFixed(3));
   console.log('PASS AK 0.50',compensate?'compensated':'untouched','mean degrees per ten',q.groups,'with spread',actual,'hits',g.stats.hits);
 }
 {
-  const g=run(2);for(let j=0;j<30;j++){fire(g);tick(g,500)}
-  assert.equal(g.summary.points.length,30);assert(!g.ranked);
+  const g=run(2);assert(!g.ranked);assert.equal(g.drill.spots.length,8);
+  assert(g.drill.spots.every(b=>isFree(b.x,b.z,R)));
 }
 {
   const g=open(),p=g.player,b=g.bots[0];Object.assign(b,{hidden:false,x:6,z:-8,yaw:Math.PI});

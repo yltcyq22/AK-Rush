@@ -2,7 +2,19 @@ import Cocoa
 import QuartzCore
 import Metal
 
+private final class LastGPUTime: @unchecked Sendable {
+    private let lock=NSLock()
+    private var ms=0.0
+    func read()->Double{lock.lock(); defer{lock.unlock()}; return ms}
+    func update(_ buffer:MTLCommandBuffer){
+        let start=buffer.gpuStartTime, end=buffer.gpuEndTime
+        lock.lock()
+        ms=start>0 && end>start && buffer.status == .completed ? (end-start)*1000 : 0
+        lock.unlock()
+    }
+}
 final class ArenaRenderer {
+    private let gpu=LastGPUTime()
     let device:MTLDevice
     let queue:MTLCommandQueue
     let core:GameCore
@@ -122,7 +134,7 @@ final class ArenaRenderer {
         guard gate.wait(timeout:.now()+0.07) == .success else{return nil}
         let transforms=worldBuffers[index],ui=hudBuffers[index]
         index=(index+1)%worldBuffers.count
-        let count=core.step(now:time,width:w,height:h,fps:fps,transforms:transforms,overlay:ui,audio:audio)
+        let count=core.step(now:time,width:w,height:h,fps:fps,transforms:transforms,overlay:ui,audio:audio,gpuMS:core.frameGraph ? gpu.read() : 0)
         let color=pass.colorAttachments[0]!
         color.texture=msColor ?? target
         if activeSamples>1{color.resolveTexture=target}
@@ -147,7 +159,11 @@ final class ArenaRenderer {
         enc.drawPrimitives(type:.triangle,vertexStart:0,vertexCount:count)
         enc.endEncoding()
         if let drawable=drawable{command.present(drawable)}
-        command.addCompletedHandler{ [gate] _ in gate.signal() }
+        let meter=core.frameGraph ? gpu : nil
+        command.addCompletedHandler{ [gate] buffer in
+            meter?.update(buffer)
+            gate.signal()
+        }
         command.commit()
         core.submitted()
         return command

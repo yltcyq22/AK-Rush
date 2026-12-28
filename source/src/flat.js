@@ -581,7 +581,7 @@ export class FlatScene{
     else m[VM+4].fill(0);
     this.sx*=Math.exp(-dt*15);this.sy*=Math.exp(-dt*15);
   }
-  update(p,actors,aspect,dt,t,mirrored=false,menu=false,mode=0){
+  update(p,actors,aspect,dt,t,mirrored=false,menu=false,mode=0,replay=false){
     this.time+=dt;
     const m=this.m,cam=this.camera;
     const fall=clamp(p.dead/.438,0,1);
@@ -617,6 +617,7 @@ export class FlatScene{
     if(actors.length<5)this.data.fill(0,(1+actors.length*STRIDE)*16,VM*16);
     this.weapon(p,source,t,dt,mirrored,menu);
     if(this.leanMode)return this.data;
+    if(replay){this.data.fill(0,IMPACT*16);return this.data}
     if(this.mark>0)for(let i=0;i<Math.min(this.mark,TRACE-IMPACT);i++)mat4.multiply(m[IMPACT+i],this.world,this.scars[i]);
     this.trails.paint(m,TRACE,this.world,aspect,dt);
     return this.data;

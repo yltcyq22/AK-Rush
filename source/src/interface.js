@@ -1,3 +1,5 @@
+import {plotRoute,routeGuide,paintGate} from './course.js';
+import {replayKeys} from './replay.js';
 import {initFront} from './front.js';
 import {bindDiary} from './diary.js';
 import {bindProfiles} from './profiles.js';
@@ -5,7 +7,7 @@ import {practiceNames,practiceInfo,practiceHint} from './practice.js';
 import {DODGE_ANGLE,paintOrb,flashOpacity,drillHint} from './flash.js';
 import {bindShots} from './shotFiles.js';
 import {clamp,angle,wrap,MAX} from './arena.js';
-import {resultNotes,resultTitle,roundDelay,turnTip,statRows,modeName,recordCount,transferRecord,transferNames,shotTip,shotColor,pierceTip,plotReview,reviewText,reviewColor,endNote} from './training.js';
+import {gpuLabel,loopScore,resultNotes,resultTitle,roundDelay,turnTip,statRows,modeName,recordCount,transferRecord,transferNames,shotTip,shotColor,pierceTip,plotReview,reviewText,reviewColor,endNote} from './training.js';
 import {boltProgress,centerRatio,speed,speedLimit,readyToAim,scopeBlur,stanceLabel,sight,guns,DEFAULT_RECOIL} from './physics.js';
 import {difficulties} from './match.js';
 import {aimScale,horizontalScale,crossShape} from './view.js';
@@ -20,9 +22,9 @@ export const clockText=s=>fmt(Math.floor(s/60))+':'+fmt(Math.floor(s)%60)+'.'+Ma
 const ratio=(v,t)=>t?Math.round(v/t*100)+'%':'—';
 const svg=(id,cls='')=>'<svg class="ic '+cls+'"><use href="#'+id+'"/></svg>';
 const palette=['#78ff79','#72f5ff','#fff','#ffe345','#ff699c'];
-const options=['advancedFlash','stopBurst','frameGraph','inputMeter','dimFlash','rawInput','airCoach','wheelJump','headOnly','leanMode','review','infinite','tracers','linkCross','coach','autoNext','leftHand','follow','marker','fps'];
+const options=['loopFlash','advancedFlash','stopBurst','frameGraph','inputMeter','dimFlash','rawInput','airCoach','wheelJump','headOnly','leanMode','review','infinite','tracers','linkCross','coach','autoNext','leftHand','follow','marker','fps'];
 const inputLabels={ready:'绕过系统鼠标加速',raw:'上次训练已使用原始输入',system:'使用系统鼠标输入',fallback:'暂不可用，已切回系统输入',unknown:'浏览器未确认原始输入'};
-export const defaults={advancedFlash:false,stopBurst:false,prep:3,dpi:800,frameGraph:false,practice:0,lastPractice:1,flashMode:false,flashSide:1,flashRandom:false,dimFlash:false,inputMeter:false,rawInput:true,scope1:1,scope2:1,airCoach:true,wheelJump:false,behavior:0,headOnly:false,leanMode:false,review:true,count:5,primary:'ak',infinite:true,recoil:DEFAULT_RECOIL,tracers:true,viewMode:1,sensitivity:1.20,volume:.52,msaa:4,quality:window.akMetal?2:1,fpsCap:360,cross:5,crossY:5,crossBase:5,linkCross:true,color:0,level:1,coach:true,autoNext:true,marker:true,leftHand:false,follow:false,fps:true};
+export const defaults={loopFlash:false,advancedFlash:false,stopBurst:false,prep:3,dpi:800,frameGraph:false,practice:0,lastPractice:1,flashMode:false,flashSide:1,flashRandom:false,dimFlash:false,inputMeter:false,rawInput:true,scope1:1,scope2:1,airCoach:true,wheelJump:false,behavior:0,headOnly:false,leanMode:false,review:true,count:5,primary:'ak',infinite:true,recoil:DEFAULT_RECOIL,tracers:true,viewMode:1,sensitivity:1.20,volume:.52,msaa:4,quality:window.akMetal?2:1,fpsCap:360,cross:5,crossY:5,crossBase:5,linkCross:true,color:0,level:1,coach:true,autoNext:true,marker:true,leftHand:false,follow:false,fps:true};
 const key='akRush.warehouse.01';
 export function load(){
   let saved={};
@@ -33,6 +35,7 @@ function normalized(saved){
   const prefs={...defaults};
   for(const k in defaults)if(typeof saved[k]===typeof defaults[k])prefs[k]=saved[k];
   if(![0,1,2,3].includes(prefs.prep))prefs.prep=3;
+  if(prefs.loopFlash)prefs.advancedFlash=false;
   prefs.dpi=clamp(Math.round(prefs.dpi),50,100000);
   if(prefs.flashMode||![0,1,2,3,4].includes(prefs.practice))prefs.practice=0;
   if(![1,2,3,4].includes(prefs.lastPractice))prefs.lastPractice=1;
@@ -114,10 +117,12 @@ export class UI{
     $('prep').onchange=()=>{prefs.prep=+$('prep').value;this.match.prep=prefs.prep;
       if(this.match.freeze&&this.mode==='menu')this.match.freeze=this.match.freezeMax=prefs.prep*1000;
       this.refresh()};
-    for(const k of ['advancedFlash','stopBurst'])$(k).onchange=()=>{
-      if(k==='advancedFlash'?prefs.flashMode:prefs.practice===1)this.choose(k,$(k).checked);
+    for(const k of ['loopFlash','advancedFlash','stopBurst'])$(k).onchange=()=>{
+      if($(k).checked&&k!=='stopBurst')prefs[k==='advancedFlash'?'loopFlash':'advancedFlash']=false;
+      if(k!=='stopBurst'?prefs.flashMode:prefs.practice===1)this.choose(k,$(k).checked);
       else{prefs[k]=$(k).checked;this.refresh()}
     };
+    $('loopBtn').onclick=()=>$('loopFlash').click();
     $('variant').onclick=()=>$(prefs.flashMode?'advancedFlash':'stopBurst').click();
     this.refreshProfile=bindProfiles(this,defaults,normalized,notice);
     see('limiter',!!(window.akMetal||winHost));
@@ -136,7 +141,7 @@ export class UI{
     this.match.nativeRestart=true;this.match.configure(this.prefs);this.match.resetSession();this.match.reset();
     this.refresh();
     if(this.mode==='paused'){
-      put('pauseData',guns[this.match.primary].name+'　·　1 V '+this.match.count+'　·　'+difficulties[this.prefs.level].name+'　·　新回合');
+      put('pauseData',this.match.loopFlash?'连续回拉  ·  新回合':guns[this.match.primary].name+'　·　1 V '+this.match.count+'　·　'+difficulties[this.prefs.level].name+'　·　新回合');
       put('startText','开始训练');
     }
   }
@@ -160,7 +165,7 @@ export class UI{
       put('drillRule','露头计时，单列入镜时间。开镜最佳 '+best(index)+'，盲狙最佳 '+best(index+6)+'。');
     }
     const t=this.prefs.best[m.practice===3?transferRecord(m,m.primary):m.recordIndex];
-    see('pb',!this.match.advanced&&this.match.practice!==4&&Number(t)>0);
+    see('pb',this.match.ranked&&this.match.practice!==4&&Number(t)>0);
     if(t)text($('pb').querySelector('span'),(m.flashMode?'爆后最佳 ':m.practice===3?transferNames[m.primary]+' 最佳 ':'最佳 ')+Number(t).toFixed(m.practice===3?3:2)+' s');
   }
   // Show the last capture, not a prediction based on the user's preference.
@@ -170,7 +175,7 @@ export class UI{
     text(el,inputLabels[source]);
   }
   plotFrames(meter){
-    put('frameDetail',meter.detail||'0.1% LOW —');put('costs',meter.costs||'');
+    put('frameDetail',(meter.detail||'0.1% LOW —')+'  /  '+gpuLabel(this.display.gpu));put('costs',meter.costs||'');
     const c=$('frames').getContext('2d');c.clearRect(0,0,480,82);
     c.fillStyle='#ae784b';c.fillRect(0,26,480,1);
     c.lineWidth=2;
@@ -192,9 +197,13 @@ export class UI{
     $('behavior').closest('.setrow').hidden=custom;
     see('countLabel',!custom);see('opponents',!custom);see('drillOpts',p.flashMode);see('briefing',custom);
     see('practiceOpts',!!p.practice);see('framePlot',p.frameGraph);
-    put('opponentInfo',p.practice?'目标不还击':'对手持 AK');
+    const loop=this.match.loopFlash;
+    $('front').classList.toggle('loop',loop);
+    see('loopBtn',loop||p.flashMode);
+    $('loopBtn').setAttribute('aria-pressed',String(!!loop));
+    put('opponentInfo',p.practice===2?'单侧往返':loop?'每组五闪':p.practice?'目标不还击':'对手持 AK');
     $('prep').value=p.prep;this.match.splitTiming=p.frameGraph;
-    const fixed=p.practice===2||p.practice===4||this.match.burst;
+    const fixed=p.practice===4||this.match.burst;
     see('variant',p.flashMode||p.practice===1);
     $('variant').setAttribute('aria-pressed',String(p.flashMode?p.advancedFlash:p.stopBurst));
     put('variant',p.flashMode?'进阶背闪':'急停连射');
@@ -204,12 +213,12 @@ export class UI{
       const on=+b.dataset.kind===p.practice;
       b.classList.toggle('on',on);b.setAttribute('aria-pressed',String(on));
     }
-    $('difficulty').parentNode.classList.toggle('fixedDrill',!!p.practice&&p.practice<=2);
+    $('difficulty').parentNode.classList.toggle('fixedDrill',loop||!!p.practice&&p.practice<=2);
     if(p.practice){
 
       put('briefSide','专项训练  /  '+practiceNames[p.practice]);
-      put('briefCount',p.practice===2?'30 发':p.practice===3?'4 目标':'1 目标');
-      put('briefTitle',['','反向急停首发','控制三段弹道','连续切换目标','横拉跟枪'][p.practice]);
+      put('briefCount',p.practice===2?'往返 8 点':p.practice===3?'4 目标':'1 目标');
+      put('briefTitle',['','反向急停首发','走位与预瞄','连续切换目标','横拉跟枪'][p.practice]);
       put('drillRule',this.match.burst?'用 A/D 横拉急停，停稳后 100 ms 内开火，前六发内停稳命中三枪。':practiceInfo[p.practice]);
       if(this.match.burst)put('briefTitle','急停后连续命中');
     }
@@ -220,10 +229,10 @@ export class UI{
       }
     }
     if(p.flashMode){
-      put('briefTitle',p.advancedFlash?'辨别真假闪':'背闪后回拉击杀');put('briefCount',p.advancedFlash?'随机组合':'1 V 1');
+      put('briefTitle',loop?'五次背闪回正':p.advancedFlash?'辨别真假闪':'背闪后回拉击杀');put('briefCount',loop?'5 次':p.advancedFlash?'随机组合':'1 V 1');
 
       put('briefSide',(p.flashSide>0?'右':'左')+'半区  /  三个出口');
-      put('drillRule',(p.flashRandom?'准备结束后随机出闪。':'拉进走廊后随机出闪。')+(p.advancedFlash?'真闪需转开 70°，另有假闪、干拉、延迟和不同出口连续两闪。':'视线与爆点相差 '+DODGE_ANGLE+'° 即可背闪，角度越大，余闪越弱。'));
+      put('drillRule',(p.flashRandom?'准备结束后随机出闪。':'拉进走廊后随机出闪。')+(loop?'转开 70°，爆闪后 1.2 秒内回正至左右 20° 内。无需射击。':p.advancedFlash?'真闪需转开 70°，另有假闪、干拉、延迟和不同出口连续两闪。':'视线与爆点相差 '+DODGE_ANGLE+'° 即可背闪，角度越大，余闪越弱。'));
     }
     $('tracers').disabled=p.leanMode;
     $('tracers').closest('label').classList.toggle('inactive',p.leanMode);
@@ -241,7 +250,7 @@ export class UI{
     put('volText',Math.round(p.volume*100)+'%');
     $('soundBtn').querySelector('use').setAttribute('href',p.volume?'#sound':'#muted');
     $('soundBtn').title=getHint(p);$('soundBtn').setAttribute('aria-label',getHint(p));
-    put('versusCount',this.match.advanced?1:this.match.count);see('scopeHint',this.match.primary==='awp');
+    put('versusCount',p.practice===2?8:this.match.advanced?1:this.match.count);see('scopeHint',this.match.primary==='awp');
     for(const key of ['count','primary'])for(const b of document.querySelectorAll('[data-'+key+']')){
       const on=b.dataset[key]===String(this.match[key]);b.classList.toggle('on',on);b.setAttribute('aria-pressed',String(on));
     }
@@ -268,7 +277,7 @@ export class UI{
     this.best();this.front.update(this.match,p);save(p);
   }
   screen(mode){
-    this.mode=mode;
+    this.mode=mode;see('replayBar',false);
     document.body.dataset.mode=mode;
     const front=mode==='menu'||mode==='paused';
     see('boot',false);see('front',front);see('hud',!front);
@@ -279,7 +288,7 @@ export class UI{
       put('startText',mode==='menu'?'开始训练':this.match.ended?'下一回合':'继续训练');
       if(mode==='paused'){
         const g=this.match;
-        put('pauseData','第 '+(g.session.rounds+(g.ended?0:1))+' 回合　·　击杀 '+g.stats.kills+' / '+g.count+'　·　'+clockText(g.clock));
+        put('pauseData',g.practice===2?'往返预瞄  ·  已清 '+g.drill.rounds.length+' / 8':g.loopFlash?'连续回拉  ·  '+g.loopResults.length+' / 5':'第 '+(g.session.rounds+(g.ended?0:1))+' 回合　·　击杀 '+g.stats.kills+' / '+g.count+'　·　'+clockText(g.clock));
       }
       this.best();
     }
@@ -292,7 +301,7 @@ export class UI{
     const m=this.match,rows=statRows(m);
     const html=rows.map(([l,n])=>'<span><b>'+n+'</b>'+l+'</span>').join('');
     if(this.statHtml!==html){this.statHtml=html;$('sessionData').innerHTML=html}
-    put('statDifficulty',difficulties[m.level].name+'　/　1 V '+m.count+'　/　'+(m.practice===3?transferNames[m.transferGun]:guns[m.primary].name));
+    put('statDifficulty',m.practice===2?'预瞄  /  往返八点':m.loopFlash?'连续回拉  /  每组五闪':difficulties[m.level].name+'　/　1 V '+m.count+'　/　'+(m.practice===3?transferNames[m.transferGun]:guns[m.primary].name));
   }
   round(){
     const g=this.match;
@@ -301,13 +310,15 @@ export class UI{
     this.record=false;this.hitAt=this.hurtAt=this.feedbackAt=-100;
     $('feed').replaceChildren();
     if($('enemies').childElementCount!==g.count)$('enemies').innerHTML=Array.from({length:g.count},()=>'<span class="botMark">'+svg('bot')+'</span>').join('');
-    see('enemies',!g.advanced);
+    see('enemies',!g.advanced&&!g.loopFlash&&g.practice!==2);
     put('knifeReturn','1　切回 '+guns[g.primary].name);
     this.activeWeapon=null;see('scope',false);
     for(const [i,a] of [...$('enemies').children].entries())a.classList.toggle('lost',g.bots[i].hp<=0);
     put('rndLabel','第 '+String(g.session.rounds+1).padStart(2,'0')+' 回合');
-    put('levelLabel',difficulties[g.level].name+' · '+modeName(g));
+    put('levelLabel',g.loopFlash||g.practice===2?modeName(g):difficulties[g.level].name+' · '+modeName(g));
     this.lastSpeed=null;this.hp=-1;this.mag=-1;this.reserve=-1;
+    this.routeTime=-1;see('routeCard',g.practice===2);
+    $('hud').classList.toggle('loop',!!g.loopFlash);
     see('end',false);see('aimPoint',true);see('flashTip',false);
   }
   drawReview(m){
@@ -372,8 +383,8 @@ export class UI{
         const s=m.stats;
         see('end',true);see('aimPoint',false);this.drawReview(m);
         put('result',resultTitle(m));
-        $('result').style.color=a?'var(--gold)':'#fff';put('resultTime',m.scoredSeconds.toFixed(m.practice>=3?3:2)+' s');
-        $('resultStats').innerHTML=m.practice===2?'弹数 <b>'+s.shots+'</b> 命中 <b>'+s.hits+'</b> 停稳率 <b>'+ratio(s.good,s.first)+'</b>':'击杀 <b>'+s.kills+'/'+m.count+'</b> 爆头 <b>'+s.hs+'</b> 停稳率 <b>'+ratio(s.good,s.first)+'</b>';
+        $('result').style.color=a?'#97cdff':'#fff';put('resultTime',m.scoredSeconds.toFixed(m.practice>=3?3:2)+' s');
+        $('resultStats').innerHTML=m.loopFlash?loopScore(m):m.practice===2?'清点 <b>'+m.drill.rounds.length+'/8</b> 击杀 <b>'+s.kills+'</b> 命中率 <b>'+ratio(s.hits,s.shots)+'</b>':'击杀 <b>'+s.kills+'/'+m.count+'</b> 爆头 <b>'+s.hs+'</b> 停稳率 <b>'+ratio(s.good,s.first)+'</b>';
         break;
       }
     }
@@ -389,13 +400,15 @@ export class UI{
     if(alpha>0){style(veil,'opacity',String(alpha));veil.classList.toggle('dim',s.dimFlash)}
     const hint=practiceHint(g)||drillHint(g);
     see('drillHint',hint);if(hint)put('drillHint',hint);
-    show(canvas,flight);
-    if(!flight)return;
+    const gate=g.practice===2&&!g.ended&&!g.player.zoom;
+    show(canvas,flight||gate);
+    if(!flight&&!gate)return;
     const w=innerWidth,h=innerHeight;
     if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h}
     const c=canvas.getContext('2d');c.clearRect(0,0,w,h);
     const ink=col=>'#'+col.toString(16).padStart(6,'0');
-    paintOrb(g,this.display.fx.world,w,h,(x,y,u,v,r,col,a)=>{
+    const paint=gate?paintGate:paintOrb;
+    paint(g,this.display.fx.world,w,h,(x,y,u,v,r,col,a)=>{
       c.beginPath();c.moveTo(x,y);c.lineTo(u,v);c.lineWidth=r;c.lineCap='round';
       c.strokeStyle=ink(col);c.globalAlpha=a;c.stroke();
     },(x,y,r,col,a)=>{
@@ -405,6 +418,26 @@ export class UI{
   render(){
     const g=this.match,el=this.els,p=g.player,now=g.clock+g.after;
     const s=this.prefs;
+    const tape=g.tape;
+    if(this.reviewing!==tape.playing){
+      this.reviewing=tape.playing;see('replayBar',this.reviewing);see('hud',!this.reviewing);
+      if(this.reviewing){put('replayKeys',replayKeys(g));put('replayLead',tape.lead)}
+    }
+    if(tape.playing){
+      put('replayView',tape.label);
+      el.replayBar.classList.toggle('zoomed',!!tape.view.camera.zoom);
+      el.replayFill.style.transform='scaleX('+tape.fraction+')';return;
+    }
+    if(g.practice===2&&(this.routeTime!==g.clock||this.routeYaw!==p.yaw||this.routeEnd!==g.ended)){
+      this.routeTime=g.clock;this.routeYaw=p.yaw;this.routeEnd=g.ended;
+      put('routeLabel','清点  '+g.drill.rounds.length+' / 8');
+      put('routeGuide',routeGuide(g));
+      const ctx=el.coursePlot.getContext('2d');
+      ctx.setTransform(2,0,0,2,0,0);ctx.clearRect(0,0,152,184);ctx.lineCap='round';
+      plotRoute(g,(x,y,u,v,w,c)=>{
+        ctx.strokeStyle='#'+c.toString(16);ctx.lineWidth=w;ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(u,v);ctx.stroke();
+      },(x,y,r,c)=>{ctx.fillStyle='#'+c.toString(16);ctx.beginPath();ctx.arc(x,y,r,0,2*Math.PI);ctx.fill()});
+    }
     this.flashFrame(g,s);
     if(this.openTab&&Math.floor(now*10)!==this.statAt){this.statAt=Math.floor(now*10);this.updateStats()}
     show(el.ready,g.freeze>0);show(el.timer,!g.freeze);

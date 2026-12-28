@@ -171,7 +171,7 @@ function readKeys(){
   i.walk=held.has('ShiftLeft')||held.has('ShiftRight');
   i.duck=held.has('KeyC')||held.has('ControlLeft')||held.has('ControlRight');
 }
-const keys=new Set(['Digit1','Digit2','Digit3','KeyV','KeyQ','KeyA','KeyW','KeyS','KeyD','ControlLeft','ControlRight','ShiftLeft','ShiftRight','KeyC','KeyR','KeyT','KeyY','KeyB','KeyH','ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Space','KeyP','Tab','Enter','Escape']);
+const keys=new Set(['Digit1','Digit2','Digit3','KeyV','KeyQ','KeyA','KeyW','KeyS','KeyD','ControlLeft','ControlRight','ShiftLeft','ShiftRight','KeyC','KeyR','KeyT','KeyY','KeyB','KeyK','KeyJ','KeyL','KeyH','ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Space','KeyP','Tab','Enter','Escape']);
 // Input event timestamps can precede delivery by several ms on busy frames.
 // Native host and synthetic events without a compatible clock use arrival time.
 function advanceInput(e,motion=false,now=performance.now()){
@@ -208,6 +208,7 @@ function keyDown(e){
   e.preventDefault();if(e.repeat)return;
   advanceInput(e);
   if(k==='Escape'||k==='KeyP'){pause();return}
+  if(game.ended&&game.tape.key(game,k)){ui.tab(false);return}
   if(k==='KeyB'&&game.canRetry){
     sound.stop();clearInput();game.rewind();budget=0;return;
   }
@@ -274,7 +275,7 @@ function look(e,now){
   if(!x&&!y)return;
   advanceInput(e,true,now);
   turnView(game.player,x,y,prefs,display);
-  if(game.flick)game.trackLook();
+  if(game.flick||game.practice===2)game.trackLook();
 }
 // Prefer one stream for the lifetime of this lock, even across round resets.
 // A delayed compatibility event can carry a different timestamp. A zero
