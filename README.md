@@ -10,9 +10,41 @@
 
 ## 中文完整说明
 
-# AK RUSH · 01 号仓库 · 10.13 版
+# AK RUSH · 01 号仓库 · 10.14 版
 
 主界面顶部切换「对枪训练」「专项训练」和「背闪训练」。对枪训练可选 3、4 或 5 名机器人，默认 5 名。敌人使用 AK。主武器可选 AK-47 或 AWP，副武器固定为沙鹰。难度有热身、标准、挑战三档。暂停时改选其中一项将开启新回合。最快清场时间按武器、人数、难度、打法和仅爆头开关分别保存。
+
+## 10.14 更新
+
+### 快速开始
+
+- 打开「专项训练 → 急停」，可以切换「急停连射」。打开「背闪训练」，可以切换「进阶背闪」。这两个选项默认关闭，小窗口下也能从设置切换。
+- 在「设置 → 回合准备时间」选择 0、1、2 或 3 秒。默认 3 秒。选 0 秒会立即开打，自动开下一局时没有额外的准备期，想重练上局可在结算时按 H 暂停倒计时。
+- 右上角的「档案」按训练项目和本机日期汇总已完成的回合。近 7 天和近 30 天均包含今天，分别与此前等长时段对照。比率差值用百分点表示。「全部」显示累计成绩，训练量图最多画最近 30 个有记录的训练日。
+- 档案从这个版本开始积累，保存在当前应用或浏览器的本地存储里。设备和不同运行环境之间不自动同步。档案只存每日合计，不存鼠标轨迹。死亡重练和压枪专项不写入档案。
+- 地图、移动速度、枪声、默认 0.50 倍 AK 后坐力和 AWP 的 100 毫秒开镜恢复保持原样。压枪专项、评分、弹道和原有压枪复盘保持不变。
+
+### 急停、转火与甩狙
+
+- 急停按横拉方向分别统计。单次横移达到 1 米归为大身位，方向交替且两次反向减速间隔不超过 550 毫秒时也计入连续 AD。档案中可查看开火早晚分布，停稳后的 0 至 100 毫秒为训练窗口。
+- 用不含随机散布的枪口指向检查瞄点。掩体会挡住这条检查射线，开启仅爆头时只认头部。可分别看到停稳但瞄偏、瞄准但时机不对、停稳瞄准仍未中。实际命中和伤害仍按真实射击结果结算。
+- 急停连射固定使用 AK。反向急停后在训练窗口内打出首发，连续最多 6 发，至少命中 3 发。相邻两枪间隔不得超过 130 毫秒。移动过快、落地恢复期间的命中不计入合格命中。未完成时重新横拉。
+- 转火从 4 个基础位置的 24 种顺序里随机选择，横向最多偏移 21 厘米，纵向最多偏移 26 厘米。击中后，热身、标准、挑战分别间隔 85、60、35 毫秒出下一个目标。按 Y 可按原顺序重练。
+- 甩狙从目标出现开始计时，准备时间和随机等待不计入。对手横拉中会随机刹停或反向。击杀时按开镜和盲狙分别记最佳，转火与甩狙均启用新纪录栏，不和旧规则的成绩混排。
+- 甩狙结算显示出现至首枪、首次命中、开镜至开火的用时。黄线是目标轨迹，青线是鼠标轨迹，图中保留最后一枪前最多 192 个采样点。横向过甩按首次明显反向前超过移动目标的最大角度计算，回拉忽略小于 0.25° 的抖动。
+
+### 背闪与对枪
+
+- 经典背闪仍为一次真闪和一名对手。进阶模式随机出现真闪、假闪、直接干拉、延迟拉出或两个不同出口连续出闪。先击杀第一名才会出现第二名。真闪须完成主动背闪并击杀，假闪和干拉只需击杀。进阶模式单独统计，不参与经典最快纪录。
+- 回正从成功背闪的爆闪时刻开始，视线回到爆点方向左右 20° 内、俯仰接近水平时结束。锁定从掩体不再挡住敌人开始，到瞄准对方上身附近为止。两者独立计时。档案还统计背闪角度、余闪时间和爆闪至击杀用时。
+- 正常拉枪的机器人会沿最后看见的位置和高度短暂预瞄。可能在小身位试探后退回再大拉，也可能与另一名已经交火的队友从两侧同时横拉。待命增援仍要满足原来的触发条件。
+- 死亡复盘只把一枪计入一个对手的首枪反应。优先使用实际击中目标，未命中时只考虑准星附近的可见对手。穿射造成的多目标伤害照常计算。
+
+### 帧时间与输入
+
+- 「帧时间图」每 30 帧显示一次物理、AI、渲染和输入处理的平均 CPU 用时，单位为毫秒。输入处理中补算的模拟时间单独归入物理和 AI。渲染项统计游戏侧生成或提交绘制指令的时间，不含 GPU 执行和屏幕显示耗时。
+- 「输入耗时」保留平均等待与提交用时，并列出最近最多 256 个有效帧样本的 P95 和 P99。每帧取最后一次有效鼠标移动。样本不足 20 或 100 个时，相应分位显示横线。这些数据不能代表鼠标到屏幕的完整延迟。
+- Mac 版用可复用的输入缓冲区，每批最多传递 256 条移动事件。逐条保留时间戳与方向，先处理点击或切枪之前的移动，避免同帧回拉改写开火方向。
 
 ## 10.13 更新
 
@@ -92,7 +124,7 @@ F 键留空。单按、长按或按住 Ctrl 蹲下时再按 F，均不会切换�
 
 在 Windows 上完整解压对应架构的压缩包，再双击 `AK Rush.exe`。Intel 和 AMD 电脑用 x64，Windows on Arm 用 ARM64。程序内含运行环境，未做商业数字签名。Apple 芯片 Mac 可直接打开 `AK Rush.app`。桌面浏览器可以打开独立的 `AK Rush.html`。三个版本均可离线使用。桌面版默认帧率上限为 360，实际帧率受设备、系统和驱动影响。
 
-点击「开始训练」。开局 3 秒可以转视角、切枪、开镜。倒计时结束后双方才能移动和开火。清掉全部机器人或玩家阵亡后结算。在设置里可以关闭自动进入下一局。
+点击「开始训练」。默认准备 3 秒，准备期间可以转视角、切枪、开镜。倒计时结束后双方才能移动和开火。清掉全部机器人或玩家阵亡后结算。在设置里可以关闭自动进入下一局。
 
 ## 原始输入
 
@@ -236,6 +268,7 @@ npm run build
 
 ## 常用修改位置
 
+- `src/analysis.js` 处理急停分类、甩狙采样和射击归属，`src/diary.js` 管理本地档案与周期比较。`tests/diary.mjs` 和 `tests/diary-browser.mjs` 覆盖这些功能。
 - `src/practice.js` 定义四个专项、死亡复盘、重练快照和补枪。`src/profiles.js` 处理灵敏度换算和配置导入导出。
 - `tests/quality.mjs` 和 `tests/quality-browser.mjs` 检查输入、移动、训练逻辑和本地配置。
 
@@ -259,9 +292,9 @@ The current version's feel is closer to VALORANT.
 Project-owned code is licensed under [PolyForm Noncommercial License 1.0.0](LICENSE.md). Third-party components have their own licenses; see [Third-party.txt](Third-party.txt).
 
 
-## Warehouse 01 · v10.13
+## Warehouse 01 · v10.14
 
-[Download this release](https://github.com/yltcyq22/AK-Rush/releases/tag/v10.13)
+[Download this release](https://github.com/yltcyq22/AK-Rush/releases/tag/v10.14)
 
 Open the standalone HTML in a desktop browser, launch the Apple Silicon app on macOS, or extract the entire Windows archive and run `AK Rush.exe`. Choose x64 for Intel or AMD and arm64 for Windows on Arm.
 
@@ -269,6 +302,7 @@ Use WASD to move and the mouse to aim. Left-click to shoot. Press T for a new se
 
 ### Changes since 10.11.1
 
+- [**10.14**](https://github.com/yltcyq22/AK-Rush/releases/tag/v10.14) Updates counter-strafe, target transfer and AWP drills, with more detailed timing and input feedback.
 - [**10.13**](https://github.com/yltcyq22/AK-Rush/releases/tag/v10.13) Adds dedicated drills, death reviews, input feedback and portable settings profiles.
 - [**10.12.1**](https://github.com/yltcyq22/AK-Rush/releases/tag/v10.12.1) A turn of 70° now qualifies as a dodge. The remaining flash and ringing decrease with the angle turned.
 - [**10.12**](https://github.com/yltcyq22/AK-Rush/releases/tag/v10.12) Practice turning away from flashes on one side of the warehouse, then reacquire the opponent. Review the angle and timing after each round.

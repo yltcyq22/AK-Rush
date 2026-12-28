@@ -1,3 +1,4 @@
+import {drawFlick,flickText,stopNotes} from './analysis.js';
 import {practiceNames} from './practice.js';
 import {wrap} from './arena.js';
 import {drillReview} from './flash.js';
@@ -6,32 +7,38 @@ import {DEG,TURN_THRESHOLD} from './physics.js';
 // The most recent mouse movement represented by a frame, up to CPU submission.
 // This does not sample the OS device path, GPU queue or display scanout.
 export class InputMeter{
-  constructor(){this.reset()}
-  reset(){this.n=this.wait=this.submit=this.next=0;this.label=''}
+  constructor(){this.window=new Float32Array(256);this.sorted=new Float32Array(256);this.reset()}
+  reset(){this.n=this.wait=this.submit=this.next=this.count=0;this.label=''}
   add(wait,submit,t){
     if(!Number.isFinite(wait+submit)||wait<0||submit<wait||submit>500)return this.label;
+    this.window[this.count++%256]=submit;
     this.n++;this.wait+=wait;this.submit+=submit;
     if(t>=this.next){
       this.label='输入等待 '+(this.wait/this.n).toFixed(1)+' ms  ·  提交 '+(this.submit/this.n).toFixed(1)+' ms';
+      const n=Math.min(256,this.count),samples=this.sorted.subarray(0,n);
+      samples.set(this.window.subarray(0,n));samples.sort();
+      const pct=q=>n>=Math.ceil(100/(100-q))?samples[Math.ceil(n*q/100)-1].toFixed(1):'—';
+      this.label+='  ·  P95 '+pct(95)+' / P99 '+pct(99)+' ms';
       this.next=t+250;this.n=this.wait=this.submit=0;
     }
     return this.label;
   }
 }
 export const styles=['正常拉枪','主动前压','原地架点'];
-export const recordCount=18*styles.length*2+48+48;
-export const modeName=g=>(g.retrying?'死亡重练':g.practice?practiceNames[g.practice]+'训练':g.flashMode?(g.flashSide>0?'背闪 · 右区':'背闪 · 左区'):styles[g.behavior])+(g.headOnly?' · 仅爆头':'');
+export const recordCount=234;
+export const modeName=g=>(g.retrying?'死亡重练':g.burst?'急停连射':g.advanced?'进阶背闪':g.practice?practiceNames[g.practice]+'训练':g.flashMode?(g.flashSide>0?'背闪 · 右区':'背闪 · 左区'):styles[g.behavior])+(g.headOnly?' · 仅爆头':'');
 const rate=(a,n)=>n?Math.round(100*a/n)+'%':'—';
 export function statRows(g){
   const t=g.session,k=g.ended||g.retrying?null:g.stats;
+  const flickBest=n=>n==null?'—':n.toFixed(3)+'s';
   const sum=key=>t[key]+(k?.[key]||0);
   return [
-    ['完成回合',t.rounds],['胜场',t.wins],[g.duel?'爆后最佳':'最快清场',isFinite(t.best)?t.best.toFixed(2)+'s':'—'],
+    ['完成回合',t.rounds],['胜场',t.wins],g.practice===4?['开镜最佳',flickBest(t.scopedBest)]:[g.duel?'爆后最佳':'最快清场',isFinite(t.best)?t.best.toFixed(2)+'s':'—'],
     ['击杀',sum('kills')],['爆头率',rate(sum('hs'),sum('kills'))],['停稳率',rate(sum('good'),sum('first'))],
     ['开火',sum('shots')],['命中率',rate(sum('hits'),sum('shots'))],['最高连胜',t.top],
     ['首发命中率',rate(sum('openHits'),sum('first'))],['急停成功率',rate(sum('braked'),sum('moving'))],
     ['场均击杀',t.rounds?(t.kills/t.rounds).toFixed(2):'—'],
-    ...(g.duel?[['背闪成功率',rate(sum('dodges'),sum('flashes'))],['背闪击杀',t.wins]]:[['穿射命中',sum('wallHits')],['穿射击杀',sum('wallKills')]]),
+    ...(g.practice===4?[['盲狙最佳',flickBest(t.blindBest)],['首发命中',sum('openHits')]]:g.duel?[['背闪成功率',rate(sum('dodges'),sum('flashes'))],[g.advanced?'进阶胜场':'背闪击杀',t.wins]]:[['穿射命中',sum('wallHits')],['穿射击杀',sum('wallKills')]]),
     [g.duel?'爆后平均击杀用时':'平均击杀用时',sum('kills')?(sum('killTime')/sum('kills')).toFixed(2)+'s':'—']
   ];
 }
@@ -66,7 +73,15 @@ export class FrameMeter {
     this.samples=new Float32Array(4096);this.sortBuffer=new Float32Array(4096);
     this.spikes=new Float32Array(3);this.reset();
   }
-  reset(){this.last=this.since=this.index=this.size=this.hitches=this.nextPlot=0;this.text=this.detail='';this.spikes.fill(0)}
+  cost(physics,ai,render,input=0){
+    this.input+=Math.max(0,input);
+    this.physics+=Math.max(0,physics-ai);this.ai+=ai;this.render+=Math.max(0,render);this.frames++;
+    if(this.frames>=30){
+      this.costs='物理 '+(this.physics/this.frames).toFixed(2)+' · AI '+(this.ai/this.frames).toFixed(2)+' · 渲染 '+(this.render/this.frames).toFixed(2)+' · 输入 '+(this.input/this.frames).toFixed(2)+' ms';
+      this.frames=this.ai=this.physics=this.render=this.input=0;
+    }
+  }
+  reset(){this.costs='';this.frames=this.ai=this.physics=this.render=this.input=0;this.last=this.since=this.index=this.size=this.hitches=this.nextPlot=0;this.text=this.detail='';this.spikes.fill(0)}
   tick(ms){
     if(this.last&&ms>this.last){
       const dt=ms-this.last;
@@ -194,6 +209,7 @@ export class SprayReview {
 }
 // Shared chart primitives for the HTML canvas and Metal HUD.
 export function plotReview(review,size,line,point){
+  if(review.flick)return drawFlick(review.flick,size,line,point);
   const mid=size/2,scale=(mid-6)/review.range;
   for(let n=-3;n<=3;n++){
     const t=mid*(1+n/4),color=n?0x30404b:0x657685;
@@ -213,6 +229,7 @@ export function plotReview(review,size,line,point){
   for(const p of review.points)point(mid+p.x*scale,mid-p.y*scale,4,p.hit?0x83ff93:0xffffff);
 }
 export function reviewText(r){
+  if(r.flick)return flickText(r.flick);
   const rows=[
     r.total===1?(r.cut?'AK 分段复盘':'AK 压枪复盘'):'← 复盘 '+r.page+' / '+r.total+' →',
     r.cut?'第 '+(r.first+r.cut)+' 发起转火':'第 '+r.group+' 组 · '+(r.first===r.last?r.first:r.first+'–'+r.last)+' 发',
@@ -228,7 +245,7 @@ export function resultTitle(g){
   return g.win?g.clearTitle:g.duel&&g.stats.kills?'击杀未背闪':g.player.hp<=0?'本回合落败':'弹药耗尽';
 }
 export function resultNotes(g){
-  const lines=g.duel?drillReview(g):[];
+  const lines=g.duel?drillReview(g):stopNotes(g);
   if(g.death){
     const d=g.death;
     const ms=t=>t==null?'—':t+' ms';
@@ -245,6 +262,6 @@ export const roundDelay=g=>g.death?4.6:g.duel?3.3:g.practice===2?4:g.win?2.15:1.
 export const reviewColors=[0xffffff,0xffbe40,0xffffff,0xffbe40,0x67ebde,0xd6e0eb,0xffcf70,0xc4d2dc];
 export const reviewColor=(r,i)=>r.cut&&i===5?0xb7a7ff:reviewColors[i];
 export function endNote(g,prefs,record){
-  const prefix=g.canRetry?'B 死亡重练 · ':g.retrying?'不计战绩 · ':record?'新纪录 · ':'';
+  const prefix=g.retrying?'B 再练 · 不计战绩 · ':g.canRetry?'B 死亡重练 · ':record?'新纪录 · ':'';
   return prefix+'Y 同点重练 · T 下一局'+(prefs.autoNext?(g.pinned?' · H 继续计时':' · H 暂停计时'):'');
 }

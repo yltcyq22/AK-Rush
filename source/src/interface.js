@@ -1,3 +1,4 @@
+import {bindDiary} from './diary.js';
 import {bindProfiles} from './profiles.js';
 import {practiceNames,practiceInfo,practiceHint} from './practice.js';
 import {DODGE_ANGLE,paintOrb,flashOpacity,drillHint} from './flash.js';
@@ -18,9 +19,9 @@ export const clockText=s=>fmt(Math.floor(s/60))+':'+fmt(Math.floor(s)%60)+'.'+Ma
 const ratio=(v,t)=>t?Math.round(v/t*100)+'%':'—';
 const svg=(id,cls='')=>'<svg class="ic '+cls+'"><use href="#'+id+'"/></svg>';
 const palette=['#78ff79','#72f5ff','#fff','#ffe345','#ff699c'];
-const options=['frameGraph','inputMeter','dimFlash','rawInput','airCoach','wheelJump','headOnly','leanMode','review','infinite','tracers','linkCross','coach','autoNext','leftHand','follow','marker','fps'];
+const options=['advancedFlash','stopBurst','frameGraph','inputMeter','dimFlash','rawInput','airCoach','wheelJump','headOnly','leanMode','review','infinite','tracers','linkCross','coach','autoNext','leftHand','follow','marker','fps'];
 const inputLabels={ready:'绕过系统鼠标加速',raw:'上次训练已使用原始输入',system:'使用系统鼠标输入',fallback:'暂不可用，已切回系统输入',unknown:'浏览器未确认原始输入'};
-export const defaults={dpi:800,frameGraph:false,practice:0,lastPractice:1,flashMode:false,flashSide:1,flashRandom:false,dimFlash:false,inputMeter:false,rawInput:true,scope1:1,scope2:1,airCoach:true,wheelJump:false,behavior:0,headOnly:false,leanMode:false,review:true,count:5,primary:'ak',infinite:true,recoil:DEFAULT_RECOIL,tracers:true,viewMode:1,sensitivity:1.20,volume:.52,msaa:4,quality:window.akMetal?2:1,fpsCap:360,cross:5,crossY:5,crossBase:5,linkCross:true,color:0,level:1,coach:true,autoNext:true,marker:true,leftHand:false,follow:false,fps:true};
+export const defaults={advancedFlash:false,stopBurst:false,prep:3,dpi:800,frameGraph:false,practice:0,lastPractice:1,flashMode:false,flashSide:1,flashRandom:false,dimFlash:false,inputMeter:false,rawInput:true,scope1:1,scope2:1,airCoach:true,wheelJump:false,behavior:0,headOnly:false,leanMode:false,review:true,count:5,primary:'ak',infinite:true,recoil:DEFAULT_RECOIL,tracers:true,viewMode:1,sensitivity:1.20,volume:.52,msaa:4,quality:window.akMetal?2:1,fpsCap:360,cross:5,crossY:5,crossBase:5,linkCross:true,color:0,level:1,coach:true,autoNext:true,marker:true,leftHand:false,follow:false,fps:true};
 const key='akRush.warehouse.01';
 export function load(){
   let saved={};
@@ -30,6 +31,7 @@ export function load(){
 function normalized(saved){
   const prefs={...defaults};
   for(const k in defaults)if(typeof saved[k]===typeof defaults[k])prefs[k]=saved[k];
+  if(![0,1,2,3].includes(prefs.prep))prefs.prep=3;
   prefs.dpi=clamp(Math.round(prefs.dpi),50,100000);
   if(prefs.flashMode||![0,1,2,3,4].includes(prefs.practice))prefs.practice=0;
   if(![1,2,3,4].includes(prefs.lastPractice))prefs.lastPractice=1;
@@ -106,6 +108,15 @@ export class UI{
       if(prefs.volume>0){this.lastVol=prefs.volume;prefs.volume=0}else prefs.volume=this.lastVol;
       this.refresh();
     };
+    bindDiary();
+    $('prep').onchange=()=>{prefs.prep=+$('prep').value;this.match.prep=prefs.prep;
+      if(this.match.freeze&&this.mode==='menu')this.match.freeze=this.match.freezeMax=prefs.prep*1000;
+      this.refresh()};
+    for(const k of ['advancedFlash','stopBurst'])$(k).onchange=()=>{
+      if(k==='advancedFlash'?prefs.flashMode:prefs.practice===1)this.choose(k,$(k).checked);
+      else{prefs[k]=$(k).checked;this.refresh()}
+    };
+    $('variant').onclick=()=>$(prefs.flashMode?'advancedFlash':'stopBurst').click();
     this.refreshProfile=bindProfiles(this,defaults,normalized,notice);
     see('limiter',!!(window.akMetal||winHost));
     this.refresh();
@@ -135,7 +146,7 @@ export class UI{
   }
   best(){
     const t=this.prefs.best[this.match.recordIndex];
-    see('pb',Number(t)>0);
+    see('pb',!this.match.advanced&&this.match.practice!==4&&Number(t)>0);
     if(t)text($('pb').querySelector('span'),(this.match.flashMode?'爆后最佳 ':'最佳 ')+Number(t).toFixed(2)+' s');
   }
   // Show the last capture, not a prediction based on the user's preference.
@@ -170,7 +181,7 @@ export class UI{
     $('laneMap').innerHTML=svg;
   }
   plotFrames(meter){
-    put('frameDetail',meter.detail||'0.1% LOW —');
+    put('frameDetail',meter.detail||'0.1% LOW —');put('costs',meter.costs||'');
     const c=$('frames').getContext('2d');c.clearRect(0,0,480,82);
     c.fillStyle='#ae784b';c.fillRect(0,26,480,1);
     c.lineWidth=2;
@@ -208,7 +219,11 @@ export class UI{
     see('countLabel',!custom);see('opponents',!custom);see('drillOpts',p.flashMode);see('briefing',custom);
     see('practiceOpts',!!p.practice);see('framePlot',p.frameGraph);
     put('opponentInfo',p.practice?'目标不还击':'对手持 AK');
-    const fixed=p.practice===2||p.practice===4;
+    $('prep').value=p.prep;this.match.splitTiming=p.frameGraph;
+    const fixed=p.practice===2||p.practice===4||this.match.burst;
+    see('variant',p.flashMode||p.practice===1);
+    $('variant').setAttribute('aria-pressed',String(p.flashMode?p.advancedFlash:p.stopBurst));
+    put('variant',p.flashMode?(p.advancedFlash?'进阶背闪  ·  已开启':'进阶背闪  ·  关闭'):(p.stopBurst?'急停连射  ·  已开启':'急停连射  ·  关闭'));
     document.querySelector('.sidegun').hidden=fixed;
     for(const b of $('loadout').children)b.disabled=fixed&&b.dataset.primary!==this.match.primary;
     for(const b of $('practiceKinds').children){
@@ -221,7 +236,13 @@ export class UI{
       put('briefSide','专项训练  /  '+practiceNames[p.practice]);
       put('briefCount',p.practice===2?'30 发':p.practice===3?'4 目标':'1 目标');
       put('briefTitle',['','反向急停首发','控制三段弹道','连续切换目标','横拉跟枪'][p.practice]);
-      put('drillRule',practiceInfo[p.practice]);
+      put('drillRule',this.match.burst?'反向停稳后 100 ms 内开火。保持连射，前六发内停稳命中三枪。':practiceInfo[p.practice]);
+      if(this.match.burst)put('briefTitle','急停后连续命中');
+      if(p.practice===4){
+        const index=this.match.scopeIndex;
+        const best=i=>p.best[i]?p.best[i].toFixed(3)+' s':'—';
+        put('drillRule','露头开始计时。对手会急停和变向。开镜最佳 '+best(index)+'，盲狙最佳 '+best(index+6)+'。');
+      }
       if(this.figure!==p.practice){this.figure=p.practice;this.trainingDiagram(p.practice)}
     }
     for(const [id,attr,key] of [['drills','drill','flashMode'],['triggers','timing','flashRandom'],['halves','half','flashSide']]){
@@ -231,10 +252,10 @@ export class UI{
       }
     }
     if(p.flashMode){
-      this.figure=0;put('briefTitle','背闪后回拉击杀');put('briefCount','1 V 1');
+      this.figure=0;put('briefTitle',p.advancedFlash?'辨别真假闪':'背闪后回拉击杀');put('briefCount',p.advancedFlash?'随机组合':'1 V 1');
       if(this.drawnSide!==p.flashSide){this.drawnSide=p.flashSide;this.map()}
       put('briefSide',(p.flashSide>0?'右':'左')+'半区  /  三个出口');
-      put('drillRule',(p.flashRandom?'准备结束后随机出闪。':'拉进走廊后随机出闪。')+'视线与爆点相差 '+DODGE_ANGLE+'° 即可背闪，角度越大，余闪越弱。');
+      put('drillRule',(p.flashRandom?'准备结束后随机出闪。':'拉进走廊后随机出闪。')+(p.advancedFlash?'真闪需转开 70°，另有假闪、干拉、延迟和不同出口连续两闪。':'视线与爆点相差 '+DODGE_ANGLE+'° 即可背闪，角度越大，余闪越弱。'));
     }
     $('tracers').disabled=p.leanMode;
     $('tracers').closest('label').classList.toggle('inactive',p.leanMode);
@@ -252,7 +273,7 @@ export class UI{
     put('volText',Math.round(p.volume*100)+'%');
     $('soundBtn').querySelector('use').setAttribute('href',p.volume?'#sound':'#muted');
     $('soundBtn').title=getHint(p);$('soundBtn').setAttribute('aria-label',getHint(p));
-    put('versusCount',this.match.count);see('scopeHint',this.match.primary==='awp');
+    put('versusCount',this.match.advanced?1:this.match.count);see('scopeHint',this.match.primary==='awp');
     for(const key of ['count','primary'])for(const b of document.querySelectorAll('[data-'+key+']')){
       const on=b.dataset[key]===String(this.match[key]);b.classList.toggle('on',on);b.setAttribute('aria-pressed',String(on));
     }
@@ -311,6 +332,7 @@ export class UI{
     this.record=false;this.hitAt=this.hurtAt=this.feedbackAt=-100;
     $('feed').replaceChildren();
     if($('enemies').childElementCount!==g.count)$('enemies').innerHTML=Array.from({length:g.count},()=>'<span class="botMark">'+svg('bot')+'</span>').join('');
+    see('enemies',!g.advanced);
     put('knifeReturn','1　切回 '+guns[g.primary].name);
     this.activeWeapon=null;see('scope',false);
     for(const [i,a] of [...$('enemies').children].entries())a.classList.toggle('lost',g.bots[i].hp<=0);
@@ -322,7 +344,7 @@ export class UI{
   drawReview(m){
     const notes=resultNotes(m);
     see('duelResult',notes.length);put('duelResult',notes.join('\n'));
-    const r=m.summary,enabled=this.prefs.review&&!!r;
+    const r=m.flick?.path?{flick:m.flick}:m.summary,enabled=!!(r&&(r.flick||this.prefs.review));
     see('analysis',enabled);
     const last=m.lastBrake;
     see('brakeResult',this.prefs.coach&&last?.offset!=null);
@@ -381,7 +403,7 @@ export class UI{
         const s=m.stats;
         see('end',true);see('aimPoint',false);this.drawReview(m);
         put('result',resultTitle(m));
-        $('result').style.color=a?'var(--gold)':'#fff';put('resultTime',m.scoredSeconds.toFixed(2)+' s');
+        $('result').style.color=a?'var(--gold)':'#fff';put('resultTime',m.scoredSeconds.toFixed(m.practice===4?3:2)+' s');
         $('resultStats').innerHTML=m.practice===2?'弹数 <b>'+s.shots+'</b> 命中 <b>'+s.hits+'</b> 停稳率 <b>'+ratio(s.good,s.first)+'</b>':'击杀 <b>'+s.kills+'/'+m.count+'</b> 爆头 <b>'+s.hs+'</b> 停稳率 <b>'+ratio(s.good,s.first)+'</b>';
         break;
       }
@@ -390,7 +412,7 @@ export class UI{
   flashFrame(g,s){
     const d=g.duel,flight=d?.phase==='flight'&&!g.ended;
     const active=d||g.drill||g.retrying||g.checkpoint;
-    if(!active&&!this.hadDrill)return;
+    if(!active&&!this.hadDrill&&!g.stopFeedback)return;
     this.hadDrill=!!active;
     const veil=$('blind'),canvas=$('fireOrb');
     const alpha=d&&!g.ended?flashOpacity(d,g.clock):0;
@@ -419,8 +441,8 @@ export class UI{
     show(el.ready,g.freeze>0);show(el.timer,!g.freeze);
     if(g.freeze>0){
       text(el.seconds,Math.ceil(g.freeze/1000));
-      el.meter.style.transform='scaleX('+g.freeze/3000+')';
-    }else text(el.timer,clockText(g.clock));
+      el.meter.style.transform='scaleX('+g.freeze/(g.freezeMax||3000)+')';
+    }else text(el.timer,clockText(g.practice===4?g.scoredSeconds:g.clock));
     if(this.hp!==p.hp){
       this.hp=p.hp;text(el.health,p.hp);el.med.parentElement.classList.toggle('low',p.hp<=30);
       el.hpBar.style.transform='scaleX('+p.hp/100+')';

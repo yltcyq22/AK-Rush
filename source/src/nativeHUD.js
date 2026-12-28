@@ -162,7 +162,7 @@ export class HUD{
     const rnd=ss.rounds+(g.ended?0:1);
     this.line(43,47,53,30,5,gold);this.line(53,47,63,30,5,gold);
     this.label('第 '+pad(rnd)+' 回合   /   '+difficulties[g.level].name+dot+modeName(g),77,39,15,white,0,1,true);
-    for(let j=0;j<g.count;j++){
+    for(let j=0;!g.advanced&&j<g.count;j++){
       const q=x+(j-(g.count-1)/2)*41,dead=g.bots[j].hp<=0||this.deadMask&(1<<j);
       this.poly(q-15,21,q+19,21,q+15,55,q-19,55,ink,dead?.52:.83);
       if(!dead){this.helmet(q,38,gold);this.rect(q-19,54,34,2.3,gold)}
@@ -174,8 +174,8 @@ export class HUD{
       this.label('准备',x-21,94,18,white,.5);
       this.label(sec,x+26,94,32,gold,.5);
       this.rect(x-76,117,152,3,white,.18);
-      this.rect(x-76,117,152*g.freeze/3000,3,gold);
-    }else this.label(clock(g.clock),x,76,20,white,.5,1,true);
+      this.rect(x-76,117,152*g.freeze/(g.freezeMax||3000),3,gold);
+    }else this.label(clock(g.practice===4?g.scoredSeconds:g.clock),x,76,20,white,.5,1,true);
     let feedY=43;
     for(const mark of this.feed){
       const a=clip((mark.t+3.15-now)*3.5);
@@ -246,7 +246,8 @@ export class HUD{
       }
     }
     if(s.frameGraph&&meter&&!g.ended){
-      this.rect(24,70,355,78,ink,.8);
+      this.rect(24,70,355,94,ink,.8);
+      if(meter.costs)this.label(meter.costs,35,151,11,good);
       this.label(meter.detail||'0.1% LOW —',35,86,11,dim);
       this.rect(35,113,330,1,0xff925f,.48);
       meter.chart((j,a,b,badFrame)=>this.line(35+j*2.77,138-a,35+(j+1)*2.77,138-b,1.45,badFrame?bad:good));
@@ -280,7 +281,7 @@ export class HUD{
         const b=10+3*clip(1-ht*7);
         this.line(q+i*b,r+j*b,q+i*(b+5),r+j*(b+5),2,this.head?gold:this.kill?bad:white,alpha);
       }
-      if(g.duel||g.drill||g.retrying||g.checkpoint){
+      if(g.duel||g.drill||g.retrying||g.checkpoint||g.stopFeedback){
         const opacity=flashOpacity(g.duel,g.clock);
         if(opacity>0)this.rect(0,0,w,h,s.dimFlash?0x131c27:0xffe5c1,opacity);
         const tip=practiceHint(g)||drillHint(g);
@@ -290,13 +291,13 @@ export class HUD{
         }
       }
     }else{
-      const r=s.review&&g.summary,wall=s.marker&&g.pierce,notes=resultNotes(g);
+      const r=g.flick?.path?{flick:g.flick}:s.review&&g.summary,wall=s.marker&&g.pierce,notes=resultNotes(g);
       const brake=s.coach&&g.lastBrake?.offset!=null;
       const height=149+notes.length*24+(r?226:0)+(wall?30:0)+(brake?28:0),top=y-height*.5-20;
       this.rect(x-222,top,444,height,ink,.96);
       this.rect(x-222,top,444,3,g.win?gold:bad);
       this.label(resultTitle(g),x-192,top+34,26,g.win?gold:white);
-      this.label(g.scoredSeconds.toFixed(2)+' s',x+192,top+34,20,white,1);
+      this.label(g.scoredSeconds.toFixed(g.practice===4?3:2)+' s',x+192,top+34,20,white,1);
       this.rect(x-192,top+61,384,1,white,.18);
       this.label(g.practice===2?'弹数  '+st.shots+'       命中  '+st.hits+'       停稳率  '+rate(st.good,st.first):'击杀  '+st.kills+'/'+g.count+'      爆头  '+st.hs+'      停稳率  '+rate(st.good,st.first),x,top+83,16,white,.5);
       if(r){

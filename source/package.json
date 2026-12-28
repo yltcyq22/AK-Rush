@@ -1,6 +1,6 @@
 {
   "name": "ak-rush",
-  "version": "10.13.0",
+  "version": "10.14.0",
   "private": true,
   "type": "module",
   "description": "01 号仓库 · 急停对枪与半区背闪训练场",
@@ -8,8 +8,8 @@
     "build": "node build.mjs",
     "windows": "node build.mjs && node win/build.mjs",
     "mac": "node build.mjs && zsh mac/pack.sh \"../outputs/AK Rush.app\"",
-    "test": "node tests/flash.mjs && node tests/training.mjs && node tests/penetration.mjs && node tests/layout.mjs && node tests/crouch.mjs && node tests/physics.mjs && node tests/geometry.mjs && node tests/rules.mjs && node tests/weapons.mjs && node tests/spray.mjs && node tests/timing.mjs && node tests/stress.mjs && node nativebuild.mjs && node tests/quality.mjs && node tests/refinements.mjs && node tests/motion.mjs && node tests/arms.mjs && node tests/recoil.mjs && node tests/aspect.mjs && node tests/substeps.mjs && node tests/drag.mjs",
-    "test:browser": "node build.mjs --test && node tests/quality-browser.mjs && node tests/flash-browser.mjs && node tests/fullscreen.mjs && node tests/raw-input-browser.mjs && node tests/refinements-browser.mjs && node tests/motion-browser.mjs && node tests/training-browser.mjs && node tests/penetration-browser.mjs && node tests/antialias.mjs && node tests/buttons.mjs && node tests/shot-files.mjs && node tests/arms-browser.mjs && node tests/display.mjs && node tests/strength.mjs && node tests/crouch-browser.mjs && node tests/equip.mjs && node tests/controls.mjs && node tests/rounds.mjs",
+    "test": "node tests/flash.mjs && node tests/training.mjs && node tests/penetration.mjs && node tests/layout.mjs && node tests/crouch.mjs && node tests/physics.mjs && node tests/geometry.mjs && node tests/rules.mjs && node tests/weapons.mjs && node tests/spray.mjs && node tests/timing.mjs && node tests/stress.mjs && node nativebuild.mjs && node tests/quality.mjs && node tests/diary.mjs && node tests/refinements.mjs && node tests/motion.mjs && node tests/arms.mjs && node tests/recoil.mjs && node tests/aspect.mjs && node tests/substeps.mjs && node tests/drag.mjs",
+    "test:browser": "node build.mjs --test && node tests/diary-browser.mjs && node tests/quality-browser.mjs && node tests/flash-browser.mjs && node tests/fullscreen.mjs && node tests/raw-input-browser.mjs && node tests/refinements-browser.mjs && node tests/motion-browser.mjs && node tests/training-browser.mjs && node tests/penetration-browser.mjs && node tests/antialias.mjs && node tests/buttons.mjs && node tests/shot-files.mjs && node tests/arms-browser.mjs && node tests/display.mjs && node tests/strength.mjs && node tests/crouch-browser.mjs && node tests/equip.mjs && node tests/controls.mjs && node tests/rounds.mjs",
     "test:metal": "mkdir -p shots && zsh mac/bench.sh"
   },
   "dependencies": {

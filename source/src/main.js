@@ -1,3 +1,5 @@
+import {saveRound} from './diary.js';
+import {roundData} from './analysis.js';
 import {FrameMeter,InputMeter} from './training.js';
 const meter=new FrameMeter(),timing=new InputMeter();
 let sampleAt=0,sampleWait=0;
@@ -21,7 +23,7 @@ let firstMotion=false,edgeX=0,edgeY=0,freeHint=0;
 const live=()=>mode==='active'||mode==='locked';
 const owned=()=>hostLocked||document.pointerLockElement===canvas||document.webkitPointerLockElement===canvas;
 function setMode(next){
-  mode=next;ui.screen(next);meter.reset();$('fpsValue').textContent='';refresh=true;see('fallback',live()&&free);
+  inputCost=cpuCost=game.aiCost=0;mode=next;ui.screen(next);meter.reset();$('fpsValue').textContent='';refresh=true;see('fallback',live()&&free);
   if(free)freeHint=performance.now()+4250;
 }
 function emit(type,...args){
@@ -29,9 +31,12 @@ function emit(type,...args){
   if(type==='reset')display.reset();
   if(type==='shot')display.fx.shot(args[0],args[1],args[2],prefs.tracers,prefs.leftHand);
   ui.event(type,...args);
+  if(type==='end')saveRound(roundData(game));
   if(type!=='reset')sound.event(type,game.player,...args);
 }
 const game=new Match(emit);
+game.stamp=()=>performance.now();
+let cpuCost=0,inputCost=0;
 game.configure(prefs);game.reset();
 function clearInput(){
   sampleAt=0;timing.reset();see('inputTime',false);
@@ -49,12 +54,15 @@ function advance(now){
   if(!running){simTime=now;budget=0;return}
   if(now<=simTime)return;
   budget+=Math.min(.134,(now-simTime)/1000);simTime=now;
+  if(budget+1e-10<STEP)return;
+  const start=prefs.frameGraph?performance.now():0;
   while(budget+1e-10>=STEP){
     game.step();budget-=STEP;
     if(game.ended&&!game.pinned&&prefs.autoNext&&game.after>=delay(game)){
       startRound('auto');
     }
   }
+  if(start)cpuCost+=performance.now()-start;
 }
 function clearLock(){
   if(host&&hostLocked){hostLocked=false;host.postMessage('release');return}
@@ -166,14 +174,24 @@ function readKeys(){
 const keys=new Set(['Digit1','Digit2','Digit3','KeyV','KeyQ','KeyA','KeyW','KeyS','KeyD','ControlLeft','ControlRight','ShiftLeft','ShiftRight','KeyC','KeyR','KeyT','KeyY','KeyB','KeyH','ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Space','KeyP','Tab','Enter','Escape']);
 // Input event timestamps can precede delivery by several ms on busy frames.
 // Native host and synthetic events without a compatible clock use arrival time.
-function advanceInput(e,motion=false){
-  const now=performance.now(),t=e.timeStamp;
+function advanceInput(e,motion=false,now=performance.now()){
+  const t=e.timeStamp;
   if(motion&&prefs.inputMeter&&running&&t>0&&t<=now){sampleAt=t;sampleWait=now-t}
   advance(t>0&&t<=now&&now-t<134?Math.max(simTime,t):now);
+}
+// Allocate wrappers once. Exclude physics catch-up performed before an event.
+function accountInput(fn){
+  return function(e){
+    if(!prefs.frameGraph||!running)return fn(e);
+    const before=cpuCost,t=performance.now();
+    fn(e);
+    if(running)inputCost+=Math.max(0,performance.now()-t-(cpuCost-before));
+  };
 }
 function keyDown(e){
   if(!ready||e.metaKey||e.altKey)return;
   const k=e.code==='Numpad2'?'Digit2':e.code==='Numpad3'?'Digit3':e.code==='Numpad1'?'Digit1':e.code;
+  if(!$('archive').hidden){if(k==='Escape'){e.preventDefault();$('closeLog').click()}return}
   if(!$('prefs').hidden){
     if(k==='Escape'){e.preventDefault();ui.settings(false)}
     if(k==='Enter'&&e.target?.tagName==='INPUT'){e.preventDefault();e.target.blur();ui.settings(false)}
@@ -245,7 +263,7 @@ function release(e){
   advanceInput(e);
   game.input.shoot=false;edgeX=edgeY=0;
 }
-function look(e){
+function look(e,now){
   if(!running||game.ended||!live()||free&&dragging)return;
   if(free){
     if(firstMotion){firstMotion=false;return}
@@ -254,7 +272,7 @@ function look(e){
   }
   const x=e.movementX||0,y=e.movementY||0;
   if(!x&&!y)return;
-  advanceInput(e,true);
+  advanceInput(e,true,now);
   turnView(game.player,x,y,prefs,display);
 }
 // Prefer one stream for the lifetime of this lock, even across round resets.
@@ -264,9 +282,10 @@ function rawMotion(e){
   if(hostLocked||pointerSource!=='raw'||!running||!owned()||e.pointerType!=='mouse'||game.ended)return;
   const samples=e.getCoalescedEvents?.();
   if(samples?.length>1){
+    const now=performance.now();
     for(const sample of samples){
       if(!sample.movementX&&!sample.movementY)continue;
-      rawPackets=true;look(sample);
+      rawPackets=true;look(sample,now);
     }
   }else if(e.movementX||e.movementY){
     rawPackets=true;look(e);
@@ -298,8 +317,10 @@ function frame(time){
   advance(now);
   const paint=running||refresh||mode==='menu'&&now-lastPaint>=31;
   if(paint){
+    const drawStart=prefs.frameGraph&&running?performance.now():0;
     display.render(game,mode,running?dt:Math.min((now-lastPaint)/1000,.1),now*.001,prefs);
     if(running)ui.render();
+    if(drawStart){meter.cost(cpuCost,game.aiCost||0,performance.now()-drawStart,inputCost);inputCost=cpuCost=game.aiCost=0}
     if(prefs.inputMeter&&running&&sampleAt){
       const end=performance.now(),label=timing.add(sampleWait,end-sampleAt,end);
       sampleAt=0;
@@ -331,6 +352,7 @@ function input(){
           if(!asking){host.postMessage('release');return}
           asking=false;metalPlaying=true;hostLocked=true;running=false;game.nativeRestart=false;
           setMode('locked');document.activeElement?.blur?.();break;
+        case 'saveRound':saveRound(a);break;
         case 'metalPause':{
           metalPlaying=false;hostLocked=false;asking=false;running=false;epoch++;
           if(a?.player){
@@ -366,16 +388,16 @@ function input(){
   document.addEventListener('webkitpointerlockchange',syncLock);
   document.addEventListener('fullscreenchange',fullscreenChanged);
   document.addEventListener('webkitfullscreenchange',fullscreenChanged);
-  if('onpointerrawupdate' in window)document.addEventListener('pointerrawupdate',rawMotion,{passive:true});
-  document.addEventListener('mousemove',e=>{
+  if('onpointerrawupdate' in window)document.addEventListener('pointerrawupdate',accountInput(rawMotion),{passive:true});
+  document.addEventListener('mousemove',accountInput(e=>{
     if(!hostLocked&&(!rawPackets||!owned()))look(e);
-  },{passive:true});
-  window.addEventListener('wheel',wheel,{passive:false});
+  }),{passive:true});
+  window.addEventListener('wheel',accountInput(wheel),{passive:false});
   canvas.addEventListener('mouseleave',()=>{edgeX=edgeY=0;if(free){firstMotion=true;game.input.shoot=false}});
-  window.addEventListener('mousedown',press);
-  window.addEventListener('mouseup',release);
-  window.addEventListener('keydown',keyDown);
-  window.addEventListener('keyup',keyUp);
+  window.addEventListener('mousedown',accountInput(press));
+  window.addEventListener('mouseup',accountInput(release));
+  window.addEventListener('keydown',accountInput(keyDown));
+  window.addEventListener('keyup',accountInput(keyUp));
   window.addEventListener('contextmenu',e=>{if(live())e.preventDefault()});
   window.addEventListener('resize',()=>{display.resize();refresh=true});
   window.addEventListener('blur',pause);

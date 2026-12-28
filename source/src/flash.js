@@ -26,13 +26,15 @@ export function drillStart(side,rng,central,skip){
   const choices=active.filter(i=>i!==skip);
   return choices[Math.floor(rng()*choices.length)];
 }
-export function makeDrill(g,rng){
-  const side=g.flashSide,idx=Math.floor(rng()*3),exit=exits[idx];
+export function makeDrill(g,rng,prior=-1){
+  const side=g.flashSide,idx=prior<0?Math.floor(rng()*3):(prior+1+Math.floor(rng()*2))%3,exit=exits[idx];
+  const type=!g.advanced||prior>=0?'normal':['normal','dry','fake','delay','double'][Math.floor(rng()*5)];
+  const real=type!=='dry'&&type!=='fake';
   const world=([x,z])=>({x:side*x,z});
   const delay=g.flashRandom?.85+rng()*1.5:.3+rng()*.62;
-  return {side,idx,portal:exit.name,spawn:world(exit.start),path:exit.path.map(world),
+  return {side,idx,type,real,index:prior<0?0:1,lockMS:null,portal:exit.name,spawn:world(exit.start),path:exit.path.map(world),
     arc:exit.arc.map(world),delay,cast:g.flashRandom?delay:null,phase:'waiting',pop:null,
-    emerge:.064+.07*rng(),spot:null,wasFacing:false,turned:null,margin:null,dodged:false,blind:0,peak:0,angle:0,
+    emerge:type==='delay'?.42+.45*rng():.064+.07*rng(),spot:null,wasFacing:false,turned:null,margin:null,dodged:false,blind:0,peak:0,angle:0,
     covered:false,visibleAt:null,killMS:null,returnMS:null};
 }
 export function orbAt(d,t){
@@ -52,14 +54,17 @@ export function viewAngle(p,s){
   return Math.acos(clamp(dot,-1,1))/DEG;
 }
 export function updateDrill(g){
-  const d=g.duel,p=g.player,b=g.bots[0],t=g.clock;
+  const d=g.duel,p=g.player,b=g.bots[d.index],t=g.clock;
   if(d.phase==='waiting'){
     if(d.cast===null&&inLane(g))d.cast=t+d.delay;
     if(d.cast===null||t+1e-9<d.cast)return;
-    d.phase='flight';d.cast=t;d.spot=orbAt(d,1);
-    g.emit('cast',d.arc[0]);
+    if(d.type==='dry'){d.phase='pop';d.pop=t;d.emerge=0}
+    else{
+      d.phase='flight';d.cast=t;d.spot=orbAt(d,1);g.emit('cast',d.arc[0]);
+    }
   }
   if(d.phase==='flight'){
+    if(!d.real){if(t<d.cast+.28)return;d.phase='pop';d.pop=t;d.emerge=.18;return}
     const look=viewAngle(p,d.spot);
     // A turn must cross the scoring boundary during flight. Starting at
     // 70–89 degrees reduces exposure, but holding there earns no dodge.
@@ -75,14 +80,23 @@ export function updateDrill(g){
     g.stats.flashes++;if(d.dodged)g.stats.dodges++;if(d.covered)g.stats.covered++;
     g.emit('pop',d.spot,d.blind,d.peak);
   }
-  if(d.returnMS==null&&d.dodged&&Math.abs(wrap(angle(p,b)-p.yaw))<20*DEG&&Math.abs(p.pitch)<.35)
+  // Centre the corridor independently of the hidden opponent.
+  if(d.returnMS==null&&d.dodged&&Math.abs(wrap(angle(p,d.spot)-p.yaw))<20*DEG&&Math.abs(p.pitch)<.35)
     d.returnMS=Math.round((t-d.pop)*1000);
   if(d.phase==='pop'&&t+1e-9>=d.pop+d.emerge){
     d.phase='peek';b.hidden=false;
   }
   if(d.phase==='peek'||d.phase==='fight'){
-    if(d.visibleAt==null&&canSee(b,eye(b),p,eye(p)))d.visibleAt=t;
+    checkLock(g);
   }
+}
+export function checkLock(g){
+  const d=g.duel,p=g.player,t=g.clock,b=g.bots[d.index];
+  if(d.lockMS!=null||b.hidden||!b.hp||!canSee(b,eye(b),p,eye(p)))return;
+  if(d.visibleAt==null)d.visibleAt=t;
+  const r=dist(p,b),yaw=p.yaw+(p.zoom?p.rx:p.camX),pitch=p.pitch+(p.zoom?p.ry:p.camY-p.hurt*.003);
+  if(flashOpacity(d,t)<.95&&Math.abs(wrap(angle(p,b)-yaw))<=Math.atan2(.24,r)&&
+    Math.abs(Math.tan(pitch)*r+eye(p)-eye(b)+.2)<.36)d.lockMS=Math.round((t-d.visibleAt)*1000);
 }
 export function flashOpacity(d,t){
   if(!d?.blind||d.pop==null||t<d.pop||t>=d.pop+d.blind)return 0;
@@ -96,16 +110,18 @@ export function drillHint(g){
   if(!d||g.ended)return '';
   if(g.freeze)return '背闪后击杀  ·  每轮一人';
   if(d.cast===null)return '进入'+(d.side>0?'右':'左')+'侧走廊';
-  if(d.pop==null||g.clock-d.pop>1.38)return '';
+  if(d.pop==null||!d.real||g.clock-d.pop>1.38)return '';
   return d.dodged?'背闪成功  ·  回拉击杀':d.covered?'掩体挡闪':!d.wasFacing?'提前背身':'中闪 '+Math.round(d.blind*1000)+' ms';
 }
 export function drillReview(g){
   const d=g.duel;
   if(!d)return [];
   if(d.pop==null)return ['未出闪'];
+  if(!d.real)return [d.portal+' · '+(d.type==='dry'?'直接干拉':'假闪')+' · '+(d.killMS==null?'未击杀':'击杀 '+d.killMS+' ms'),'可见后锁定 '+(d.lockMS==null?'—':d.lockMS+' ms')];
   const result=d.covered?'遮挡':d.dodged?'背闪成功  ·  提前 '+d.margin+' ms':!d.wasFacing?'提前背身':'中闪 '+Math.round(d.blind*1000)+' ms';
   return [d.portal+'  ·  '+Math.floor(d.angle+1e-9)+'°  ·  '+result,
-    (d.dodged?'余闪 '+Math.round(d.blind*1000)+' ms  /  ':'')+'回拉 '+(d.returnMS==null?'—':d.returnMS+' ms')+'  /  击杀 '+(d.killMS==null?'—':d.killMS+' ms')];
+    (d.dodged?'余闪 '+Math.round(d.blind*1000)+' ms  /  ':'')+'回拉 '+(d.returnMS==null?'—':d.returnMS+' ms')+'  /  击杀 '+(d.killMS==null?'—':d.killMS+' ms'),
+    '可见后锁定 '+(d.lockMS==null?'—':d.lockMS+' ms')+(d.previous?'  ·  首个出口 '+d.previous.portal+' '+(d.previous.dodged?'成功':'中闪'):d.type==='delay'?'  ·  延迟拉出':'')];
 }
 // One camera projection and curve for WebGL and Metal, including both scope
 // zooms and stretch. Occlusion is evaluated per trail point, in world space.

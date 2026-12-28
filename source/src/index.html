@@ -64,7 +64,7 @@
   </div>
   <div id="reloading" hidden><span id="rTitle">换弹中</span><div><i id="rBar"></i></div></div>
   <div id="blind" hidden></div><div id="drillHint" hidden></div>
-  <div id="framePlot" hidden><div id="frameDetail"></div><canvas id="frames" width="480" height="82"></canvas></div>
+  <div id="framePlot" hidden><div id="frameDetail"></div><div id="costs"></div><canvas id="frames" width="480" height="82"></canvas></div>
   <div id="inputTime" hidden></div>
   <div id="end" hidden><div class="resultBox">
     <div class="resultHead"><strong id="result"></strong><span id="resultTime"></span></div>
@@ -82,7 +82,7 @@
       <button data-drill="2"><svg class="ic" viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5M4 15v5h5m6 0h5v-5"/><circle cx="12" cy="12" r="3.3"/></svg>专项训练</button>
       <button data-drill="1"><svg class="ic" viewBox="0 0 24 24"><path d="M13 2l-7 11h6l-1 9 7-12h-6zM3 5l2 2m14 10 2 2M2 17l2-1M20 7l2-1"/></svg>背闪训练</button>
     </div>
-    <nav><button id="soundBtn" title="静音" aria-label="静音"><svg class="ic"><use href="#sound"/></svg></button>
+    <nav><button id="openLog" title="训练档案" aria-label="训练档案"><svg class="ic" viewBox="0 0 24 24"><path d="M3 4v16h18M8 16v-5m5 5V5m5 11V8"/></svg><span>档案</span></button><button id="soundBtn" title="静音" aria-label="静音"><svg class="ic"><use href="#sound"/></svg></button>
     <button id="fullBtn" title="全屏" aria-label="全屏"><svg class="ic"><use href="#expand"/></svg></button>
     <button id="settingsBtn" title="训练设置"><svg class="ic"><use href="#cog"/></svg><span>设置</span></button></nav>
   </header>
@@ -130,6 +130,7 @@
     <svg id="laneMap" viewBox="0 0 270 192" aria-hidden="true"></svg>
     <strong id="briefTitle">背闪后回拉击杀</strong>
     <p id="drillRule"></p>
+    <button id="variant" hidden></button>
   </aside>
   <footer>
     <div class="bindings">
@@ -138,6 +139,24 @@
     <div class="location"><svg class="ic"><use href="#pin"/></svg><span>01 号仓库 · 1.5 白箱</span></div>
   </footer>
 </section>
+<div class="panelBg" id="archive" hidden>
+  <article role="dialog" aria-modal="true" aria-label="个人训练档案" class="panel logPanel">
+    <div class="panelHeader"><h2>训练档案</h2><button id="closeLog" aria-label="关闭档案"><svg class="ic"><use href="#close"/></svg></button></div>
+    <div class="reportToolbar"><div id="ranges"><button data-span="7">7 天</button><button data-span="30">30 天</button><button data-span="0">全部</button></div>
+    <select id="reportMode" aria-label="按训练项目筛选"><option value="">全部项目</option></select></div>
+    <div class="logBody">
+      <div id="emptyLog"><svg viewBox="0 0 64 64" class="ic"><path d="M8 9v46h48M20 45V30m13 15V13m13 32V23"/></svg><strong>这段时间还没有训练记录</strong><p>完成对枪、急停、转火、甩狙或背闪后，在这里查看变化。</p></div>
+      <div id="logCharts">
+        <div class="logTitle"><strong id="reportTotal"></strong><span id="compare"></span></div>
+        <div id="logCells"></div>
+        <div id="stopDist"><div class="logTitle"><strong>急停开枪分布 · ms</strong><span id="misreads"></span></div><div id="byTiming"></div></div>
+        <div class="logTitle"><strong>最近 30 个训练日</strong><span id="dateRange"></span></div>
+        <div id="byDate"></div>
+      </div>
+    </div>
+    <p id="archiveInfo"></p>
+  </article>
+</div>
 <div class="panelBg" id="prefs" hidden>
   <article class="panel" role="dialog" aria-modal="true" aria-label="训练设置">
     <div class="panelHeader"><h2>训练设置</h2><button id="dismiss" aria-label="关闭设置" title="关闭设置"><svg class="ic"><use href="#close"/></svg></button></div>
@@ -151,13 +170,16 @@
         <div class="profileFiles"><button id="exportProfile">导出当前配置</button><button id="importProfile">导入 JSON</button><input id="profileFile" type="file" hidden accept=".json,application/json"></div>
         <p>同名保存会更新本地配置。应用或导入会开启新回合，保留个人最佳和自选枪声。</p>
       </details>
+      <div class="setrow"><label for="prep">回合准备时间</label><select id="prep"><option value="0">0 秒</option><option value="1">1 秒</option><option value="2">2 秒</option><option value="3">3 秒</option></select></div>
+      <label class="setrow ammoMode">进阶背闪<span>混入假闪、干拉、延迟和连续两轮真闪</span><input type="checkbox" id="advancedFlash"></label>
+      <label class="setrow ammoMode">急停连射<span>急停专项用 AK，六发内命中三枪</span><input type="checkbox" id="stopBurst"></label>
       <div class="setrow"><label for="behavior">机器人打法</label><select id="behavior"><option value="0">正常拉枪</option><option value="1">主动前压</option><option value="2">原地架点</option></select></div>
       <label class="setrow ammoMode">仅爆头<span>双方只有击中头部才造成伤害</span><input type="checkbox" id="headOnly"></label>
       <div class="setrow"><label for="sensitivity">鼠标灵敏度</label><div class="slider"><input id="sensitivity" type="range" min="0.05" max="5" step="0.01"><input type="number" aria-label="灵敏度数值" id="sensNumber" min="0.01" max="15" step="0.01" value="1.20"></div></div>
       <div class="setrow dpiRow"><label for="dpi">鼠标 DPI</label><input id="dpi" type="number" min="50" max="100000" step="1" title="仅换算，不会改动鼠标设置"><output id="calibration" for="dpi sensNumber"></output></div>
       <label class="setrow ammoMode rawRow" title="直接读取鼠标位移，绕过系统指针加速。更改后在开始或继续训练时生效。">原始输入<span id="rawState" role="status">绕过系统鼠标加速</span><input type="checkbox" id="rawInput" aria-label="原始输入" aria-describedby="rawState" checked></label>
-      <label class="setrow ammoMode">帧时间图<span>0.1% Low 和最近三次 25 ms 以上卡顿</span><input type="checkbox" id="frameGraph"></label>
-      <label class="setrow ammoMode">输入耗时<span>显示输入等待和提交耗时</span><input type="checkbox" id="inputMeter"></label>
+      <label class="setrow ammoMode">帧时间图<span>物理、AI、渲染和输入耗时，0.1% Low 与卡顿</span><input type="checkbox" id="frameGraph"></label>
+      <label class="setrow ammoMode">输入耗时<span>移动到提交 · 平均值与 P95、P99</span><input type="checkbox" id="inputMeter"></label>
       <label class="setrow ammoMode">暗色闪光<span>用深色遮挡画面，致盲时长相同</span><input type="checkbox" id="dimFlash"></label>
       <details id="scopeOptions">
         <summary>AWP 开镜灵敏度<span id="scopeValues"></span></summary>

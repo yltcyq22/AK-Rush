@@ -1,0 +1,86 @@
+// One compact aggregate per local calendar day and drill. No input paths,
+// imported settings, sounds or user identifiers are persisted here.
+const prefix='akRush.days.v1.';
+const modes={duel:'对枪',stop:'急停首发',burst:'急停连射',transfer:'转火',scope:'开镜甩狙',blind:'盲狙',flash:'经典背闪',mixed:'进阶背闪'};
+const $=id=>document.getElementById(id);
+const day=t=>t.getFullYear()+'-'+String(t.getMonth()+1).padStart(2,'0')+'-'+String(t.getDate()).padStart(2,'0');
+const ago=(t,n)=>day(new Date(t.getFullYear(),t.getMonth(),t.getDate()-n));
+function add(dest,m){
+  for(const k in m)if(Number.isFinite(m[k])&&/^[a-zA-Z][a-zA-Z0-9]*$/.test(k))dest[k]=(Number(dest[k])||0)+m[k];
+  return dest;
+}
+let failed=false;
+export function saveRound(record,now=new Date()){
+  if(!record||!Object.hasOwn(modes,record.mode))return;
+  try{
+    const key=prefix+day(now),data=JSON.parse(localStorage.getItem(key)||'{}');
+    add(data[record.mode]??={},record.m);
+    localStorage.setItem(key,JSON.stringify(data));
+    return true;
+  }catch{failed=true;return false}
+}
+export function readDays(){
+  const days=[];
+  try{
+    for(let i=0;i<localStorage.length;i++){
+      const k=localStorage.key(i);if(!k?.startsWith(prefix))continue;
+      try{days.push([k.slice(prefix.length),JSON.parse(localStorage.getItem(k))])}catch{failed=true}
+    }
+  }catch{failed=true}
+  return days.sort(([a],[b])=>a.localeCompare(b));
+}
+export function summarize(days,span,mode,now=new Date()){
+  const curr={},prev={},trend=[];
+  const today=day(now),start=span?ago(now,span-1):'',past=span?ago(now,span*2-1):'';
+  for(const [date,groups] of days){
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||!groups)continue;
+    if(date>today||date<past)continue;
+    const m={};
+    for(const id in modes)if(!mode||id===mode)add(m,groups[id]||{});
+    if(!m.rounds)continue;
+    if(date<start)add(prev,m);else{add(curr,m);trend.push([date,m])}
+  }
+  return {curr,prev,trend};
+}
+const rows=[
+  ['胜率','wins','rounds','%'],['首发命中率','openHits','first','%'],['爆头率','hs','kills','%'],['首枪反应','reactionMS','reactions','ms',true],
+  ['左拉急停','leftReady','left','%'],['右拉急停','rightReady','right','%'],['小身位','shortReady','short','%'],['大身位','wideReady','wide','%'],
+  ['连续 AD','chainReady','chain','%'],['停稳命中','stopsHit','stops','%'],['甩狙首中','flickMS','flicks','ms',true],['开镜至开火','scopeMS','scopedShots','ms',true],
+  ['横向过甩','overSum','flicks','°',true],['平均回拉','corrections','flicks','次',true],['背闪成功率','dodges','flashes','%'],
+  ['背闪角度','angleSum','flashes','°'],['平均余闪','blindSum','flashes','ms',true],['背闪回正','returnSum','returns','ms',true],
+  ['露头至锁定','lockSum','locks','ms',true],['出闪后击杀','flashKillMS','flashKills','ms',true]
+];
+function ratio(m,a,b,u){return m[b]?+( ((m[a]||0)/m[b])*(u==='%'?100:1)).toFixed(u==='ms'?0:1):null}
+export function bindDiary(){
+  const modal=$('archive'),select=$('reportMode');
+  for(const [id,label] of Object.entries(modes))select.add(new Option(label,id));
+  let span=7;
+  function render(){
+    const {curr:m,prev,trend}=summarize(readDays(),span,select.value);
+    for(const b of $('ranges').children)b.setAttribute('aria-pressed',String(+b.dataset.span===span));
+    $('reportTotal').textContent=(m.rounds||0)+' 局   /   '+(m.kills||0)+' 击杀   /   '+trend.length+' 天';
+    $('compare').textContent=span?'与此前 '+span+' 天对比，比例变化用百分点表示':'全部本地训练记录';
+    $('emptyLog').hidden=!!m.rounds;
+    $('logCharts').hidden=!m.rounds;
+    $('archiveInfo').textContent=failed?'本机存储不可用或已满，部分记录未保存。':'按本地日期汇总已结束的回合，死亡重练和压枪专项除外。';
+    if(!m.rounds)return;
+    $('logCells').innerHTML=rows.filter(([,a,b])=>m[b]).map(([label,a,b,unit,lower])=>{
+      const n=ratio(m,a,b,unit),before=ratio(prev,a,b,unit);
+      const diff=before==null?null:+(n-before).toFixed(1);
+      const change=diff==null?'':(diff>0?'+':'')+diff+(unit==='%'?' pp':unit);
+      return '<div><span>'+label+'</span><strong>'+n+'<small>'+unit+'</small></strong><em class="'+(!diff?'':(diff<0)===!!lower?'up':'down')+'">'+change+'</em></div>';
+    }).join('');
+    const series=trend.slice(-30),max=Math.max(...series.map(([,d])=>d.rounds));
+    $('byDate').innerHTML=series.map(([date,d])=>'<div title="'+date+' · '+d.rounds+' 局"><i style="height:'+Math.max(3,Math.round(100*d.rounds/max))+'%"></i></div>').join('');
+    $('dateRange').textContent=series[0][0]+' — '+series.at(-1)[0]+' · 单日最高 '+max+' 局';
+    $('stopDist').hidden=!m.stops;
+    const bins=[['提前 >30','early30'],['提前 1–30','early'],['0–30','perfect'],['31–100','ready'],['晚于 100','late'],['未停稳','unsettled']];
+    $('byTiming').innerHTML=bins.map(([l,k])=>'<div><b>'+(m[k]||0)+'</b><i style="width:'+100*(m[k]||0)/m.stops+'%"></i><span>'+l+'</span></div>').join('');
+    $('misreads').textContent='停稳但瞄偏 '+(m.aimMiss||0)+' 次 · 瞄准但时机不对 '+(m.stopMiss||0)+' 次 · 停稳瞄准仍未中 '+(m.centerMiss||0)+' 次';
+  }
+  select.onchange=render;
+  for(const b of $('ranges').children)b.onclick=()=>{span=+b.dataset.span;render()};
+  $('openLog').onclick=()=>{render();modal.hidden=false;$('front').inert=true;$('closeLog').focus({preventScroll:true})};
+  $('closeLog').onclick=()=>{modal.hidden=true;$('front').inert=false;$('openLog').focus({preventScroll:true})};
+  modal.onclick=e=>{if(e.target===modal)$('closeLog').click()};
+}

@@ -375,7 +375,7 @@ select#behavior{width:152px;text-align:left;padding:0 12px;cursor:pointer}
 #calibration{margin-left:auto;width:auto;color:var(--gold);font-size:13px;font-weight:650;white-space:pre;background:none;border:0}
 .fixedDrill #difficulty,.fixedDrill .modeLabel{display:none}
 .fixedDrill #start{margin-top:3.2vh}
-#framePlot{position:absolute;top:9.2%;left:var(--edge);width:min(29vw,308px);background:#0e1723cf;color:#d9edf5;padding:8px 10px 5px;border-radius:3px;font:12px monospace}
+#framePlot{position:absolute;top:9.2%;left:var(--edge);width:min(32vw,334px);background:#0e1723cf;color:#d9edf5;padding:8px 10px 5px;border-radius:3px;font:12px monospace}
 #frames{width:100%;height:44px;display:block}
 #frameDetail{font-size:clamp(9px,1vw,12px);white-space:normal;line-height:1.45;overflow-wrap:anywhere}
 .hud:has(#end:not([hidden])) #scoreTop,.hud:has(#end:not([hidden])) #framePlot{display:none}
@@ -389,3 +389,57 @@ select#behavior{width:152px;text-align:left;padding:0 12px;cursor:pointer}
 @media(max-height:680px){#duelResult{font-size:12px;line-height:1.4;margin:4px 0}.resultBox{margin-top:0}#brakeResult,#wallResult{margin-bottom:5px}#nextLabel{font-size:12px}}
 @media(max-height:540px){.resultBox{max-width:96vw;padding:9px 18px}#analysis{padding:4px 0 7px}#plot{width:min(28vh,166px)}#plotKey{font-size:11px;line-height:1.32}#plotKey div:first-child{font-size:13px}#resultStats{margin:5px 0;padding-top:4px}#drillHint{top:21%}}
 
+
+/* Training history and drill variants */
+#variant{margin-top:13px;width:100%;min-height:34px;border:1px solid #8195a650;border-radius:4px;font-size:13px;color:#e9eff5}
+#variant:hover,#variant[aria-pressed=true]{border-color:#ffc24696;background:#ffbe401a;color:var(--gold)}
+#variant:before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor}
+#costs{font-size:11px;line-height:1.45;color:#79dbcc;text-wrap:balance}
+#inputTime{max-width:94vw;font-size:clamp(10px,1vw,12px)}
+.logPanel{width:min(800px,92vw);padding-inline:clamp(18px,3vw,36px);font-variant-numeric:tabular-nums}
+#closeLog{width:34px;height:34px;border:1px solid #ffffff40;border-radius:5px}
+#closeLog:hover{color:var(--gold)}
+.reportToolbar,.logTitle,#ranges{display:flex;align-items:center}
+.reportToolbar,.logTitle{justify-content:space-between;gap:12px}
+.reportToolbar{padding:16px 0}
+#ranges{background:#0c141dc9;padding:3px;border-radius:5px}
+#ranges button{font-size:14px;font-weight:650;padding:7px clamp(8px,2vw,22px);color:#c0ccd7;border-radius:3px;white-space:nowrap}
+#ranges [aria-pressed=true]{background:var(--gold);color:#13202b}
+#reportMode{width:120px;font-size:14px;text-align:left;color:white}
+.logBody{overflow:auto;min-height:0;padding-right:6px}
+#emptyLog{display:grid;justify-items:center;align-content:center;gap:13px;min-height:min(300px,37vh);color:#eff5f8;text-align:center}
+#emptyLog .ic{width:48px;height:48px;color:var(--gold);stroke-width:3}
+#emptyLog strong{font-size:19px}
+#emptyLog p,#archiveInfo,.logTitle span{font-size:12px;color:#acbecd}
+#archiveInfo{padding:16px 0 20px;border-top:1px solid #fff2}
+.logTitle{margin:10px 0;font-size:15px}
+.logTitle span{text-align:right}
+#logCells{display:grid;grid-template-columns:repeat(4,1fr);gap:7px;margin-bottom:19px}
+#logCells div{background:#0c151fbf;padding:11px 13px;border-radius:4px}
+#logCells span,#byTiming span{display:block;font-size:12px;color:#bbcad6}
+#logCells strong{font:700 26px Figures,sans-serif;display:inline-block;margin-top:6px}
+#logCells small{font:500 12px sans-serif;margin-left:4px;color:#cad9e5}
+#logCells em{display:block;font:12px sans-serif;color:#adbdca}
+#logCells .up{color:#79e1be}#logCells .down{color:#ff946e}
+#byDate,#byTiming{display:flex;gap:6px;margin:13px 0 22px}
+#byTiming div{flex:1;text-align:center}
+#byTiming i{display:block;height:5px;margin:6px auto;background:#ffa06a}
+#byTiming div:nth-child(3) i,#byTiming div:nth-child(4) i{background:#67dbbe}
+#byDate{height:76px;align-items:flex-end;border-bottom:1px solid #869aaa80;background:repeating-linear-gradient(0deg,#fff1 0 1px,transparent 1px 25px)}
+#byDate div{height:100%;flex:1;display:flex;align-items:flex-end;justify-content:center}
+#byDate i{display:block;width:min(100%,45px);background:var(--gold);border-radius:2px 2px 0 0}
+#byDate div:hover i{background:#81f1ce}
+@media(max-width:1160px){#openLog span,nav #settingsBtn span{display:none}nav #settingsBtn{padding:0 10px}}
+@media(max-width:900px){nav button,nav #settingsBtn{min-width:34px;height:35px;padding:0 7px}nav{gap:4px}#drills button{padding-inline:6px}#drills .ic{display:none}}
+@media(max-width:650px){#logCells{grid-template-columns:repeat(2,1fr)}#byTiming{display:grid;grid-template-columns:repeat(3,1fr)}#logCells strong{font-size:23px}.logTitle{align-items:start;flex-direction:column;gap:4px}}
+@media(max-width:465px){nav button,nav #settingsBtn{min-width:27px;padding:0 4px}nav .ic{width:16px}#reportMode{width:98px}.reportToolbar{gap:5px}}
+@media(max-height:820px){
+  .logPanel .panelHeader{padding:13px 0}
+  .reportToolbar,#archiveInfo{padding:11px 0}
+  #logCells div{padding:8px 11px}
+  #logCells strong{font-size:23px}
+  #byDate,#byTiming{margin:10px 0 16px}
+  #byDate{height:58px}
+}
+@media(max-height:650px){#variant{min-height:26px;margin-top:5px}#laneMap{max-height:23vh}#briefing p{font-size:12px;line-height:1.46}.logPanel .panelHeader{padding:8px 0}.reportToolbar,#archiveInfo{padding:7px 0}}
+@media(max-height:560px){.resultBox:has(#duelResult:not([hidden])) #plot{width:min(24vh,145px)}#plotKey{line-height:1.22}#plotKey div:nth-child(3){margin-bottom:2px}}

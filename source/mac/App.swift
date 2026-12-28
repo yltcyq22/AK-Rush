@@ -93,6 +93,12 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         let config=WKWebViewConfiguration()
         if panel != nil {
             config.userContentController.addUserScript(WKUserScript(source:"window.akMetal=true",injectionTime:.atDocumentStart,forMainFrameOnly:true))
+            panel?.loop.onSummary={ [weak self] json in
+                DispatchQueue.main.async{
+                    self?.web.callAsyncJavaScript("window.akHost('saveRound',JSON.parse(body))",
+                        arguments:["body":json],in:nil,in:.page,completionHandler:nil)
+                }
+            }
             panel?.loop.onError={ [weak self] in self?.lostRenderer() }
         }
         config.mediaTypesRequiringUserActionForPlayback = []
@@ -397,6 +403,7 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
                 print("READY",s)
                 if CommandLine.arguments.contains("--verify-input"){self.testMouseRoute()}
                 else if CommandLine.arguments.contains("--verify-buttons"){self.testScopeButtons()}
+                else if CommandLine.arguments.contains("--verify-diary"){self.testDiary()}
                 else if CommandLine.arguments.contains("--verify-practice"){self.testPractice()}
                 else if CommandLine.arguments.contains("--verify-flash"){self.testFlash()}
                 else{self.testRound()}
@@ -481,6 +488,42 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
                                 }
                             }
                         }
+                    }
+                }
+            }
+        }
+    }
+    private func testDiary(){
+        let begin="""
+        const q=s=>document.querySelector(s);
+        q('#prep').value='0';q('#prep').dispatchEvent(new Event('change'));
+        q('[data-level="2"]').click();
+        q('#frameGraph').click();q('#inputMeter').click();q('#start').click();true
+        """
+        func check(){
+            self.web.evaluateJavaScript("Object.keys(localStorage).some(k=>k.startsWith('akRush.days.v1.')&&JSON.parse(localStorage[k]).duel?.rounds>0)"){value,err in
+                if let err=err{print("FAIL storage",err);exit(93)}
+                if value as? Bool==true{
+                    self.releaseMouse()
+                    print("PASS native batched events, instant start and WebKit archive")
+                    exit(0)
+                }
+                DispatchQueue.main.asyncAfter(deadline:.now()+0.35){check()}
+            }
+        }
+        web.evaluateJavaScript(begin){_,err in
+            if let err=err{print("FAIL start",err);exit(94)}
+            DispatchQueue.main.asyncAfter(deadline:.now()+0.4){
+                guard self.captured,self.inMetal else{exit(95)}
+                for i in 0..<8000{self.panel?.loop.send("move",i%2==0 ? 2.0 : -2.0,0)}
+                self.testKey(2,true)
+                DispatchQueue.main.asyncAfter(deadline:.now()+1.28){
+                    self.testKey(2,false)
+                    self.panel?.loop.check{str,_ in
+                        guard let g=try? JSONSerialization.jsonObject(with:Data(str.utf8)) as? [String:Any],
+                              let p=g["player"] as? [String:Any],let yaw=p["yaw"] as? Double,
+                              abs(yaw)<0.000001,(g["clock"] as? Double ?? 0)>0 else{exit(96)}
+                        check()
                     }
                 }
             }

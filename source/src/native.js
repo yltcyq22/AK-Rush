@@ -1,3 +1,4 @@
+import {roundData} from './analysis.js';
 import {InputMeter,FrameMeter,recordCount,roundDelay} from './training.js';
 const meter=new FrameMeter(),timing=new InputMeter();
 import {Match,emptyInput} from './match.js';
@@ -28,9 +29,15 @@ function emit(type,a,b,c,d,passes,detail){
   if(type==='reset'){scene.clear();hud.clear();channels[0]=0;channels[1]=-1;channels[0]=1;sound.play('rack',.188,1.075);return}
   if(type==='shot')scene.shot(a,b,c,prefs.tracers,prefs.leftHand);
   hud.event(game,prefs,type,a,b,c,d,passes,detail);
+  if(type==='end'){
+    const record=roundData(game);
+    if(record)globalThis.pushSummary?.(JSON.stringify(record));
+  }
   sound.event(type,game.player,a,b,c,d);
 }
 const game=new Match(emit);
+game.stamp=()=>globalThis.frameClock?.()??Date.now();
+let cpuCost=0,inputCost=0;
 function read(){
   const i=game.input;
   i.s=+held.has('KeyD')- +held.has('KeyA');i.f=+held.has('KeyW')- +held.has('KeyS');
@@ -43,12 +50,16 @@ function restart(repeat=false){
 function advance(now){
   if(!active||now<=cursor)return;
   residual+=Math.min(.134,now-cursor);cursor=now;
+  if(residual+1e-10<STEP)return;
+  const start=prefs.frameGraph?game.stamp():0;
   while(residual+1e-10>=STEP){
     game.step();residual-=STEP;
     if(game.ended&&!game.pinned&&prefs.autoNext&&game.after>=roundDelay(game))restart('auto');
   }
+  if(start)cpuCost+=game.stamp()-start;
 }
 function begin(json,reset,newSession,now){
+  inputCost=cpuCost=game.aiCost=0;
   const prior=prefs;
   prefs=JSON.parse(json);sound.custom.awp=prefs.customAWP;sound.custom.rifle=prefs.customAK;
   prefs.viewMode=prefs.viewMode===0?0:1;
@@ -69,6 +80,12 @@ function begin(json,reset,newSession,now){
   return prefs.leanMode?mesh.leanCount:mesh.length/7;
 }
 function input(kind,x,y,time){
+  if(!prefs.frameGraph)return applyInput(kind,x,y,time);
+  const before=cpuCost,t=game.stamp();
+  applyInput(kind,x,y,time);
+  inputCost+=Math.max(0,game.stamp()-t-(cpuCost-before));
+}
+function applyInput(kind,x,y,time){
   if(!active)return;
   advance(time);
   if(kind==='move'){
@@ -100,22 +117,30 @@ function input(kind,x,y,time){
     read();
   }
 }
+const packets=new Float64Array(256*3);
+function motionBatch(n){
+  const before=cpuCost,t=prefs.frameGraph?game.stamp():0;
+  for(let i=0;i<n;i++)applyInput('move',packets[3*i],packets[3*i+1],packets[3*i+2]);
+  if(t)inputCost+=Math.max(0,game.stamp()-t-(cpuCost-before));
+}
 function tick(now,width,height,fps,wait,submit){
   setViewport(game,width/height,prefs.viewMode);
   if(prefs.inputMeter&&submit>0)timing.add(wait,submit,now*1000);
   advance(now);
+  const drawStart=prefs.frameGraph?game.stamp():0;
   scene.update(game.player,game.bots,width/height,clamp(now-previous,0,.134),now,prefs.leftHand,false,prefs.viewMode);
   commands.set(mesh.batches[scene.mask]);
   previous=now;
   const fpsText=prefs.fps||prefs.frameGraph?meter.tick(now*1000):'';
   const count=hud.paint(game,prefs,width,height,fpsText,scene.world,timing.label,meter);
+  if(drawStart){meter.cost(cpuCost,game.aiCost||0,game.stamp()-drawStart,inputCost);inputCost=cpuCost=game.aiCost=0}
   return count;
 }
 function state(stop=false){
   if(stop){active=false;held.clear();game.input=emptyInput()}
   const {clock,after,win,ended,level,stats,session,player,lastShot}=game;
-  return JSON.stringify({clock,freeze:game.freeze,retrying:game.retrying,drill:game.drill,duel:game.duel,death:game.death,summary:game.summary,lastBrake:game.lastBrake,pierce:game.pierce,pinned:game.pinned,after,win,ended,level,stats,session,player,lastShot,
+  return JSON.stringify({clock,metrics:game.metrics,flick:game.flick,freezeMax:game.freezeMax,freeze:game.freeze,retrying:game.retrying,drill:game.drill,duel:game.duel,death:game.death,summary:game.summary,lastBrake:game.lastBrake,pierce:game.pierce,pinned:game.pinned,after,win,ended,level,stats,session,player,lastShot,
     bots:game.bots.map(({ai,...rest})=>rest),best:prefs.best});
 }
-globalThis.core={start:begin,input,tick,state,mesh,commands,mats:scene.data,ui:hud.data,channels,
+globalThis.core={packets,motionBatch,start:begin,input,tick,state,mesh,commands,mats:scene.data,ui:hud.data,channels,
   clearSounds:()=>{channels[0]=0},best:()=>JSON.stringify(prefs.best)};

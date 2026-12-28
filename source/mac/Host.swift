@@ -33,9 +33,18 @@ final class Runner {
             #if VERIFY
             if track && event.kind=="move" {probeAt=event.stamp}
             #endif
-            renderer.core.input(event.kind,event.x,event.y,event.stamp)
+            if event.kind=="move",let dx=event.x as? Double{
+                renderer.core.appendMotion(dx,event.y,event.stamp)
+            }else{
+                renderer.core.flushMotion()
+                renderer.core.input(event.kind,event.x,event.y,event.stamp)
+            }
         }
+        renderer.core.flushMotion()
         batch.removeAll(keepingCapacity:true)
+    }
+    var onSummary:((String)->Void)?{
+        didSet {renderer.core.onSummary=onSummary}
     }
     var onError:(()->Void)?
     #if VERIFY

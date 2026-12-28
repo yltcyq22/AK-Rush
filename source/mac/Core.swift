@@ -10,6 +10,10 @@ enum ArenaError:Error {
 final class GameCore {
     let vm:JSContext
     let mesh:JSValue,commands:JSValue,matrices:JSValue,ui:JSValue,channels:JSValue
+    var onSummary:((String)->Void)?
+    private let packets:JSValue,motionBatch:JSValue
+    private var motionData=[Double](repeating:0,count:768)
+    private var used=0
     private let render:JSValue,start:JSValue,send:JSValue,state:JSValue,clear:JSValue
     var draws=[UInt32](repeating:0,count:32)
     let matrixBytes:Int
@@ -33,13 +37,21 @@ final class GameCore {
         context.evaluateScript(source)
         guard context.exception==nil,let obj=context.objectForKeyedSubscript("core"),obj.isObject else{throw ArenaError.broken(context.exception?.toString() ?? "No core")}
         mesh=obj.forProperty("mesh");commands=obj.forProperty("commands");matrices=obj.forProperty("mats");ui=obj.forProperty("ui");channels=obj.forProperty("channels")
+        packets=obj.forProperty("packets");motionBatch=obj.forProperty("motionBatch")
         start=obj.forProperty("start");send=obj.forProperty("input");state=obj.forProperty("state")
         render=obj.forProperty("tick");clear=obj.forProperty("clearSounds")
         let ref=context.jsGlobalContextRef
         meshBytes=JSObjectGetTypedArrayByteLength(ref,mesh.jsValueRef,nil)
         matrixBytes=JSObjectGetTypedArrayByteLength(ref,matrices.jsValueRef,nil)
         uiCapacity=JSObjectGetTypedArrayByteLength(ref,ui.jsValueRef,nil)
-        guard JSObjectGetTypedArrayByteLength(ref,commands.jsValueRef,nil)==128,meshBytes>0,meshBytes%84==0,matrixBytes>0,uiCapacity>=32768 else{throw ArenaError.broken("Unexpected geometry")}
+        let clock:@convention(block) ()->Double = { CACurrentMediaTime()*1000 }
+        let save:@convention(block) (String)->Void = { [weak self] body in
+            guard body.utf8.count<16384 else{return}
+            self?.onSummary?(body)
+        }
+        context.setObject(clock,forKeyedSubscript:"frameClock" as NSString)
+        context.setObject(save,forKeyedSubscript:"pushSummary" as NSString)
+        guard JSObjectGetTypedArrayByteLength(ref,packets.jsValueRef,nil)==768*8,JSObjectGetTypedArrayByteLength(ref,commands.jsValueRef,nil)==128,meshBytes>0,meshBytes%84==0,matrixBytes>0,uiCapacity>=32768 else{throw ArenaError.broken("Unexpected geometry")}
         vm.exceptionHandler={ [weak self] _,error in
             self?.failed=true
             NSLog("AK RUSH game error: %@",error?.toString() ?? "unknown")
@@ -52,6 +64,26 @@ final class GameCore {
         eventAt=0;submitMS=0
         let requested=Int(start.call(withArguments:[prefs,reset,newSession,time])?.toInt32() ?? 0)
         drawVertices=requested>0 && requested<=meshBytes/28 && requested%3==0 ? requested : meshBytes/28
+    }
+    // Batch the bridge crossing only. The JS loop replays every timestamp
+    // and delta in order, including reversals during a scope transition.
+    func appendMotion(_ x:Double,_ y:Double,_ time:Double){
+        motionData[used]=x;motionData[used+1]=y;motionData[used+2]=time
+        used+=3
+        if used==motionData.count{flushMotion()}
+    }
+    func flushMotion(){
+        guard used>0 else{return}
+        let count=used;used=0
+        guard let dst=JSObjectGetTypedArrayBytesPtr(vm.jsGlobalContextRef,packets.jsValueRef,nil) else{
+            for i in stride(from:0,to:count,by:3){input("move",motionData[i],motionData[i+1],motionData[i+2])}
+            return
+        }
+        motionData.withUnsafeBytes{dst.copyMemory(from:$0.baseAddress!,byteCount:count*8)}
+        if measure{
+            eventAt=motionData[count-1];received=max(0,(CACurrentMediaTime()-eventAt)*1000)
+        }
+        motionBatch.call(withArguments:[count/3])
     }
     func input(_ kind:String,_ x:Any,_ y:Double,_ time:Double){
         if measure && kind=="move" && time>0 {

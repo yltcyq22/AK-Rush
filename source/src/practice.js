@@ -17,12 +17,16 @@ export function startPractice(g,rng){
   g.origin={x:p.x,z:p.z};
   const far=kind===4&&rng()<.5;
   const line=[[4.45,-5.4],[9.93,-6.8],[5.25,-10.55],[9.7,-2.5]];
-  if(rng()<.5)line.reverse();
-  if(rng()<.5)line.push(...line.splice(0,2));
-  g.drill={side,active:0,next:0,miss:'',until:0,shots:0,dir:far?-1:1,target:0,wait:.24+rng()*.65};
+  if(kind===3){
+    for(let i=line.length-1;i>0;i--){
+      const j=Math.floor(rng()*(i+1));[line[i],line[j]]=[line[j],line[i]];
+    }
+    for(const mark of line){mark[0]+=(rng()-.5)*.42;mark[1]+=(rng()-.5)*.52}
+  }else{rng();rng()}
+  g.drill={side,burstHits:0,burstShots:0,burstUntil:-1,active:0,next:0,miss:'',until:0,shots:0,dir:far?-1:1,target:0,wait:.24+rng()*.65};
   for(const [i,b] of g.bots.entries()){
     const [u,z]=kind===3?line[i]:kind===4?[far?9.98:4.47,-6.1-rng()*4]:[6.8,-10.9728];
-    Object.assign(b,{x:side*u,z,yaw:Math.PI,hp:kind===2?10000:kind===4?100:1,hidden:i>0||kind===4});
+    Object.assign(b,{x:side*u,z,yaw:Math.PI,hp:kind===2?10000:kind===4?100:g.burst?3:1,hidden:i>0||kind===4});
     b.yaw=angle(b,p);
   }
 }
@@ -35,19 +39,35 @@ export function updatePractice(g){
     if(d.next&&t>=d.next){g.bots[d.active].hidden=false;d.next=0}
   }else if(kind===4&&t>=d.wait){
     const b=g.bots[0];b.hidden=false;b.yaw=angle(b,g.player);
+    if(d.pause>t){move(b,0,0,false,false,false,STEP,g.movementEvent);return}
+    if(d.change&&t>=d.change){
+      d.change=0;d.pause=t+.095+.18*g.peekRandom();
+      if(g.peekRandom()<.65){d.dir*=-1;d.target=0}
+      return;
+    }
     if(!d.target||d.dir*(b.x*d.side-d.target)>=0){
       if(d.target)d.dir*=-1;
       d.target=d.dir>0?8.3+g.peekRandom()*1.68:4.47+g.peekRandom()*1.53;
+      d.change=g.peekRandom()<.68?t+.29+g.peekRandom()*.44:0;
       b.pace=[.63,.86,1][g.level]*(.89+.11*g.peekRandom());
     }
     move(b,d.dir*d.side,0,false,false,false,STEP,g.movementEvent);
     b.z=Math.min(b.z,-5.6);
   }
 }
-export function practiceHit(g,first,ok,recover){
+export function practiceHit(g,first,ok,recover,hit,time){
   const d=g.drill,a=g.attempt;
   if(g.practice===1){
-    const pass=first&&a?.opposite&&a.reached&&!a.scored&&ok&&!recover&&g.clock-a.ready<=.10000001;
+    const pass=first&&a?.opposite&&a.reached&&!a.scored&&ok&&!recover&&time-a.ready<=.10000001;
+    if(g.burst){
+      if(pass){d.burstShots=0;d.burstHits=0;g.bots[0].hp=3}
+      if(pass||(!first&&time<=d.burstUntil&&d.burstShots<6)){
+        d.burstShots++;d.burstUntil=time+.13;
+        if(hit&&ok&&!recover)d.burstHits++;
+        if(d.burstShots===6&&d.burstHits<3){d.miss='连射不足三次命中 · 重新横拉';d.until=time+.65}
+        return ok&&!recover;
+      }
+    }
     if(!pass){
       d.miss=!a?.opposite||a.scored?'重新横拉急停':!a.reached?'开火过早':!first?'等待后坐恢复':'开火过晚';
       d.until=g.clock+.52;
@@ -59,8 +79,10 @@ export function practiceHit(g,first,ok,recover){
 export function practiceHint(g){
   const d=g.drill;
   if(g.ended)return '';
+  if(g.stopFeedback&&g.clock<g.feedbackUntil&&(!d||g.practice===1)&&!(g.burst&&g.clock<=d.burstUntil))return g.stopFeedback;
   if(!d)return g.retrying&&g.freeze?'死亡重练  ·  不计战绩':g.freeze&&g.checkpoint?'B  重练上次死亡':'';
   if(g.clock<d.until)return d.miss;
+  if(g.burst)return g.clock<=d.burstUntil?'急停连射 · '+d.burstShots+' / 6 发 · 命中 '+d.burstHits+' / 3':'横拉急停 · 六发内连中三枪';
   if(g.practice===1)return (d.side<0?'A 左拉 · D 急停':'D 右拉 · A 急停')+'  /  首发命中';
   if(g.practice===2)return 'AK 压枪  ·  '+g.stats.shots+' / 30  ·  命中 '+g.stats.hits;
   if(g.practice===3)return '连续转火  ·  '+g.stats.kills+' / 4';
@@ -83,7 +105,7 @@ export function describeDeath(g,b,zone){
   const error=entry?.error,offset=entry?.shot?.offset;
   const issues=[];
   if(!entry)issues.push('对手在视野外');
-  else if(!shot)issues.push('未开火');
+  else if(!shot)issues.push('未向该目标开火');
   else{
     if(offset<0)issues.push('急停未完成');
     else if(!shot.ground)issues.push('空中开火');
@@ -102,7 +124,7 @@ export function describeDeath(g,b,zone){
 
 // Keep approximately 2 s at 10 Hz. Reuse the same buffers and replay PRNG
 // positions. No framebuffer, audio buffers or unbounded shot history is copied.
-const fields=['clock','player','bots','duel','lanes','contacts','origin','stats','lastKill','lastShot','lastBrake','attempt','pierce','lastNoise','noiseTime','peekX','peekZ','roundSeed','central','skipStart','startIndex'];
+const fields=['metrics','strafe','lastTurn','pendingStop','feedbackUntil','stopFeedback','clock','player','bots','duel','lanes','contacts','origin','stats','lastKill','lastShot','lastBrake','attempt','pierce','lastNoise','noiseTime','peekX','peekZ','roundSeed','central','skipStart','startIndex'];
 const streams=['rng','botRandom','aiRandom','peekRandom'];
 function copy(v,out){
   if(!v||typeof v!=='object')return v;
@@ -140,6 +162,7 @@ export class History{
     for(const k of fields)g[k]=copy(s[k]);
     for(const k of streams)g[k]=randomStream(s[k]);
     g.actors=[g.player,...g.bots];
+    if(g.pendingStop&&g.attempt?.start===g.pendingStop.start)g.pendingStop=g.attempt;
     g.lastEnemy=null;g.previousRound=null;
     if(g.attempt?.early&&g.attempt.early.time===g.lastShot?.time)g.attempt.early=g.lastShot;
     if(g.attempt?.early)for(const entry of g.contacts){
