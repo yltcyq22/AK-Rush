@@ -1,4 +1,5 @@
 import {beginPlan,planOptions} from './plan.js';
+import {BALL_BASE} from './balls.js';
 import {roundData} from './analysis.js';
 import {InputMeter,FrameMeter,recordCount,roundDelay} from './training.js';
 const meter=new FrameMeter(),timing=new InputMeter();
@@ -10,7 +11,7 @@ import {STEP,turnView} from './physics.js';
 import {HUD} from './nativeHUD.js';
 import {crossShape,setViewport} from './view.js';
 
-const mesh=vertices(),commands=new Uint32Array(32);
+const mesh=vertices(true),commands=new Uint32Array(32);
 const scene=new FlatScene(),sound=new Sound(),hud=new HUD();
 const channels=new Float32Array(1+7*96);
 let prefs={},started=false,previous=0,cursor=0,residual=0,active=false;
@@ -27,7 +28,7 @@ sound.cancelReload=()=>{
 };
 function emit(type,a,b,c,d,passes,detail){
   if(!started)return;
-  if(type==='reset'){scene.clear();hud.clear();channels[0]=0;channels[1]=-1;channels[0]=1;sound.play('rack',.188,1.075);return}
+  if(type==='reset'){scene.clear();hud.clear();channels[0]=0;channels[1]=-1;channels[0]=1;if(!game.ballMode)sound.play('rack',.188,1.075);return}
   if(type==='shot')scene.shot(a,b,c,prefs.tracers,prefs.leftHand);
   hud.event(game,prefs,type,a,b,c,d,passes,detail);
   if(type==='end'){
@@ -78,13 +79,14 @@ function begin(json,reset,newSession,now){
   prefs.best??=[];
   if(prior.best)for(let j=0;j<recordCount;j++){
     const t=+prior.best[j];
+    if(j>=BALL_BASE){if(t>(prefs.best[j]||0))prefs.best[j]=t;continue}
     if(t>0&&(!prefs.best[j]||t<prefs.best[j]))prefs.best[j]=t;
   }
   cursor=previous=now;residual=0;active=true;held.clear();game.input=emptyInput();
   hud.tab=false;
   started=true;channels[0]=0;
   if(reset||game.ended)restart(prefs.manualStart?'manual':false);
-  return prefs.leanMode?mesh.leanCount:mesh.length/7;
+  return prefs.leanMode&&!game.ballMode?mesh.leanCount:mesh.length/7;
 }
 function input(kind,x,y,time){
   if(!prefs.frameGraph)return applyInput(kind,x,y,time);
@@ -152,7 +154,7 @@ function tick(now,width,height,fps,wait,submit,gpuMS=0){
 function state(stop=false){
   if(stop){active=false;held.clear();game.input=emptyInput()}
   const {clock,after,win,ended,level,stats,session,player,lastShot}=game;
-  return JSON.stringify({clock,practice:game.practice,flashMode:game.flashMode,loopFlash:game.loopFlash,advanced:game.advanced,burst:game.burst,count:game.count,primary:game.primary,plan:game.plan,playing:game.tape.playing,metrics:game.metrics,flick:game.flick,freezeMax:game.freezeMax,freeze:game.freeze,retrying:game.retrying,drill:game.drill,duel:game.duel,death:game.death,summary:game.summary,lastBrake:game.lastBrake,pierce:game.pierce,pinned:game.pinned,after,win,ended,level,stats,session,player,lastShot,
+  return JSON.stringify({clock,ballMode:game.ballMode,ballStop:game.ballStop,ballSize:game.ballSize,ballCount:game.ballCount,practice:game.practice,flashMode:game.flashMode,loopFlash:game.loopFlash,advanced:game.advanced,burst:game.burst,count:game.count,primary:game.primary,plan:game.plan,playing:game.tape.playing,metrics:game.metrics,flick:game.flick,freezeMax:game.freezeMax,freeze:game.freeze,retrying:game.retrying,drill:game.drill,duel:game.duel,death:game.death,summary:game.summary,lastBrake:game.lastBrake,pierce:game.pierce,pinned:game.pinned,after,win,ended,level,stats,session,player,lastShot,
     bots:game.bots.map(({ai,...rest})=>rest),best:prefs.best});
 }
 globalThis.core={packets,motionBatch,start:begin,input,tick,state,mesh,commands,mats:scene.data,ui:hud.data,channels,

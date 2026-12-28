@@ -1,3 +1,4 @@
+import {ballValues,ballTip,ballResult,saveBallScore,ballPoints,ballColumns,ROUND_MS} from './balls.js';
 import {angle,wrap,clamp,MAX} from './arena.js';
 import {plotRoute,routeGuide,paintGate} from './course.js';
 import {planLabel} from './plan.js';
@@ -42,6 +43,7 @@ export class HUD{
       this.feed.push({t:g.clock,from:a.id?a.name:'你',to:b.id?b.name:'你',head:c==='head',gun:a.weapon,user:b.id>0,pierced:d>0});
     }
     if(type==='end'){
+      if(g.ballMode){this.record=saveBallScore(g,prefs);return}
       this.record=g.win&&g.ranked&&(!prefs.best[g.recordIndex]||g.scoredSeconds<prefs.best[g.recordIndex]);
       if(this.record)prefs.best[g.recordIndex]=g.scoredSeconds;
     }
@@ -164,6 +166,21 @@ export class HUD{
       return this.i/8;
     }
     const p=g.player,now=g.clock+g.after,st=g.stats,ss=g.session;
+    const knife=p.weapon==='knife',gun=guns[p.weapon];
+    if(g.ballMode){
+      const b=p.balls,values=ballValues(g,s);
+      this.rect(0,0,w,61,0xffffff);
+      this.rect(0,61,w,2.4,0xe4ebf4);
+      this.rect(0,61,w*b.ticks/ROUND_MS,2.4,0x1178f8);
+      for(let i=0;i<6;i++){
+        const col=x+(i-2.5)*112;
+        this.label(ballColumns[i],col,18,12,0x59677d,.5);
+        this.label(values[i],col,41,21,i===4?0x0666dd:0x192a41,.5);
+      }
+      if(g.freeze)this.label(Math.ceil(g.freeze/1000),x,y-105,61,0x116de6,.5);
+      const tip=ballTip(g);
+      if(tip)this.label(tip,x,h-58,17,!b.hit&&g.clock-b.last<.26?0xb73a29:0x125abb,.5);
+    }else{
     if(world&&g.duel?.phase==='flight'&&!g.ended)
       paintOrb(g,world,w,h,(...v)=>this.line(...v),(...v)=>this.disc(...v));
     if(p.zoom&&!g.ended)this.scope(x,y,scale,scopeBlur(p));
@@ -219,8 +236,8 @@ export class HUD{
       this.label(mark.to,q+40,feedY,14,mark.user?foeRed:selfBlue,0,a);
       feedY+=36;
     }
-    const gun=guns[p.weapon],health=p.hp<=30?bad:selfBlue,ammo=p.mag<=Math.ceil(gun.size*.2)?bad:white;
-    const knife=p.weapon==='knife';
+    const health=p.hp<=30?bad:selfBlue,ammo=p.mag<=Math.ceil(gun.size*.2)?bad:white;
+
     if(!g.loopFlash){
     this.rect(47,h-90,9,27,health);this.rect(38,h-81,27,9,health);
     this.label(p.hp,73,h-75,42,p.hp<=30?bad:white,0,1,true);
@@ -278,6 +295,7 @@ export class HUD{
     }
     }
     }
+    }
     if(!s.minimal&&s.frameGraph&&meter&&!g.ended){
       this.rect(24,70,355,94,ink,.8);
       if(meter.costs)this.label(meter.costs,35,151,11,good);
@@ -285,8 +303,8 @@ export class HUD{
       this.rect(35,113,330,1,0xff925f,.48);
       meter.chart((j,a,b,badFrame)=>this.line(35+j*2.77,138-a,35+(j+1)*2.77,138-b,1.45,badFrame?bad:good));
     }
-    if(!s.minimal&&s.inputMeter&&timing)this.label(timing,11,h-28,12,0xa1f49a,0,1,true);
-    if(!s.minimal&&s.fps&&fps)this.label(fps,11,h-14,12,0xa1f49a,0,1,true);
+    if(!s.minimal&&s.inputMeter&&timing)this.label(timing,11,h-28,12,g.ballMode?0x506379:0xa1f49a,0,1,!g.ballMode);
+    if(!s.minimal&&s.fps&&fps)this.label(fps,11,h-14,12,g.ballMode?0x506379:0xa1f49a,0,1,!g.ballMode);
     if(p.reload>0&&!g.ended){
       this.label('换弹中',x,y+69,15,white,.5,1,true);
       this.rect(x-58,y+85,116,4,ink,.61);this.rect(x-58,y+85,116*(1-p.reload/gun.reload),4,gold);
@@ -297,7 +315,7 @@ export class HUD{
       const q=x+(offset?sx*offset[0]:0),r=y+(offset?offset[1]:0);
       const {x:lenX,y:lenY,gap,weight:size}=s.reticle;
       if(p.weapon!=='awp')for(let j=0;j<2;j++){
-        const c=j?palette[s.color]:0x0b1519,e=j?0:.85;
+        const c=j?palette[s.color]:0x0b1519,e=j?0:g.ballMode?1:.85;
         for(const d of [-1,1]){
           const ax=d>0?gap:-gap-lenX,ay=d>0?gap:-gap-lenY;
           this.rect(q+ax-e,r-size/2-e,lenX+2*e,size+2*e,c);
@@ -325,16 +343,16 @@ export class HUD{
       }
     }else{
       const r=g.flick?.path?{flick:g.flick}:s.review&&g.summary,wall=s.marker&&g.pierce,notes=resultNotes(g);
-      const tip=coachTip(g);
+      const tip=g.ballMode?null:coachTip(g);
       if(tip&&!g.drill?.fault)notes.unshift('下次 · '+tip);
       const brake=s.coach&&g.lastBrake?.offset!=null;
       const height=149+notes.length*24+(r?226:0)+(wall?30:0)+(brake?28:0),top=y-height*.5-20;
       this.rect(x-222,top,444,height,ink,.96);
       this.rect(x-222,top,444,3,g.win?0x50adff:bad);
       this.label(resultTitle(g),x-192,top+34,26,g.win?0x97cdff:white);
-      this.label(g.scoredSeconds.toFixed(g.practice>=3?3:2)+' s',x+192,top+34,20,white,1);
+      this.label(g.ballMode?ballPoints(g)+' 分':g.scoredSeconds.toFixed(g.practice>=3?3:2)+' s',x+192,top+34,20,white,1);
       this.rect(x-192,top+61,384,1,white,.18);
-      this.label(g.loopFlash?loopScore(g):g.drill?.single?'单段重练 · 不计战绩':g.practice===2?'清点  '+g.drill.rounds.length+'/8       击杀  '+st.kills+'       命中率  '+rate(st.hits,st.shots):'击杀  '+st.kills+'/'+g.count+'      爆头  '+st.hs+'      停稳率  '+rate(st.good,st.first),x,top+83,16,white,.5);
+      this.label(g.ballMode?ballResult(g)[0]:g.loopFlash?loopScore(g):g.drill?.single?'单段重练 · 不计战绩':g.practice===2?'清点  '+g.drill.rounds.length+'/8       击杀  '+st.kills+'       命中率  '+rate(st.hits,st.shots):'击杀  '+st.kills+'/'+g.count+'      爆头  '+st.hs+'      停稳率  '+rate(st.good,st.first),x,top+83,16,white,.5);
       if(r){
         const X=x-192,Y=top+110;
         this.rect(X,Y,208,208,0x0b131c);
@@ -350,7 +368,7 @@ export class HUD{
     }
     if(this.tab){
       this.rect(x-262,y-235,524,470,ink,.975);
-      this.label(g.practice===2?'预瞄  /  往返八点':g.loopFlash?'连续回拉   /   每组五闪':difficulties[g.level].name+'   /   1 V '+g.count+'   /   '+(g.practice===3?transferNames[g.transferGun]:guns[g.primary].name),x-225,y-205,19,gold);
+      this.label(g.ballMode?modeName(g)+'  /  30 秒':g.practice===2?'预瞄  /  往返八点':g.loopFlash?'连续回拉   /   每组五闪':difficulties[g.level].name+'   /   1 V '+g.count+'   /   '+(g.practice===3?transferNames[g.transferGun]:guns[g.primary].name),x-225,y-205,19,gold);
       this.rect(x-224,y-178,448,1,white,.23);
       const rows=statRows(g);
       rows.forEach(([k,n],i)=>{

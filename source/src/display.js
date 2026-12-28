@@ -24,7 +24,7 @@ export class Display{
       layout(location=1) in vec3 color;
       layout(location=2) in float idx;
       layout(std140) uniform Matrices {mat4 m[${SLOTS}];};
-      flat out vec3 rgb;
+      out vec3 rgb;
       void main(){
         gl_Position=m[int(idx)]*vec4(xyz,1.);
         rgb=color;
@@ -35,13 +35,13 @@ export class Display{
       }`);
     const fs=shader(gl,gl.FRAGMENT_SHADER,`#version 300 es
       precision mediump float;
-      flat in vec3 rgb;
+      in vec3 rgb;
       out vec4 frag;
       void main(){frag=vec4(rgb,1.);}`);
     gl.attachShader(program,vs);gl.attachShader(program,fs);gl.linkProgram(program);
     if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));
     gl.deleteShader(vs);gl.deleteShader(fs);gl.useProgram(program);
-    const mesh=vertices();this.count=mesh.length/7;this.leanCount=mesh.leanCount;this.batches=mesh.batches;
+    const mesh=vertices(true);this.count=mesh.length/7;this.leanCount=mesh.leanCount;this.batches=mesh.batches;
     this.renderer.info.programs=[program];this.renderer.info.render.triangles=this.count/3;
     this.vao=gl.createVertexArray();gl.bindVertexArray(this.vao);
     const buffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,mesh,gl.STATIC_DRAW);

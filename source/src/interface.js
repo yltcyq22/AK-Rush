@@ -1,3 +1,4 @@
+import {ballOptions,ballIndex,ballColumns,ballValues,ballPoints,ballResult,ballTip,saveBallScore,sizeNames,ROUND_MS} from './balls.js';
 import {plotRoute,routeGuide,paintGate} from './course.js';
 import {planLabel} from './plan.js';
 import {replayKeys,paintCoach,coachTip} from './replay.js';
@@ -25,7 +26,7 @@ const svg=(id,cls='')=>'<svg class="ic '+cls+'"><use href="#'+id+'"/></svg>';
 const palette=['#78ff79','#72f5ff','#fff','#ffe345','#ff699c'];
 const options=['noGuide','allAngles','minimal','loopFlash','advancedFlash','stopBurst','frameGraph','inputMeter','dimFlash','rawInput','airCoach','wheelJump','headOnly','leanMode','review','infinite','tracers','linkCross','coach','autoNext','leftHand','follow','marker','fps'];
 const inputLabels={ready:'绕过系统鼠标加速',raw:'上次训练已使用原始输入',system:'使用系统鼠标输入',fallback:'暂不可用，已切回系统输入',unknown:'浏览器未确认原始输入'};
-export const defaults={noGuide:false,allAngles:false,minimal:false,loopFlash:false,advancedFlash:false,stopBurst:false,prep:3,dpi:800,frameGraph:false,practice:0,lastPractice:1,flashMode:false,flashSide:1,flashRandom:false,dimFlash:false,inputMeter:false,rawInput:true,scope1:1,scope2:1,airCoach:true,wheelJump:false,behavior:0,headOnly:false,leanMode:false,review:true,count:5,primary:'ak',infinite:true,recoil:DEFAULT_RECOIL,tracers:true,viewMode:1,sensitivity:1.20,volume:.52,msaa:4,quality:window.akMetal?2:1,fpsCap:360,cross:5,crossY:5,crossBase:5,linkCross:true,color:0,level:1,coach:true,autoNext:true,marker:true,leftHand:false,follow:false,fps:true};
+export const defaults={...ballOptions({}),noGuide:false,allAngles:false,minimal:false,loopFlash:false,advancedFlash:false,stopBurst:false,prep:3,dpi:800,frameGraph:false,practice:0,lastPractice:1,flashMode:false,flashSide:1,flashRandom:false,dimFlash:false,inputMeter:false,rawInput:true,scope1:1,scope2:1,airCoach:true,wheelJump:false,behavior:0,headOnly:false,leanMode:false,review:true,count:5,primary:'ak',infinite:true,recoil:DEFAULT_RECOIL,tracers:true,viewMode:1,sensitivity:1.20,volume:.52,msaa:4,quality:window.akMetal?2:1,fpsCap:360,cross:5,crossY:5,crossBase:5,linkCross:true,color:0,level:1,coach:true,autoNext:true,marker:true,leftHand:false,follow:false,fps:true};
 const key='akRush.warehouse.01';
 export function load(){
   let saved={};
@@ -35,6 +36,8 @@ export function load(){
 function normalized(saved){
   const prefs={...defaults};
   for(const k in defaults)if(typeof saved[k]===typeof defaults[k])prefs[k]=saved[k];
+  Object.assign(prefs,ballOptions(prefs));
+  if(prefs.ballMode){prefs.flashMode=false;prefs.practice=0}
   if(![0,1,2,3].includes(prefs.prep))prefs.prep=3;
   if(prefs.loopFlash)prefs.advancedFlash=false;
   prefs.dpi=clamp(Math.round(prefs.dpi),50,100000);
@@ -80,6 +83,13 @@ export class UI{
     }
     for(const [id,attr,key] of [['drills','drill','flashMode'],['triggers','timing','flashRandom'],['halves','half','flashSide']]){
       for(const b of $(id).children)b.onclick=()=>this.choose(attr==='drill'?'mode':key,attr==='timing'?!!+b.dataset[attr]:+b.dataset[attr]);
+    }
+    this.ballCells=ballColumns.map(label=>{
+      const cell=document.createElement('span'),value=document.createElement('strong');
+      cell.append(label,value);$('ballStats').append(cell);return value;
+    });
+    for(const key of ['ballStop','ballSize','ballCount']){
+      for(const b of $(key).children)b.onclick=()=>this.choose(key,key==='ballStop'?!!+b.value:+b.value);
     }
     for(const b of $('practiceKinds').children)b.onclick=()=>this.choose('practice',+b.dataset.kind);
     for(const b of $('difficulty').children)b.onclick=()=>this.choose('level',Number(b.dataset.level));
@@ -133,8 +143,8 @@ export class UI{
     if(x===this.prefs[key])return;
     if(key==='mode'){
       const p=this.prefs;
-      if((p.flashMode?1:p.practice?2:0)===x)return;
-      p.flashMode=x===1;p.practice=x===2?p.lastPractice:0;
+      if((p.ballMode?3:p.flashMode?1:p.practice?2:0)===x)return;
+      p.ballMode=x===3;p.flashMode=x===1;p.practice=x===2?p.lastPractice:0;
     }else{
       this.prefs[key]=x;
       if(key==='practice')this.prefs.lastPractice=x;
@@ -142,7 +152,7 @@ export class UI{
     this.match.nativeRestart=true;this.match.configure(this.prefs);this.match.resetSession();this.match.reset();
     this.refresh();
     if(this.mode==='paused'){
-      put('pauseData',this.match.loopFlash?'连续回拉  ·  新回合':guns[this.match.primary].name+'　·　1 V '+this.match.count+'　·　'+difficulties[this.prefs.level].name+'　·　新回合');
+      put('pauseData',this.match.ballMode?modeName(this.match)+' · 新回合':this.match.loopFlash?'连续回拉  ·  新回合':guns[this.match.primary].name+'　·　1 V '+this.match.count+'　·　'+difficulties[this.prefs.level].name+'　·　新回合');
       put('startText','开始训练');
     }
   }
@@ -154,6 +164,11 @@ export class UI{
   }
   best(){
     const m=this.match,p=this.prefs;
+    if(p.ballMode){
+      const score=p.best[ballIndex(p)];
+      put('ballBest',score?'最高 '+score+' 分':'最高分 —');
+      see('pb',false);return;
+    }
     if(p.practice===3){
       const times=Object.entries(transferNames).map(([gun,name])=>{
         const t=p.best[transferRecord(this.match,gun)];return t?name+' '+t.toFixed(3)+' s':null;
@@ -196,7 +211,21 @@ export class UI{
     if(p.linkCross)p.crossBase=p.crossY=p.cross;
     for(const k of options)$(k).checked=p[k];
     $('behavior').value=p.behavior;
-    const custom=!!p.practice||p.flashMode;
+    const custom=!!p.practice||p.flashMode||p.ballMode;
+    see('ballOpts',p.ballMode);see('ballKeys',p.ballMode);see('strafeKeys',p.ballStop);
+    if(p.ballMode){
+      for(const key of ['ballStop','ballSize','ballCount']){
+        for(const button of $(key).children){
+          const on=+button.value===+p[key];
+          button.classList.toggle('on',on);button.setAttribute('aria-pressed',String(on));
+        }
+      }
+      const targets=$('ballPreview').querySelectorAll('i');
+      targets.forEach((q,i)=>q.hidden=i>=p.ballCount);
+      $('ballPreview').style.setProperty('--diameter',[5.2,8,10.4][p.ballSize]+'%');
+      put('briefTitle',p.ballStop?'横移，急停，再点球':'点中一个，补上一个');
+      put('drillRule',p.ballStop?'A / D 横移，反向急停。停稳后 100 ms 内点中目标，每次急停只算一次点击。':'单击任意蓝球，其他球保持原位。命中 +100 分，失误 −25 分。');
+    }
     $('behavior').closest('.setrow').hidden=custom;
     see('countLabel',!custom);see('opponents',!custom);see('drillOpts',p.flashMode);see('briefing',custom);
     see('practiceOpts',!!p.practice);see('framePlot',p.frameGraph);
@@ -204,7 +233,7 @@ export class UI{
     $('front').classList.toggle('loop',loop);
     see('loopBtn',loop||p.flashMode);
     $('loopBtn').setAttribute('aria-pressed',String(!!loop));
-    put('opponentInfo',p.practice===2?'单侧往返':loop?'每组五闪':p.practice?'目标不还击':'对手持 AK');
+    put('opponentInfo',p.ballMode?'30 秒  /  '+p.ballCount+' 个'+sizeNames[p.ballSize]+'球':p.practice===2?'单侧往返':loop?'每组五闪':p.practice?'目标不还击':'对手持 AK');
     $('prep').value=p.prep;this.match.splitTiming=p.frameGraph;
     const fixed=p.practice===4||this.match.burst;
     see('variant',p.flashMode||p.practice===1);
@@ -228,7 +257,7 @@ export class UI{
     }
     for(const [id,attr,key] of [['drills','drill','flashMode'],['triggers','timing','flashRandom'],['halves','half','flashSide']]){
       for(const b of $(id).children){
-        const on=+b.dataset[attr]===(attr==='drill'?(p.flashMode?1:p.practice?2:0):+p[key]);
+        const on=+b.dataset[attr]===(attr==='drill'?(p.ballMode?3:p.flashMode?1:p.practice?2:0):+p[key]);
         b.classList.toggle('on',on);b.setAttribute('aria-pressed',String(on));
       }
     }
@@ -292,7 +321,7 @@ export class UI{
       put('startText',mode==='menu'?'开始训练':this.match.ended?'下一回合':'继续训练');
       if(mode==='paused'){
         const g=this.match;
-        put('pauseData',g.plan?planLabel(g.plan)+' · 换模式退出计划':g.practice===2?'往返预瞄  ·  已清 '+g.drill.rounds.length+' / 8':g.loopFlash?'连续回拉  ·  '+g.loopResults.length+' / 5':'第 '+(g.session.rounds+(g.ended?0:1))+' 回合　·　击杀 '+g.stats.kills+' / '+g.count+'　·　'+clockText(g.clock));
+        put('pauseData',g.ballMode?modeName(g)+' · 命中 '+g.stats.hits+' · '+ballPoints(g)+' 分':g.plan?planLabel(g.plan)+' · 换模式退出计划':g.practice===2?'往返预瞄  ·  已清 '+g.drill.rounds.length+' / 8':g.loopFlash?'连续回拉  ·  '+g.loopResults.length+' / 5':'第 '+(g.session.rounds+(g.ended?0:1))+' 回合　·　击杀 '+g.stats.kills+' / '+g.count+'　·　'+clockText(g.clock));
       }
       this.best();
     }
@@ -305,7 +334,7 @@ export class UI{
     const m=this.match,rows=statRows(m);
     const html=rows.map(([l,n])=>'<span><b>'+n+'</b>'+l+'</span>').join('');
     if(this.statHtml!==html){this.statHtml=html;$('sessionData').innerHTML=html}
-    put('statDifficulty',m.practice===2?'预瞄  /  往返八点':m.loopFlash?'连续回拉  /  每组五闪':difficulties[m.level].name+'　/　1 V '+m.count+'　/　'+(m.practice===3?transferNames[m.transferGun]:guns[m.primary].name));
+    put('statDifficulty',m.ballMode?modeName(m)+'  /  30 秒':m.practice===2?'预瞄  /  往返八点':m.loopFlash?'连续回拉  /  每组五闪':difficulties[m.level].name+'　/　1 V '+m.count+'　/　'+(m.practice===3?transferNames[m.transferGun]:guns[m.primary].name));
   }
   round(){
     const g=this.match;
@@ -322,11 +351,14 @@ export class UI{
     put('levelLabel',g.loopFlash||g.practice===2?modeName(g):difficulties[g.level].name+' · '+modeName(g));
     this.lastSpeed=null;this.hp=-1;this.mag=-1;this.reserve=-1;
     this.routeTime=-1;see('routeCard',g.practice===2&&!g.noGuide);
+    $('hud').classList.toggle('balls',!!g.ballMode);
+    see('ballHud',g.ballMode);
+    if(g.ballMode){$('aimPoint').style.translate='';this.ballTick=-1}
     $('hud').classList.toggle('loop',!!g.loopFlash);
     see('end',false);see('aimPoint',true);see('flashTip',false);
   }
   drawReview(m){
-    const tip=coachTip(m);
+    const tip=m.ballMode?null:coachTip(m);
     see('focusTip',tip);put('focusTip',tip?'下次 · '+tip:'');
     const notes=resultNotes(m);
     see('duelResult',notes.length);put('duelResult',notes.join('\n'));
@@ -393,12 +425,13 @@ export class UI{
       }
       case 'end':{
         const p=this.prefs;
+        if(m.ballMode&&saveBallScore(m,p)){this.record=true;save(p)}
         if(m.win&&m.ranked&&(!p.best[m.recordIndex]||m.scoredSeconds<p.best[m.recordIndex])){p.best[m.recordIndex]=m.scoredSeconds;this.record=true;save(p)}
         const s=m.stats;
         see('end',true);see('aimPoint',false);this.drawReview(m);
         put('result',resultTitle(m));
-        $('result').style.color=a?'#97cdff':'#fff';put('resultTime',m.scoredSeconds.toFixed(m.practice>=3?3:2)+' s');
-        $('resultStats').innerHTML=m.loopFlash?loopScore(m):m.drill?.single?'单段重练 · 不计战绩':m.practice===2?'清点 <b>'+m.drill.rounds.length+'/8</b> 击杀 <b>'+s.kills+'</b> 命中率 <b>'+ratio(s.hits,s.shots)+'</b>':'击杀 <b>'+s.kills+'/'+m.count+'</b> 爆头 <b>'+s.hs+'</b> 停稳率 <b>'+ratio(s.good,s.first)+'</b>';
+        $('result').style.color=a?'#97cdff':'#fff';put('resultTime',m.ballMode?ballPoints(m)+' 分':m.scoredSeconds.toFixed(m.practice>=3?3:2)+' s');
+        $('resultStats').innerHTML=m.ballMode?ballResult(m)[0]:m.loopFlash?loopScore(m):m.drill?.single?'单段重练 · 不计战绩':m.practice===2?'清点 <b>'+m.drill.rounds.length+'/8</b> 击杀 <b>'+s.kills+'</b> 命中率 <b>'+ratio(s.hits,s.shots)+'</b>':'击杀 <b>'+s.kills+'/'+m.count+'</b> 爆头 <b>'+s.hs+'</b> 停稳率 <b>'+ratio(s.good,s.first)+'</b>';
         break;
       }
     }
@@ -432,6 +465,24 @@ export class UI{
   render(){
     const g=this.match,el=this.els,p=g.player,now=g.clock+g.after;
     const s=this.prefs;
+    if(g.ballMode){
+      const b=p.balls,tick=Math.floor(b.ticks/50);
+      if(this.ballTick!==tick||this.ballShots!==g.stats.shots){
+        this.ballTick=tick;this.ballShots=g.stats.shots;
+        ballValues(g,s).forEach((value,i)=>text(this.ballCells[i],value));
+        if(this.openTab)this.updateStats();
+      }
+      text(el.ballHint,ballTip(g));
+      el.ballHint.classList.toggle('miss',!b.hit&&g.clock-b.last<.26);
+      text(el.ballPrep,g.freeze?Math.ceil(g.freeze/1000):'');
+      el.ballBar.style.transform='scaleX('+b.ticks/ROUND_MS+')';
+      if(g.ended){
+        show(el.progress,s.autoNext);
+        el.progress.style.transform='scaleX('+clamp(1-g.after/delay(g),0,1)+')';
+        text(el.nextLabel,endNote(g,s,this.record));
+      }
+      return;
+    }
     const tape=g.tape;
     if(this.reviewing!==tape.playing){
       this.reviewing=tape.playing;see('replayBar',this.reviewing);see('hud',!this.reviewing);

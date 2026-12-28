@@ -125,12 +125,12 @@ export function initFront(){
     update(g,p){
       for(const r of ranges)fill(r);
       model.set(p);
-      const next=p.flashMode?'flash':p.practice?'solo':'duel';
+      const next=p.ballMode?'balls':p.flashMode?'flash':p.practice?'solo':'duel';
       $('front').dataset.view=next;
       $('variant').setAttribute('aria-label',p.flashMode?'进阶背闪':'急停连射');
       const key=next+'/'+p.practice+'/'+p.flashSide;
       if(key!==prev&&prev&&!reduced.matches&&!$('front').hidden){
-        for(const id of ['briefing','practiceOpts','drillOpts','opponents']){
+        for(const id of ['briefing','ballOpts','practiceOpts','drillOpts','opponents']){
           const el=$(id);if(el.hidden)continue;
           el.animate([{opacity:.44,translate:'0 4px'},{opacity:1,translate:'0 0'}],{duration:225,easing:'cubic-bezier(.2,.72,.28,1)'});
         }

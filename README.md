@@ -10,9 +10,18 @@
 
 ## 中文完整说明
 
-# AK RUSH · 01 号仓库 · 10.17.3 版
+# AK RUSH · 01 号仓库 · 10.18 版
 
-主界面顶部切换「对枪训练」「专项训练」和「背闪训练」。对枪训练可选 3、4 或 5 名机器人，默认 5 名。敌人使用 AK。主武器可选 AK-47 或 AWP，副武器固定为沙鹰。难度有热身、标准、挑战三档。暂停时改选其中一项将开启新回合。最快清场时间按武器、人数、难度、打法和仅爆头开关分别保存。
+主界面顶部切换「对枪训练」「专项训练」「背闪训练」和「点球训练」。对枪训练可选 3、4 或 5 名机器人，默认 5 名。敌人使用 AK。主武器可选 AK-47 或 AWP，副武器固定为沙鹰。难度有热身、标准、挑战三档。暂停时改选其中一项将开启新回合。最快清场时间按武器、人数、难度、打法和仅爆头开关分别保存。
+
+## 10.18 点球训练
+
+主界面选「点球训练」。两种玩法都是白底蓝球，每轮 30 秒，默认同时显示 3 个中球。可选 1、3、5 个球和小、中、大三档。球固定在空间中，点中一个就立即补一个，其他球保持原位。沿用你的灵敏度、原始输入、画面比例与准星。4:3 拉伸下，瞄准区域与球的显示宽度同步校正。
+
+- **静态点球**　位置固定，移动鼠标瞄准，左键单击。按住左键不会连续点击。没有枪械后坐、散布或换弹。
+- **急停点球**　用 A 或 D 横移，超过 AK 的移动精度阈值后按反方向键减速。进入停稳区间的 0 至 100 毫秒内，保持低速并点中蓝球才计命中。每次急停只有一次点击机会。站桩、只松键滑停、早按、晚按和未点中都会计入失误。底部会提示急停方向与开火时机，命中后的毫秒数表示停稳到点击的时间。
+- **计分**　命中加 100 分，失误扣 25 分，总分最低显示 0 分。命中率按有效命中数除以总点击数计算。每分钟命中数按当前速度折算。结算区分脱靶和急停失误，最高分按玩法、球数和大小在本机分开保存，不影响对枪战绩和弱项推荐。
+- **按键**　T 换组，Y 用同一随机种子重练，Tab 看战绩，Esc 暂停。准备时间与自动下一局沿用设置，准备期不计入 30 秒。开启自动下一局时，结算停留 5 秒，可按 H 暂停或继续倒计时。
 
 ## 10.17.3 重练、计划与训练统计修复
 
@@ -387,9 +396,9 @@ The current version's feel is closer to VALORANT.
 Project-owned code is licensed under [PolyForm Noncommercial License 1.0.0](LICENSE.md). Third-party components have their own licenses; see [Third-party.txt](Third-party.txt).
 
 
-## Warehouse 01 · v10.17.3
+## Warehouse 01 · v10.18
 
-[Download this release](https://github.com/yltcyq22/AK-Rush/releases/tag/v10.17.3)
+[Download this release](https://github.com/yltcyq22/AK-Rush/releases/tag/v10.18)
 
 Open the standalone HTML in a desktop browser, launch the Apple Silicon app on macOS, or extract the entire Windows archive and run `AK Rush.exe`. Choose x64 for Intel or AMD and arm64 for Windows on Arm.
 
@@ -397,6 +406,7 @@ Use WASD to move and the mouse to aim. Left-click to shoot. Press T for a new se
 
 ### Changes since 10.11.1
 
+- [**10.18**](https://github.com/yltcyq22/AK-Rush/releases/tag/v10.18) Adds two 30-second drills with blue balls on white. Select one, three or five targets and three sizes. Click once per target. In counter-strafe mode, use A or D, brake with the opposite key and hit within 100 ms of stabilizing. Hits earn 100 points and mistakes cost 25.
 - [**10.17.3**](https://github.com/yltcyq22/AK-Rush/releases/tag/v10.17.3) Fixes retry state, end-of-plan transitions, flash recovery grading and ammunition-related recommendations.
 - [**10.17.2**](https://github.com/yltcyq22/AK-Rush/releases/tag/v10.17.2) Improves timing after lost contact, cover markers in replays and recommendations based on failed sections.
 - [**10.17.1**](https://github.com/yltcyq22/AK-Rush/releases/tag/v10.17.1) The player stays blue and opponents stay red, including when viewing a replay from an opponent’s perspective.

@@ -44,6 +44,9 @@ const MATCH_1=centerRatio(40),MATCH_2=centerRatio(10);
 export function turnView(p,x,y,settings,scene){
   const k=.022*DEG*settings.sensitivity*mouseGain(p,settings);
   const dx=x*k,dy=y*k;
+  if(p.balls){
+    p.yaw=clamp(p.yaw+dx,-.84,.84);p.pitch=clamp(p.pitch-dy,-.48,.48);return;
+  }
   p.yaw=Math.atan2(Math.sin(p.yaw+dx),Math.cos(p.yaw+dx));
   p.pitch=clamp(p.pitch-dy,-1.547,1.547);
   scene.sway(dx,dy);

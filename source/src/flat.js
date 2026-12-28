@@ -14,7 +14,37 @@ export const SLOTS=TRACE+TRAILS, FOV=2*Math.atan(.75), HORIZON=[.686,.816,.909,1
 const KIT=0x1000000;
 const shade=(col,s)=>[Math.min(1,((col>>16)&255)*s/255),(col&KIT?-1:1)*Math.min(1,((col>>8)&255)*s/255),Math.min(1,(col&255)*s/255)];
 const VISOR=0x151e29,JERSEY=KIT|0xf53c34,ARMOR=KIT|0xa6282b,AK=0x222b37,AKHI=0x394756,WOOD=0xb35a2d;
-export function vertices(){
+// Baked lighting, with one white background quad and a contiguous
+// range per target. No CPU mesh rebuild, textures or per-pixel light pass.
+function addRange(base){
+  const v=[];
+  function grid(cols,rows,point){
+    const at=(i,j)=>point(i/cols,j/rows);
+    for(let i=0;i<cols;i++)for(let j=0;j<rows;j++){
+      const a=at(i,j),b=at(i+1,j),c=at(i+1,j+1),d=at(i,j+1);
+      v.push(...a,...b,...c,...a,...c,...d);
+    }
+  }
+  grid(1,1,(u,t)=>[2*u-1,2*t-1,.99998,1,1,1,0]);
+  const meshStart=base.length/7;
+  for(let slot=1;slot<=5;slot++){
+    grid(36,24,(u,t)=>{
+      const az=u*TAU,el=(t-.5)*Math.PI;
+      const x=Math.sin(az)*Math.cos(el),y=Math.sin(el),z=Math.cos(az)*Math.cos(el);
+      const l=Math.max(0,-.45*x+.75*y+.48*z);
+      const highlight=Math.pow(Math.max(0,-.27*x+.45*y+.85*z),33);
+      const rim=(1-Math.abs(z))**4;
+      return [x,y,z,.015+.093*l+.34*highlight+.06*rim,
+        .27+.32*l+.23*highlight+.14*rim,Math.min(1,.76+.28*l+.18*rim),slot];
+    });
+    const calls=new Uint32Array(32);
+    calls.set([1,meshStart,v.length/7]);base.batches[63+slot]=calls;
+  }
+  const out=new Float32Array(base.length+v.length);
+  out.set(base);out.set(v,base.length);out.batches=base.batches;out.leanCount=base.leanCount;
+  return out;
+}
+export function vertices(range=false){
   // A single draw can skip the whole effects tail, including the footprints
   // under static cover. Build the two ranges only when creating the mesh.
   const data=[],effects=[];
@@ -414,7 +444,7 @@ export function vertices(){
     }
     keep(end);return calls;
   });
-  return mesh;
+  return range?addRange(mesh):mesh;
 }
 const origin=[0,0,0],one=[1,1,1],up=[0,1,0],forward=[0,0,1];
 const q=quat.create(),delta=vec3.create(),pivot=vec3.create(),stretch=vec3.create();
@@ -601,6 +631,21 @@ export class FlatScene{
     const zoom=menu?1:zoomScale(p);
     this.projection[0]*=zoom;this.projection[5]*=scale*zoom;
     mat4.multiply(this.world,this.projection,this.view);
+    if(p.balls){
+      const {r,targets}=p.balls;
+      this.mask=63+targets.length;
+      mat4.identity(m[0]);
+      // Cancel just the target's horizontal stretch in camera space.
+      // Centres still follow the user's projection and aim sensitivity.
+      vec3.set(stretch,r/horizontalScale(mode),r,r);
+      for(let i=0;i<targets.length;i++){
+        const q=targets[i];
+        vec3.transformMat4(delta,vec3.set(delta,q.x,q.y,q.z),this.view);
+        mat4.translate(m[1+i],this.projection,delta);
+        mat4.scale(m[1+i],m[1+i],stretch);
+      }
+      return this.data;
+    }
     mat4.copy(m[0],this.world);
     // Conservative world-space bound encloses crouch, rifle and falling pose.
     // Never cull just because a wall hides the centre of a player's body.

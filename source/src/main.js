@@ -49,7 +49,7 @@ function startRound(repeat=false){
   sound.stop();clearInput();game.reset(repeat);
   for(const k of keysStillDown)held.add(k);
   readKeys();
-  sound.play('rack',.19,1.078);
+  if(!game.ballMode)sound.play('rack',.19,1.078);
 }
 function advance(now){
   if(!running){simTime=now;budget=0;return}
@@ -316,7 +316,7 @@ function frame(time){
   }
   const dt=clamp((now-prev)/1000,0,.1);prev=now;
   if(free&&running){
-    if(!game.ended&&!game.input.shoot){game.player.yaw=wrap(game.player.yaw+edgeX*dt*1.94);game.player.pitch=clamp(game.player.pitch-edgeY*dt*1.38,-1.547,1.547)}
+    if(!game.ballMode&&!game.ended&&!game.input.shoot){game.player.yaw=wrap(game.player.yaw+edgeX*dt*1.94);game.player.pitch=clamp(game.player.pitch-edgeY*dt*1.38,-1.547,1.547)}
     if(now>freeHint)see('fallback',false);
   }
   setViewport(game,display.aspect,prefs.viewMode);

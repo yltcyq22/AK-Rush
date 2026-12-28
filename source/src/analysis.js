@@ -152,6 +152,7 @@ export function stopNotes(g){
 export function roundData(g){
   if(g.retrying||g.archived)return null;
   g.archived=true;
+  if(g.ballMode)return null; // Separate local scores, never affect combat recommendations.
   const m={...g.metrics,rounds:1,wins:+g.win};
   // Old days mix prefire and real reactions. Keep old totals readable,
   // with a separate denominator for the corrected diary series.

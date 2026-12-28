@@ -57,7 +57,7 @@ export function schedule(minutes,weak){
 export function planOptions(plan,p){
   if(!plan)return p;
   const id=plan.slots[plan.i][0];
-  return {...p,practice:kinds[id]||0,flashMode:id==='flash'||id==='return',
+  return {...p,ballMode:false,practice:kinds[id]||0,flashMode:id==='flash'||id==='return',
     flashRandom:true,loopFlash:id==='return',advancedFlash:false,stopBurst:false};
 }
 export function beginPlan(g,p,slots){

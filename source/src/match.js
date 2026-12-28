@@ -1,3 +1,4 @@
+import {ballIndex,ballOptions,startBalls,shootBall,stepBalls} from './balls.js';
 import {nextBlock} from './plan.js';
 import {randomStream,angle,wrap,dist,hypot,clamp,canSee,isFree,pathFree,entries,searchSpots,findPath,spawn,starts,opponents,MAX,R,U,FIRST_EDGE,FIRST_FACE,OUTER} from './arena.js';
 import {beginBrake,initRound,sideStep,resolveStop,scoreBrake,intended,trackFlick,flickShot} from './analysis.js';
@@ -37,17 +38,21 @@ export class Match {
   }
   configure(options){
     this.noGuide=!!options.noGuide;this.allAngles=!!options.allAngles;
-    const drill=!!options.flashMode;
-    const practice=!drill&&[1,2,3,4].includes(options.practice)?options.practice:0;
+    const balls=ballOptions(options),aim=balls.ballMode;
+    const ballChange=aim!==!!this.ballMode||aim&&ballIndex(this)!==ballIndex(balls);
+    Object.assign(this,balls);
+    const drill=!aim&&!!options.flashMode;
+    const practice=!aim&&!drill&&[1,2,3,4].includes(options.practice)?options.practice:0;
     const loop=drill&&!!options.loopFlash,advanced=drill&&!loop&&!!options.advancedFlash,burst=practice===1&&!!options.stopBurst;
     const prep=[0,1,2,3].includes(options.prep)?options.prep:3;
-    const primary=burst?'ak':practice===4?'awp':options.primary==='awp'?'awp':'ak';
+    const primary=aim||burst?'ak':practice===4?'awp':options.primary==='awp'?'awp':'ak';
     const side=options.flashSide===-1?-1:1,random=!!options.flashRandom;
-    const count=loop?0:practice?(practice===3?4:1):drill?1:[3,4,5].includes(options.count)?options.count:5;
+    const count=aim||loop?0:practice?(practice===3?4:1):drill?1:[3,4,5].includes(options.count)?options.count:5;
     const level=[0,1,2].includes(options.level)?options.level:1;
     const behavior=drill||practice?0:[1,2].includes(options.behavior)?options.behavior:0;
-    const headOnly=!!options.headOnly;
-    const changed=!!this.loopFlash!==loop||!!this.advanced!==advanced||!!this.burst!==burst||this.practice!==practice||!!this.flashMode!==drill||(drill&&(side!==this.flashSide||random!==this.flashRandom))||this.headOnly!==headOnly||this.behavior!==behavior||(!drill&&this.count!==count)||this.primary!==primary||this.level!==level;
+    const headOnly=!aim&&!!options.headOnly;
+    const changed=ballChange||!!this.loopFlash!==loop||!!this.advanced!==advanced||!!this.burst!==burst||this.practice!==practice||!!this.flashMode!==drill||(drill&&(side!==this.flashSide||random!==this.flashRandom))||this.headOnly!==headOnly||this.behavior!==behavior||(!drill&&this.count!==count)||this.primary!==primary||this.level!==level;
+    if(aim){this.aspect=null;this.viewMode=options.viewMode===0?0:1}
     this.practice=practice;this.flashMode=drill;this.flashSide=side;this.flashRandom=random;
     this.headOnly=headOnly;this.behavior=behavior;
     this.loopFlash=loop;this.advanced=advanced;this.burst=burst;
@@ -70,6 +75,7 @@ export class Match {
   get transferGun(){return this.drill?.used||this.primary}
   get scopeIndex(){return 204+this.level+3*+this.headOnly}
   get recordIndex(){
+    if(this.ballMode)return ballIndex(this);
     if(this.practice===4)return this.scopeIndex+(this.flick?.scoped===false?6:0);
     if(this.burst)return 216+this.level+3*+this.headOnly;
     if(this.practice===3)return transferRecord(this,this.transferGun);
@@ -95,7 +101,7 @@ export class Match {
     for(const k of ['rx','ry','camX','camY','kick','startX','startY','goalX','goalY'])p[k]*=ratio;
     p.recoil=next;
   }
-  get ranked(){return !this.retrying&&!this.loopFlash&&!this.advanced&&this.practice!==2}
+  get ranked(){return !this.ballMode&&!this.retrying&&!this.loopFlash&&!this.advanced&&this.practice!==2}
   get prepTicks(){return (this.prep??3)*1000}
   get canRetrySegment(){return !!(this.practice===2&&this.ended&&(this.drill?.fault||this.drill?.single))}
   get canRetry(){return this.canRetrySegment||!!this.checkpoint&&(this.ended||this.freeze>0)}
@@ -165,6 +171,9 @@ export class Match {
       this.duel=makeDrill(this,rng);this.player.half=this.flashSide;
       if(this.duel.type==='double')this.duel.next=makeDrill(this,rng,this.duel.idx);
       this.count=this.loopFlash?0:this.duel.next?2:1;
+    }
+    if(this.ballMode){
+      startBalls(this);this.bots=[];this.actors=[this.player];this.input=emptyInput();this.emit('reset');return;
     }
     const slots=this.practice?(this.practice===3?[0,1,3,4]:[2]):this.flashMode?Array(this.count).fill(this.flashSide===1?4:0):this.count===5?[0,1,2,3,4]:this.count===3?[0,2,4]:side>0?[0,2,3,4]:[0,1,2,4];
     this.bots=slots.map((i,index)=>{
@@ -329,7 +338,7 @@ export class Match {
   }
   weaponKey(code){
     const p=this.player;
-    if(this.loopFlash||this.ended||p.hp<=0)return;
+    if(this.ballMode||this.loopFlash||this.ended||p.hp<=0)return;
     if(this.burst||this.practice===4)return;
     const weapon=code==='KeyQ'?p.previous:code==='Digit3'?'knife':code==='Digit2'?'deagle':code==='Digit1'?p.primary:null;
     if(!weapon||p.weapon===weapon)return;
@@ -370,6 +379,10 @@ export class Match {
   triggerDown(){
     const p=this.player;
     if(this.ended||p.hp<=0)return;
+    if(this.ballMode){
+      if(!this.input.shoot&&!this.freeze)shootBall(this);
+      this.input.shoot=true;return;
+    }
     if(!this.input.shoot)this.input.pressedAt=this.clock-this.freeze*STEP;
     this.input.shoot=true;
     if(this.freeze||p.draw>0)return;
@@ -544,6 +557,7 @@ export class Match {
       for(const p of this.actors){if(p.hp<=0)p.dead+=dt;updateGun(p,dt)}
       return;
     }
+    if(this.ballMode){stepBalls(this);return}
     if(this.plan&&this.plan.left>0&&!this.retrying)this.plan.left--;
     if((!this.practice&&!this.retrying||this.practice===2)&&!this.loopFlash){
       if(!this.practice&&this.clock+1e-9>=this.history.at)this.history.take(this);

@@ -404,6 +404,7 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
                 if CommandLine.arguments.contains("--verify-input"){self.testMouseRoute()}
                 else if CommandLine.arguments.contains("--verify-buttons"){self.testScopeButtons()}
                 else if CommandLine.arguments.contains("--verify-diary"){self.testDiary()}
+                else if CommandLine.arguments.contains("--verify-balls"){self.testBalls()}
                 else if CommandLine.arguments.contains("--verify-practice"){self.testPractice()}
                 else if CommandLine.arguments.contains("--verify-flash"){self.testFlash()}
                 else{self.testRound()}
@@ -524,6 +525,37 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
                               let p=g["player"] as? [String:Any],let yaw=p["yaw"] as? Double,
                               abs(yaw)<0.000001,(g["clock"] as? Double ?? 0)>0 else{exit(96)}
                         check()
+                    }
+                }
+            }
+        }
+    }
+    private func testBalls(){
+        let begin="""
+        const pick=s=>document.querySelector(s);
+        pick('[data-drill="3"]').click();
+        pick('#ballStop button[value="1"]').click();
+        pick('#prep').value='0';pick('#prep').dispatchEvent(new Event('change'));
+        pick('#leanMode').click();pick('#start').click();true
+        """
+        web.evaluateJavaScript(begin){_,error in
+            if let error=error {print(error);exit(90)}
+            DispatchQueue.main.asyncAfter(deadline:.now()+0.8){
+                guard self.inMetal,self.captured else{exit(91)}
+                self.testButton(true,right:true);self.testButton(false,right:true)
+                self.testButton(true);self.testButton(false)
+                self.testKey(2,true)
+                DispatchQueue.main.asyncAfter(deadline:.now()+0.22){
+                    self.testKey(2,false)
+                    self.panel?.loop.check{str,_ in
+                        guard let g=try? JSONSerialization.jsonObject(with:Data(str.utf8)) as? [String:Any],
+                              g["ballStop"] as? Bool==true,
+                              let p=g["player"] as? [String:Any],(p["x"] as? Double ?? 0)>0,
+                              let b=p["balls"] as? [String:Any],(b["targets"] as? [Any])?.count==3,
+                              b["badStop"] as? Int==1,
+                              let stats=g["stats"] as? [String:Any],stats["shots"] as? Int==1 else{exit(92)}
+                        print("PASS WK menu and Metal ball drill, lean, right and left click, strafe")
+                        exit(0)
                     }
                 }
             }

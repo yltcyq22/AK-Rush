@@ -28,13 +28,15 @@ export const styles=['正常拉枪','主动前压','原地架点'];
 // Keep 222..233 intact. Older transfer records did not store the gun.
 export const transferNames={ak:'AK-47',awp:'AWP',deagle:'沙鹰',mixed:'混用'};
 export const transferRecord=(g,gun)=>234+g.level+3*(+g.headOnly+2*Object.keys(transferNames).indexOf(gun));
-export const recordCount=234+6*Object.keys(transferNames).length;
-export const modeName=g=>g.loopFlash?'连续回拉':g.drill?.single?'单段重练':(g.retrying?'死亡重练':g.burst?'急停连射':g.advanced?'进阶背闪':g.practice?practiceNames[g.practice]+'训练':g.flashMode?(g.flashSide>0?'背闪 · 右区':'背闪 · 左区'):styles[g.behavior])+(g.headOnly?' · 仅爆头':'');
+import {BALL_BASE,BALL_RECORDS,ballLabel,ballResult,ballPoints,accuracy,pace} from './balls.js';
+export const recordCount=BALL_BASE+BALL_RECORDS;
+export const modeName=g=>g.ballMode?ballLabel(g):g.loopFlash?'连续回拉':g.drill?.single?'单段重练':(g.retrying?'死亡重练':g.burst?'急停连射':g.advanced?'进阶背闪':g.practice?practiceNames[g.practice]+'训练':g.flashMode?(g.flashSide>0?'背闪 · 右区':'背闪 · 左区'):styles[g.behavior])+(g.headOnly?' · 仅爆头':'');
 const rate=(a,n)=>n?Math.round(100*a/n)+'%':'—';
 export const gpuLabel=ms=>'GPU '+(Number.isFinite(ms)&&ms>0?ms.toFixed(2)+' ms':'—');
 export function statRows(g){
   const t=g.session,k=g.ended||g.retrying?null:g.stats;
   const sum=key=>t[key]+(k?.[key]||0);
+  if(g.ballMode)return [['得分',ballPoints(g)],['命中',g.stats.hits],['命中率',accuracy(g)],['点击',g.stats.shots],['每分钟',pace(g)],['最高连中',g.player.balls.longest],['完成回合',t.rounds],['累计命中',sum('hits')],['累计命中率',rate(sum('hits'),sum('shots'))]];
   if(g.practice===2)return [['完成回合',t.rounds],['完成往返',t.wins],['最高连胜',t.top],['本局清点',g.drill.rounds.length+' / 8'],['击杀',sum('kills')],['爆头率',rate(sum('hs'),sum('kills'))],['开火',sum('shots')],['命中率',rate(sum('hits'),sum('shots'))],['首发命中率',rate(sum('openHits'),sum('first'))]];
   if(g.loopFlash){
     const n=g.loopResults.filter(d=>d.returnMS!=null);
@@ -257,6 +259,7 @@ export function loopScore(g){
 }
 import {courseReview} from './course.js';
 export function resultTitle(g){
+  if(g.ballMode)return ballLabel(g)+'完成';
   if(g.practice===2&&g.drill.fault)return '走位失误';
   if(g.win)return g.clearTitle;
   if(g.loopFlash)return '回拉复盘';
@@ -265,6 +268,7 @@ export function resultTitle(g){
   return '弹药耗尽';
 }
 export function resultNotes(g){
+  if(g.ballMode)return [ballResult(g)[1]];
   if(g.practice===2)return courseReview(g);
   const lines=g.duel?drillReview(g):stopNotes(g);
   if(g.practice===3&&g.drill.used)lines.push('转火计分 · '+transferNames[g.transferGun]);
@@ -285,7 +289,7 @@ export function resultNotes(g){
   }
   return lines;
 }
-export const roundDelay=g=>g.practice===2?8:g.loopFlash?5:g.death?4.6:g.duel?3.3:g.win?2.15:1.79;
+export const roundDelay=g=>g.ballMode?5:g.practice===2?8:g.loopFlash?5:g.death?4.6:g.duel?3.3:g.win?2.15:1.79;
 export const reviewColors=[0xffffff,0xffbe40,0xffffff,0xffbe40,0x67ebde,0xd6e0eb,0xffcf70,0xc4d2dc];
 export const reviewColor=(r,i)=>r.cut&&i===5?0xb7a7ff:reviewColors[i];
 export function endNote(g,prefs,record){

@@ -34,6 +34,7 @@
 <canvas id="game" aria-label="01 号仓库，第一人称急停对枪训练"></canvas>
 <div id="boot"><svg class="ic"><use href="#logo"/></svg><div class="bootText">AK RUSH</div><div class="loadtrack"><span></span></div><small id="loadText">正在准备训练场</small></div>
 <section id="hud" class="hud" hidden>
+  <div id="ballHud" hidden><div id="ballStats"></div><i id="ballBar"></i><div id="ballHint"></div><b id="ballPrep"></b></div>
   <canvas id="fireOrb" hidden></canvas>
   <div class="hudShade"></div><div id="scope" hidden><div class="lens"><i></i><b></b></div></div>
   <div id="damageEdge"></div><div id="hurtAngle"><span></span></div>
@@ -86,6 +87,7 @@
       <button data-drill="0"><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7.5"/><path d="M12 1v5m0 12v5M1 12h5m12 0h5"/><circle cx="12" cy="12" r="1"/></svg>对枪训练</button>
       <button data-drill="2"><svg class="ic" viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5M4 15v5h5m6 0h5v-5"/><circle cx="12" cy="12" r="3.3"/></svg>专项训练</button>
       <button data-drill="1"><svg class="ic" viewBox="0 0 24 24"><path d="M13 2l-7 11h6l-1 9 7-12h-6zM3 5l2 2m14 10 2 2M2 17l2-1M20 7l2-1"/></svg>背闪训练</button>
+      <button data-drill="3"><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="6" r="3.3"/><circle cx="5.5" cy="17" r="3.3"/><circle cx="18.5" cy="17" r="3.3"/></svg>点球训练</button>
     </div>
     <nav><button id="openLog" title="训练档案" aria-label="训练档案"><svg class="ic" viewBox="0 0 24 24"><path d="M3 4v16h18M8 16v-5m5 5V5m5 11V8"/></svg><span>档案</span></button><button id="soundBtn" title="静音" aria-label="静音"><svg class="ic"><use href="#sound"/></svg></button>
     <button id="fullBtn" title="全屏" aria-label="全屏"><svg class="ic"><use href="#expand"/></svg></button>
@@ -118,6 +120,14 @@
         <button data-kind="3">转火</button><button data-kind="4">甩狙</button>
       </div>
     </div>
+    <div id="ballOpts" hidden>
+      <div class="setupLine">训练方式<span id="ballBest"></span></div>
+      <div id="ballStop" class="switch" role="group" aria-label="训练方式"><button value="0">静态点球</button><button value="1">急停点球</button></div>
+      <div class="setupLine">同屏目标</div>
+      <div id="ballCount" class="switch" role="group" aria-label="同屏目标"><button value="1">1 个</button><button value="3">3 个</button><button value="5">5 个</button></div>
+      <div class="setupLine">目标大小</div>
+      <div id="ballSize" class="switch" role="group" aria-label="目标大小"><button value="0">小</button><button value="1">中</button><button value="2">大</button></div>
+    </div>
     <div id="countLabel" class="setupLine"><span>机器人数</span></div>
     <div id="opponents" class="switch" role="group" aria-label="机器人数">
       <button data-count="3">3 人</button><button data-count="4">4 人</button><button data-count="5">5 人</button>
@@ -133,6 +143,9 @@
   </div>
   <div class="showcase">
     <div class="modelStage">
+      <div id="ballPreview" aria-hidden="true">
+        <div class="ballBoard"><i></i><i></i><i></i><i></i><i></i><b></b></div>
+      </div>
       <canvas id="tabletop" title="立体视角下横向拖动旋转，双击复位" role="img" aria-label="训练场示意图"></canvas>
     </div>
     <div class="modelBar">
@@ -152,6 +165,7 @@
   </div>
   </main>
   <footer>
+    <div class="bindings" id="ballKeys" hidden><span id="strafeKeys"><kbd>A / D</kbd>横移急停</span><span><svg class="ic"><use href="#mouse"/></svg>点击</span><span><kbd>T</kbd>换组</span><span><kbd>Y</kbd>同组重练</span><span><kbd>Tab</kbd>战绩</span><span><kbd>Esc</kbd>暂停</span></div>
     <div class="bindings">
       <span><kbd>WASD</kbd>移动</span><span><svg class="ic"><use href="#mouse"/></svg>开火</span><span><kbd>1</kbd>主武器</span><span><kbd>2</kbd>沙鹰</span><span><kbd>3</kbd>切刀</span><span id="scopeHint" hidden><kbd>右键 / V</kbd>开镜</span><span><kbd>R</kbd>换弹</span><span><kbd>T</kbd>重开</span><span><kbd>Y</kbd>同点重练</span><span><kbd>Tab</kbd>战绩</span><span><kbd>Esc</kbd>暂停</span>
     </div>
@@ -263,7 +277,8 @@
       </div>
       <div class="instruction"><b>死亡回放</b><p>阵亡结算按 K 播放最后约两秒，J 切换对手与本人视角，L 切换 0.5 和 0.25 倍速。关键时刻自动暂停。空格播放或暂停，左右方向键逐个采样点查看，按住左键左右拖动。K 返回结算，B 直接重练。画面由位置快照插值生成。</p><b>死亡重练</b><p>阵亡后或自动进入下一局的准备期内按 B，回到阵亡前约两秒重练，不计入战绩。按 Y 从同一出生点重新练整局。</p><b>走位与预瞄</b><p>从出生区沿一侧清四个区，抵达对面后在后场换边，再从另一边打回来。每段击杀目标并到绿圈才能继续。地图蓝点是自己，浅蓝短线是朝向，黄圈要求站停 80 ms。中缝先站停再按 Ctrl 或 C 蹲出。开阔路段站姿平滑移动，接敌可急停。走位犯错立即阵亡，蓝点白边标出位置，红点是对手，按 K 看回放，B 单练失误段，Y 原路重练。</p><b>连续回拉</b><p>每组五次。转开至少 70°，爆闪后 1.2 秒内回正到爆点方向左右 20° 内。回正后 80 ms 评估角度，S、A、B 分别要求不超过 2°、5°、10°，其余为 C。进阶背闪中，假闪出现至对手拉出前视角再转开 35° 计为受骗。</p><b>背闪训练</b><p>选定半区后，每次只会从三个出口之一出来一名对手。听到出闪声就转开视角，爆闪时视线与爆点相差至少 70°，然后回拉击杀。70° 时只会短暂泛白，角度越大影响越小，90° 起完全避闪。躲进掩体能挡闪，提前背身或只击杀不算过关。Y 重练相同出口和延迟。</p><b>旋转跳</b><p>按 W 助跑，按空格起跳后松开 W。按住 A 向左转鼠标，或按住 D 向右转。速度条上方显示实际移动方向转过的角度和速度变化。中途换向时同时切换方向键。S 跳会分别显示最近两段转角。</p><b>同点重练与复盘</b><p>Y 重练相同的出生点与路线，T 换出生点。结算时按 H 暂停或恢复自动下一局。按 ← / → 翻看各组 AK 弹着点，每页 30 发。本页至少 4 发时，按 ↑ 或 ↓ 开启转火分段，再按 ↑ 推迟切分点，↓ 提前，R 还原。翻页和分段会暂停计时。改打法或仅爆头会开始新训练。</p><b>急停与蹲扫</b><p>松开 A，短按 D，反向同理。持 AK 蹲稳后可按住方向键移动，地速最高 73.1 u/s，和原地蹲扫一样准。沙鹰按次点射。AWP 右键或 V 切换两档倍率，再按一次退镜。弹量下方的青色细条显示拉栓进度。开镜后 100 毫秒恢复精度，Q 切回上一把武器。</p>
         <b>穿射</b><p>白箱的金属包边比混凝土面更难穿透。子弹斜穿的路径越长，伤害越低。穿过前排敌人也会损失伤害。开启命中提示可查看穿射伤害。</p>
-        <div class="bindings"><span><kbd>Shift</kbd>静步</span><span><kbd>Ctrl / C</kbd>蹲下</span><span><kbd>空格</kbd>跳跃</span><span><kbd>P</kbd>暂停</span></div>
+        <div class="bindings" id="ballKeys" hidden><span id="strafeKeys"><kbd>A / D</kbd>横移急停</span><span><svg class="ic"><use href="#mouse"/></svg>点击</span><span><kbd>T</kbd>换组</span><span><kbd>Y</kbd>同组重练</span><span><kbd>Tab</kbd>战绩</span><span><kbd>Esc</kbd>暂停</span></div>
+    <div class="bindings"><span><kbd>Shift</kbd>静步</span><span><kbd>Ctrl / C</kbd>蹲下</span><span><kbd>空格</kbd>跳跃</span><span><kbd>P</kbd>暂停</span></div>
       </div>
     </div>
     <div class="panelFooter"><button id="restore">恢复默认</button><button class="primary" id="apply">完成</button></div>

@@ -132,6 +132,11 @@ export class Sound {
     this.live.add(src);src.onended=()=>{this.live.delete(src);src.disconnect();g.disconnect()};
   }
   event(type,me,p,b,c){
+    if(type==='ball'){
+      if(p){this.play('ok',.19,1.4);this.play('hit',.12,1.6)}
+      else this.play('tick',.115,.61);
+      return;
+    }
     if(type==='countdown'){
       this.play(p?'tick':'ok',p?.068:.095,p?.83:1.22);
       return;

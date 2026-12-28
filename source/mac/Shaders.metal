@@ -2,7 +2,7 @@
 using namespace metal;
 
 struct MeshVertex { packed_float3 xyz; packed_float3 rgb; float slot; };
-struct World { float4 p [[position]]; half3 color [[flat]]; };
+struct World { float4 p [[position]]; half3 color; };
 vertex World sceneVS(uint id [[vertex_id]], device const MeshVertex *mesh [[buffer(0)]], constant float4x4 *matrices [[buffer(1)]]) {
     const MeshVertex v=mesh[id];
     float4 p=matrices[uint(v.slot)]*float4(float3(v.xyz),1.0f);
