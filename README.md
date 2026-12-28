@@ -10,9 +10,13 @@
 
 ## 中文完整说明
 
-# AK RUSH · 01 号仓库 · 10.17 版
+# AK RUSH · 01 号仓库 · 10.17.1 版
 
 主界面顶部切换「对枪训练」「专项训练」和「背闪训练」。对枪训练可选 3、4 或 5 名机器人，默认 5 名。敌人使用 AK。主武器可选 AK-47 或 AWP，副武器固定为沙鹰。难度有热身、标准、挑战三档。暂停时改选其中一项将开启新回合。最快清场时间按武器、人数、难度、打法和仅爆头开关分别保存。
+
+## 10.17.1 阵营配色
+
+己方为蓝色，对手为红色。第一人称手套和袖口、人物服装、弹道曳光、击杀栏和位置标记随角色身份配色。回放按 J 换到对手视角时，看到的自己仍是蓝色。绿色表示推进目标或复盘参考位置，黄色表示站停要求或复盘头部框。准星沿用个人设置，低血量仍有警示。
 
 ## 10.17 训练计划与关键帧复盘
 
@@ -35,7 +39,7 @@
 - 默认去程、回程各自的首个敌人都在该程起点前方，可打开「首段全向随机」恢复原抽点范围。其余路段继续随机。无提示预瞄隐藏地面圈、路线和走法引导，走位判定相同，结算恢复路线图。极简 HUD 独立开关，保留血量、准星、开镜、倒计时、必要训练反馈与结算。
 - 预瞄漏停显示圈内最长一次连续站停及距 80 ms 的差值。失误后在结算或回放按 **B**，从进段时的位置、朝向和蹲姿单练同一目标，使用新一轮装备。单段可重复，不计入档案或整趟纪录。**Y** 重走八段，**T** 换路线。
 - **K** 进入或退出回放。关键点按记录优先选择对该对手的首枪、初见、阵亡或走位判负。默认自动定格。**空格** 播放或暂停，结尾按空格从头再播。**← / →** 逐个切换约 20 ms 间隔的位置采样，按住左键横拖调进度。**J** 切换可用视角，**L** 变速并取消本次自动定格。回放是插值画面，不能精确还原每一帧。
-- 暂停时黄框标出可见头部。地图白点代表自己，黄色代表对手。预瞄蓝点是路线目标。对枪复盘在采样范围内查找此前站过、从关键时刻对手位置看能挡住眼位的地点，有则标蓝。它只考虑该对手，不能保证挡住其他枪线或穿射。
+- 暂停时黄框标出可见头部。地图蓝点代表自己，红色代表对手。预瞄绿点是路线目标。对枪复盘在采样范围内查找此前站过、从关键时刻对手位置看能挡住眼位的地点，有则标绿。它只考虑该对手，不能保证挡住其他枪线或穿射。
 - 背闪保留原有通过条件。回正后 80 ms，连续回拉以出口水平方向和站姿头线为参考，有人时取此后首次无遮挡、余闪未完全盖住视野时的对手眼位。水平和俯仰角偏差合并后，S 不超过 2°，A 不超过 5°，B 不超过 10°，其余为 C。没有有效样本时不评级。
 - 档案显示最近七个自然日的表现和当前项目历史单日最佳。预瞄新增左右、高低占比和带方向的平均偏移。旧版没有保存方向的数据不参与方向统计。设置 → 训练配置支持 JSON 迁移，保留本机个人最佳和自选枪声。旧配置没有的三个新开关默认关闭。
 
@@ -43,9 +47,9 @@
 
 ### 怎样跑完一趟
 
-选择「专项训练 → 预瞄」。开局随机选左侧或右侧，从己方出生区出发。每一段只出现一个静止对手，命中一次即可清掉，开启仅爆头时需命中头部。先走位或先清人都可以。完成规定走法、清掉对手、到达蓝圈后才进入下一段。地图中线有空气墙。到对面出生区后，沿后场横走到另一侧的蓝圈，再转身打回己方。每侧四段，往返共八段。
+选择「专项训练 → 预瞄」。开局随机选左侧或右侧，从己方出生区出发。每一段只出现一个静止对手，命中一次即可清掉，开启仅爆头时需命中头部。先走位或先清人都可以。完成规定走法、清掉对手、到达绿圈后才进入下一段。地图中线有空气墙。到对面出生区后，沿后场横走到另一侧的绿圈，再转身打回己方。每侧四段，往返共八段。
 
-对手在当段可站立的地面上随机出现，覆盖走廊中央、箱边、缝口和后场。地图碰撞和出生安全距离会排除不合适的点位。小地图用白点和短线表示你的位置与朝向，青线是最近的足迹。黄圈要求站停，蓝圈指示下一处推进点。中途找不到对手时，完成当前走位后按画面上方的方向提示搜点。
+对手在当段可站立的地面上随机出现，覆盖走廊中央、箱边、缝口和后场。地图碰撞和出生安全距离会排除不合适的点位。小地图用蓝点和短线表示你的位置与朝向，青线是最近的足迹。黄圈要求站停，绿圈指示下一处推进点。中途找不到对手时，完成当前走位后按画面上方的方向提示搜点。
 
 | 路段 | 练习动作 | 目的 |
 | --- | --- | --- |
@@ -54,7 +58,7 @@
 | 中间横缝 | 在黄圈站停 80 ms，再按住 Ctrl 或 C，蹲稳后穿过中缝 | 再次出角时练习改变头线 |
 | 对面出生区 | 站姿平滑推进，遇敌先停稳再开枪 | 减少无目标时在开阔枪线上的停留 |
 
-平滑段允许见人急停。空枪线内低于 32 u/s 持续 320 ms、过早下蹲、漏停、站着穿出中缝、跳过清点区或移动精度尚未恢复就开枪，都会触发训练判负。错误发生时立即阵亡，结算显示所在区、错误动作、地速和下一次的改法。图上红点表示阵亡位置，橙点表示目标位置。这些是本仓库的教学规则，其他地图的站蹲决策还要结合对手位置和掩体。
+平滑段允许见人急停。空枪线内低于 32 u/s 持续 320 ms、过早下蹲、漏停、站着穿出中缝、跳过清点区或移动精度尚未恢复就开枪，都会触发训练判负。错误发生时立即阵亡，结算显示所在区、错误动作、地速和下一次的改法。图上带白边的蓝点表示阵亡位置，红点表示目标位置。这些是本仓库的教学规则，其他地图的站蹲决策还要结合对手位置和掩体。
 
 - 按 **K** 查看本段最后约两秒，按 **Y** 从相同一侧、相同八个点重新挑战，按 **T** 重新抽点。按 **H** 暂停或恢复结算倒计时。
 - 初见距头记录目标眼位首次进入无遮挡视野时的准星偏差。首枪命中且最大视角修正不超过 0.25° 算直接命中。通关后指出修正幅度最大的一段。档案增加场均清点、走位失误率、漏停及站蹲错误占比、水平和高度偏差。
@@ -369,9 +373,9 @@ The current version's feel is closer to VALORANT.
 Project-owned code is licensed under [PolyForm Noncommercial License 1.0.0](LICENSE.md). Third-party components have their own licenses; see [Third-party.txt](Third-party.txt).
 
 
-## Warehouse 01 · v10.17
+## Warehouse 01 · v10.17.1
 
-[Download this release](https://github.com/yltcyq22/AK-Rush/releases/tag/v10.17)
+[Download this release](https://github.com/yltcyq22/AK-Rush/releases/tag/v10.17.1)
 
 Open the standalone HTML in a desktop browser, launch the Apple Silicon app on macOS, or extract the entire Windows archive and run `AK Rush.exe`. Choose x64 for Intel or AMD and arm64 for Windows on Arm.
 
@@ -379,6 +383,7 @@ Use WASD to move and the mouse to aim. Left-click to shoot. Press T for a new se
 
 ### Changes since 10.11.1
 
+- [**10.17.1**](https://github.com/yltcyq22/AK-Rush/releases/tag/v10.17.1) The player stays blue and opponents stay red, including when viewing a replay from an opponent’s perspective.
 - [**10.17**](https://github.com/yltcyq22/AK-Rush/releases/tag/v10.17) Choose a 5, 15 or 30 minute plan. Review key moments and retry individual sections of the pre-aim route.
 - [**10.16**](https://github.com/yltcyq22/AK-Rush/releases/tag/v10.16) Adds an eight-section out-and-back pre-aim route with movement feedback. The route replaces the standalone spray drill.
 - [**10.15.1**](https://github.com/yltcyq22/AK-Rush/releases/tag/v10.15.1) Tracks the same braking attempt across scope changes, requires lateral movement in counter-strafe drills and separates transfer records by weapon.

@@ -438,7 +438,7 @@ export class UI{
       if(this.reviewing){put('replayKeys',replayKeys(g));put('replayLead',tape.lead)}
     }
     if(tape.playing){
-      put('replayView',tape.label);
+      put('replayView',tape.label);el.replayView.style.color=tape.id?'#ff8181':'#69baff';
       el.replayBar.classList.toggle('zoomed',!!tape.view.camera.zoom);
       el.replayFill.style.transform='scaleX('+tape.fraction+')';
       el.cue.style.left=100*tape.mark/tape.duration+'%';

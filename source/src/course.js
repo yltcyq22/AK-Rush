@@ -149,17 +149,17 @@ export function routeTarget(d){
 }
 export function routeGuide(g){
   const d=g.drill;
-  if(d.fault)return '红点 · 阵亡位置';
+  if(d.fault)return '蓝点 · 阵亡位置';
   if(g.win)return d.single?'本段完成':'往返完成';
-  if(d.turn)return '蓝圈 · 换边';
+  if(d.turn)return '绿圈 · 换边';
   if(!d.cleared&&d.stop&&!d.checked)return '黄圈 · 站停';
   if(d.cleared&&g.bots[0].hp)return '先清目标';
-  return '蓝圈 · 推进';
+  return '绿圈 · 推进';
 }
 export function courseHint(g){
   const d=g.drill,p=g.player,b=g.bots[0];
   if(g.noGuide)return '';
-  if(d.turn)return '换边 · 沿对面出生区走到蓝圈';
+  if(d.turn)return '换边 · 沿对面出生区走到绿圈';
   const title=legName(d)+' '+(d.zone+1)+'/4  ·  ';
   if(!d.cleared){
     if(d.stop&&!d.checked)return title+(dist(p,d.stop)<1.38?(p.duck>.35?'松开蹲键，站稳 80 ms':d.crouch&&p.z*d.leg<=-.75?'先退回黄圈中心':'黄圈内站停 '+d.still+'/80 ms'):'分段 · 黄圈内站停 80 ms');
@@ -168,7 +168,7 @@ export function courseHint(g){
     return title+(d.zone===0?(d.side*d.leg>0?'D 右拉':'A 左拉')+' · 站姿平滑出箱':'站姿平滑通过 · 接敌再停');
   }
   if(b.hp>0)return title+(g.inView(b)&&canSee(p,eye(p),b,eye(b))?'停稳后命中':'搜点 · '+bearing(p,b));
-  return title+'已清点 · 走到蓝圈';
+  return title+'已清点 · 走到绿圈';
 }
 export function courseReview(g){
   const d=g.drill,f=d.fault;
@@ -218,12 +218,13 @@ export function plotRoute(g,line,dot){
   stroke({x:0,z:d.turn?-9.45:-16},{x:0,z:16},2,0x516378);
   for(let i=1;i<d.path.length;i++)stroke(d.path[i-1],d.path[i],1.8,0x52d9ca);
   if(!g.win){
-    const col=d.stop&&!d.checked&&!d.turn?0xffbf47:0x59acff;
+    const col=d.stop&&!d.checked&&!d.turn?0xffbf47:0x52ebad;
     dot(...map(goal),7,col);dot(...map(goal),4,0x101923);
-    if(g.ended)dot(...map(g.bots[0]),3,0xffa975);
+    if(g.ended)dot(...map(g.bots[0]),3,0xff5357);
   }
-  stroke(p,{x:p.x+Math.sin(p.yaw)*1.65,z:p.z-Math.cos(p.yaw)*1.65},2,0xffffff);
-  dot(...map(p),3.5,d.fault?0xff695e:0xffffff);
+  stroke(p,{x:p.x+Math.sin(p.yaw)*1.65,z:p.z-Math.cos(p.yaw)*1.65},2,0x62baff);
+  if(d.fault)dot(...map(p),5,0xffffff);
+  dot(...map(p),3.5,0x449fff);
 }
 
 // Project the actual acceptance radius on the floor. Reject points behind
@@ -233,7 +234,7 @@ export function paintGate(g,m,w,h,line){
   const d=g.drill,p=g.player,q=routeTarget(d);
   if(p.zoom||g.ended||g.noGuide||!m)return;
   const stop=d.stop&&!d.checked&&!d.turn,r=stop?1.38:d.turn?.95:1.22;
-  const c=stop?0xffc24a:0x50b6ff,y=.035;
+  const c=stop?0xffc24a:0x52ebad,y=.035;
   let u=0,v=0,last=false;
   const test={x:0,z:0};
   for(let i=0;i<circle.length;i++){

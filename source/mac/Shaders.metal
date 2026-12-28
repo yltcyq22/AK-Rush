@@ -7,7 +7,12 @@ vertex World sceneVS(uint id [[vertex_id]], device const MeshVertex *mesh [[buff
     const MeshVertex v=mesh[id];
     float4 p=matrices[uint(v.slot)]*float4(float3(v.xyz),1.0f);
     p.z=(p.z+p.w)*0.5f;
-    return World{p,half3(float3(v.rgb))};
+    float3 c=float3(v.rgb);
+    if(c.g<0.0f){
+        float2 own=matrices[20][0].xy;
+        c=v.slot>=own.x && v.slot<own.y ? float3(c.b,-c.g*1.95f,c.r) : abs(c);
+    }
+    return World{p,half3(c)};
 }
 fragment half4 sceneFS(World v [[stage_in]]){return half4(v.color,1.0h);}
 

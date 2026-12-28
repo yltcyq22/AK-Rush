@@ -26,7 +26,7 @@ export function coachTip(g){
   return '';
 }
 // In the player's replay, project the same posed head used by the hit test.
-// Never reveal a hidden or occluded enemy. Blue marks the drill's safe gate.
+// Never reveal a hidden or occluded enemy. Green marks the drill's safe gate.
 export function paintCoach(g,m,w,h,line){
   const t=g.tape;if(!m||!t.paused)return;
   const p=t.view.camera,b=t.people[t.id?0:t.enemy];
@@ -59,12 +59,12 @@ export function paintCoach(g,m,w,h,line){
   const pin=(q,col,r)=>{
     const [x,z]=map(q);line(x-r,z,x+r,z,r*2,0x142439);line(x-r*.68,z,x+r*.68,z,r*1.36,col);
   };
-  if(goal)pin(goal,0x57cfff,k*1.9);
+  if(goal)pin(goal,0x52ebad,k*1.9);
   const me=t.people[0],foe=t.people[t.enemy];
-  if(!foe.hidden&&foe.hp>0)pin(foe,0xffc850,k*1.25);
-  stroke(me,{x:me.x+2.8*Math.sin(me.yaw),z:me.z-2.8*Math.cos(me.yaw)},2,0xffffff);
-  pin(me,0xffffff,k*1.25);
-  if(goal&&canSee(p,eye(p),goal,.04))marker(goal.x,.04,goal.z,18,0x57cfff);
+  if(!foe.hidden&&foe.hp>0)pin(foe,0xff5357,k*1.25);
+  stroke(me,{x:me.x+2.8*Math.sin(me.yaw),z:me.z-2.8*Math.cos(me.yaw)},2,0x62baff);
+  pin(me,0x449fff,k*1.25);
+  if(goal&&canSee(p,eye(p),goal,.04))marker(goal.x,.04,goal.z,18,0x52ebad);
 }
 export class ReplayTape{
   constructor(){
@@ -166,7 +166,7 @@ export class ReplayTape{
     if(this.at>this.duration+.35*this.rate)this.stop(g);
   }
   get legend(){
-    return !this.paused?'':this.ref?'白 · 自己     黄 · 对手     蓝 · 上次遮挡点':this.event==='走位失误'?'白 · 自己     黄 · 对手     蓝 · 路线目标':'白 · 自己     黄 · 对手';
+    return !this.paused?'':this.ref?'蓝 · 自己     红 · 对手     绿 · 上次遮挡点':this.event==='走位失误'?'蓝 · 自己     红 · 对手     绿 · 路线目标':'蓝 · 自己     红 · 对手';
   }
   get fraction(){return Math.min(1,this.at/this.duration)}
   get label(){return (this.id?'对手视角  '+this.view.camera.name:'我的视角')+'   /   '+this.rate+'x'+(this.paused?' · 暂停':'')+'   /   -'+Math.max(0,this.duration-this.at).toFixed(2)+' s'}

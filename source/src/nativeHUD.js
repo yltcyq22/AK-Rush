@@ -9,6 +9,7 @@ import {boltProgress,speed,speedLimit,readyToAim,scopeBlur,stanceLabel,sight,gun
 import {difficulties} from './match.js';
 import {aimScale,horizontalScale} from './view.js';
 import glyphs from '../mac/glyphs.json';
+const selfBlue=0x69baff,foeRed=0xff8181;
 const white=0xfbfcff,dim=0xdde2ea,gold=0xffbe40,ink=0x101923,good=0x74e3af,bad=0xff7659;
 const palette=[0x78ff79,0x72f5ff,0xffffff,0xffe345,0xff699c];
 const rate=(n,total)=>total?Math.round(100*n/total)+'%':'—';
@@ -156,7 +157,7 @@ export class HUD{
       this.rect(x-285,h-167,570,132,ink,.95);
       if(tape.paused)this.label(tape.legend,x,h-186,14,white,.5,1,true);
       this.label(tape.event+' / '+tape.tip,x,h-142,16,gold,.5);
-      this.label(tape.label,x-240,h-106,16,white);this.label(tape.lead,x+240,h-106,15,0x84c6ff,1);
+      this.label(tape.label,x-240,h-106,16,tape.id?foeRed:selfBlue);this.label(tape.lead,x+240,h-106,15,0x84c6ff,1);
       this.rect(x-240,h-86,480,3,white,.18);this.rect(x-240,h-86,480*tape.fraction,3,0x5cafff);
       this.rect(x-241+480*tape.mark/tape.duration,h-90,3,11,gold);
       this.label(replayKeys(g),x,h-62,14,dim,.5);
@@ -192,7 +193,7 @@ export class HUD{
     for(let j=0;!g.advanced&&g.practice!==2&&j<g.count;j++){
       const q=x+(j-(g.count-1)/2)*41,dead=g.bots[j].hp<=0||this.deadMask&(1<<j);
       this.poly(q-15,21,q+19,21,q+15,55,q-19,55,ink,dead?.52:.83);
-      if(!dead){this.helmet(q,38,gold);this.rect(q-19,54,34,2.3,gold)}
+      if(!dead){this.helmet(q,38,0xff6868);this.rect(q-19,54,34,2.3,0xff6868)}
       else{this.line(q-6,32,q+6,44,2.2,0xb7bec3);this.line(q-6,44,q+6,32,2.2,0xb7bec3)}
     }
     }
@@ -210,19 +211,19 @@ export class HUD{
       if(!a)continue;
       const q=w-125,extra=mark.pierced?42:0;
       this.rect(q-93-extra,feedY-16,186+extra,32,ink,.86*a);
-      this.rect(q+90,feedY-16,3,32,mark.user?gold:bad,a);
-      this.label(mark.from,q-37-extra,feedY,14,mark.user?gold:white,1,a);
+      this.rect(q+90,feedY-16,3,32,mark.user?selfBlue:foeRed,a);
+      this.label(mark.from,q-37-extra,feedY,14,mark.user?selfBlue:foeRed,1,a);
       this.silhouette(mark.gun,q-3-extra,feedY,white);
       if(mark.pierced)this.label('穿射',q+2,feedY,13,gold,.5,a);
       if(mark.head)this.label('×',q+30,feedY,19,gold,.5,a);
-      this.label(mark.to,q+40,feedY,14,mark.user?white:bad,0,a);
+      this.label(mark.to,q+40,feedY,14,mark.user?foeRed:selfBlue,0,a);
       feedY+=36;
     }
-    const gun=guns[p.weapon],health=p.hp<=30?bad:white,ammo=p.mag<=Math.ceil(gun.size*.2)?bad:white;
+    const gun=guns[p.weapon],health=p.hp<=30?bad:selfBlue,ammo=p.mag<=Math.ceil(gun.size*.2)?bad:white;
     const knife=p.weapon==='knife';
     if(!g.loopFlash){
     this.rect(47,h-90,9,27,health);this.rect(38,h-81,27,9,health);
-    this.label(p.hp,73,h-75,42,health,0,1,true);
+    this.label(p.hp,73,h-75,42,p.hp<=30?bad:white,0,1,true);
     for(let i=0;i<10;i++){
       const q=38+i*15;
       this.rect(q,h-42,13.7,5.1,white,.24);

@@ -8,7 +8,7 @@ export const TRAILS=20;
 const start=vec3.create(),end=vec3.create(),muzzle=vec3.create(),view=mat4.create();
 
 export function streakMesh(i,quad){
-  const self=i<4,colors=self?[0xf79533,0xffc862,0xfff4c1]:[0xe25a36,0xff8a51,0xffdfad];
+  const self=i<4,colors=self?[0x287bff,0x64c2ff,0xe1f6ff]:[0xe73235,0xff6161,0xffd4c8];
   const ys=[0,.33,.80,1],r=[.025,.49,.93,.76];
   for(let j=0;j<3;j++){
     const a=ys[j],b=ys[j+1];

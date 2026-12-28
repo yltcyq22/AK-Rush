@@ -28,6 +28,10 @@ export class Display{
       void main(){
         gl_Position=m[int(idx)]*vec4(xyz,1.);
         rgb=color;
+        if(color.g<0.0){
+          vec2 own=m[20][0].xy;
+          rgb=idx>=own.x && idx<own.y ? vec3(color.b,-color.g*1.95,color.r) : abs(color);
+        }
       }`);
     const fs=shader(gl,gl.FRAGMENT_SHADER,`#version 300 es
       precision mediump float;

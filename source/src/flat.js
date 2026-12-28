@@ -8,8 +8,12 @@ import {horizontalScale,frameScale} from './view.js';
 const TAU=Math.PI*2;
 const STRIDE=20,VM=101,IMPACT=115,TRACE=171;
 export const SLOTS=TRACE+TRAILS, FOV=2*Math.atan(.75), HORIZON=[.686,.816,.909,1];
-const shade=(col,s)=>[Math.min(1,((col>>16)&255)*s/255),Math.min(1,((col>>8)&255)*s/255),Math.min(1,(col&255)*s/255)];
-const VISOR=0x151e29,RED=0xe4412d,ARMOR=0x293443,AK=0x222b37,AKHI=0x394756,WOOD=0xb35a2d;
+// Tagged cloth stores a negative green channel. Slot 20 is the unused last
+// transform of the first rig. Its first two lanes specify the player's
+// half-open slot range, including after a replay camera change.
+const KIT=0x1000000;
+const shade=(col,s)=>[Math.min(1,((col>>16)&255)*s/255),(col&KIT?-1:1)*Math.min(1,((col>>8)&255)*s/255),Math.min(1,(col&255)*s/255)];
+const VISOR=0x151e29,JERSEY=KIT|0xf53c34,ARMOR=KIT|0xa6282b,AK=0x222b37,AKHI=0x394756,WOOD=0xb35a2d;
 export function vertices(){
   // A single draw can skip the whole effects tail, including the footprints
   // under static cover. Build the two ranges only when creating the mesh.
@@ -217,24 +221,24 @@ export function vertices(){
     slot=base;disk(0,.008,0,.334,.289,0x404350);
     slot=base+1;
     shape(0,0,0,0x262e3a,[[-.148,.079,.081],[-.08,.119,.122],[.091,.133,.143],[.15,.094,.088]],8);
-    shape(0,0,0,RED,[[.039,.157,.163],[.113,.149,.153],[.179,.096,.101]],8);
+    shape(0,0,0,JERSEY,[[.039,.157,.163],[.113,.149,.153],[.179,.096,.101]],8);
     box(0,.012,-.126,.228,.056,.063,0x17202a);
     box(0,.016,-.159,.176,.022,.006,0xffac3e);
     slot=base+2;
-    shape(0,0,0,RED,[[-.317,.17,.147],[-.214,.198,.154],[.106,.231,.168],[.191,.148,.134]]);
+    shape(0,0,0,JERSEY,[[-.317,.17,.147],[-.214,.198,.154],[.106,.231,.168],[.191,.148,.134]]);
     box(0,-.023,-.029,.368,.35,.289,ARMOR);
-    box(0,.097,-.179,.25,.056,.024,RED);
-    box(0,.012,.128,.303,.315,.095,0x233140);
+    box(0,.097,-.179,.25,.056,.024,JERSEY);
+    box(0,.012,.128,.303,.315,.095,KIT|0x98262a);
     slot=base+3;
-    shape(0,0,0,0x3d4853,[[-.128,.184,.132],[.053,.216,.164],[.105,.18,.141]]);
+    shape(0,0,0,KIT|0x922529,[[-.128,.184,.132],[.053,.216,.164],[.105,.18,.141]]);
     box(0,.075,0,.405,.06,.281,VISOR);
     for(let s=0;s<2;s++){
       slot=base+4+s*6;
-      shape(0,0,0,RED,[[-.2,.073],[.121,.109],[.97,.078]],6);
+      shape(0,0,0,JERSEY,[[-.2,.073],[.121,.109],[.97,.078]],6);
       slot++;shape(0,0,0,ARMOR,[[-.19,.081],[.17,.089],[1,.061]],6);
       box(0,.941,0,.114,.234,.12,0x19202a);
-      slot++;shape(0,0,0,0x404d5b,[[-.03,.116],[.47,.117],[1.058,.088]],6);
-      slot++;shape(0,0,0,0x3f4955,[[-.138,.09],[.246,.096],[.94,.071]],6);
+      slot++;shape(0,0,0,KIT|0xbc2e30,[[-.03,.116],[.47,.117],[1.058,.088]],6);
+      slot++;shape(0,0,0,KIT|0x8e2228,[[-.138,.09],[.246,.096],[.94,.071]],6);
       slot++;box(0,-.023,-.049,.157,.162,.288,VISOR);
       slot++;box(0,.01,-.042,.139,.166,.145,0x283441);
     }
@@ -249,14 +253,14 @@ export function vertices(){
   const bodyStep=(data.length/7-bodyStart)/5,effectStep=(effects.length/7-effectStart)/5;
   slot=VM;rifle(true);
   box(.026,-.093,.032,.095,.126,.118,0x1c2832,-.27);
-  shape(.061,-.148,0,0x35445a,[[-.45,.111],[-.153,.073],[.024,.048]],7,true);
+  shape(.061,-.148,0,KIT|0xac2c2b,[[-.45,.111],[-.153,.073],[.024,.048]],7,true);
   slot=VM+1;mag();
   slot=VM+2;
-  box(-.01,-.048,-.257,.088,.052,.118,0x25303b,.048);
-  box(-.043,-.009,-.245,.037,.079,.087,0x2b3842,-.49);
+  box(-.01,-.048,-.257,.088,.052,.118,KIT|0x86242b,.048);
+  box(-.043,-.009,-.245,.037,.079,.087,KIT|0x9b272c,-.49);
   box(-.028,.011,-.279,.028,.036,.071,0x202b36,.245);
   box(.03,-.013,-.257,.026,.073,.087,0x18222c);
-  slot=VM+3;shape(0,0,0,0x354557,[[0,.08],[.73,.069],[.91,.062],[1.03,.047]],8);
+  slot=VM+3;shape(0,0,0,KIT|0xcd302d,[[0,.08],[.73,.069],[.91,.062],[1.03,.047]],8);
   shape(0,0,0,0x192530,[[.813,.071],[.946,.065],[1,.054]],8);
   slot=VM+4;
   for(let i=0;i<7;i++){
@@ -266,7 +270,7 @@ export function vertices(){
   disk(0,0,.003,.031,.031,0xffefa1,7,true);
   // Right hand, guard and a faceted clip-point blade. Local +Y runs
   // along the spine. The two bevels share an edge rather than a flat decal.
-  const grip=0x252e39,glove=0x263542,trim=0xcf742b;
+  const grip=0x252e39,glove=KIT|0x89242b,trim=0xcf742b;
   slot=VM+5;
   shape(0,0,0,grip,[[-.146,.02,.018],[-.14,.024,.021],[-.114,.02,.017],[-.014,.021,.018],[0,.023,.02]],10);
   shape(0,0,0,trim,[[-.14,.025,.022],[-.132,.025,.022]],10);
@@ -310,9 +314,9 @@ export function vertices(){
   box(.074,.017,-.045,.028,.034,.053,glove,.33);
   for(let i=7;i<=8;i++){
     slot=VM+i;
-    shape(0,0,0,0x37485a,[[0,.076],[.58,.066],[.86,.053],[1,.043]],9);
+    shape(0,0,0,KIT|0xb52b28,[[0,.076],[.58,.066],[.86,.053],[1,.043]],9);
     shape(0,0,0,0x1b2734,[[.74,.058],[.81,.059],[1.07,.046]],9);
-    shape(0,0,0,0x455665,[[.79,.060],[.835,.059]],9);
+    shape(0,0,0,JERSEY,[[.79,.060],[.835,.059]],9);
   }
   // Sidearm. A chamfered steel slide rides above the frame and trigger guard.
   const silver=0xa9b1b8,steelBlue=0x758493,black=0x17212a;
@@ -331,7 +335,7 @@ export function vertices(){
   for(let i=0;i<3;i++)box(-.013,-.061-i*.022,-.016+i*.004,.069,.021,.039,0x222e39,-.1);
   box(-.023,-.046,.018,.045,.049,.076,glove,.25);
   box(-.027,-.074,-.016,.064,.071,.091,0x22303e,-.18);
-  for(let i=0;i<3;i++)box(-.006,-.061-i*.023,-.052,.073,.020,.03,0x324151);
+  for(let i=0;i<3;i++)box(-.006,-.061-i*.023,-.052,.073,.020,.03,KIT|0x93282c);
   box(.039,-.023,-.055,.019,.025,.108,glove,.05);
   box(0,-.142,.025,.056,.012,.08,0x151b23,-.21);
   slot=VM+10;
@@ -357,7 +361,7 @@ export function vertices(){
   box(0,-.014,.175,.063,.05,.173,greenDark);
   box(0,-.098,.035,.052,.136,.058,olive,-.26);
   box(0,-.077,-.003,.13,.115,.098,glove,-.19);
-  shape(.068,-.132,0,0x37485a,[[-.4,.105],[-.16,.07],[.018,.046]],7,true);
+  shape(.068,-.132,0,KIT|0xb52b28,[[-.4,.105],[-.16,.07],[.018,.046]],7,true);
   for(const s of [-1,1]){
     box(s*.034,-.004,-.15,.003,.032,.451,oliveHi);
     for(const z of [-.363,-.302,-.18,-.06,.05])box(.036*s,.001,z,.006,.011,.011,greenDark);
@@ -616,6 +620,13 @@ export class FlatScene{
     }
     if(actors.length<5)this.data.fill(0,(1+actors.length*STRIDE)*16,VM*16);
     this.weapon(p,source,t,dt,mirrored,menu);
+    // Character 0 is always the player. All other identities are opponents.
+    const kit=m[STRIDE];
+    if(!p.id){kit[0]=VM;kit[1]=IMPACT}
+    else{
+      const own=actors.findIndex(a=>a.id===0);
+      kit[0]=own<0?0:1+own*STRIDE;kit[1]=own<0?0:kit[0]+STRIDE;
+    }
     if(this.leanMode)return this.data;
     if(replay){this.data.fill(0,IMPACT*16);return this.data}
     if(this.mark>0)for(let i=0;i<Math.min(this.mark,TRACE-IMPACT);i++)mat4.multiply(m[IMPACT+i],this.world,this.scars[i]);
