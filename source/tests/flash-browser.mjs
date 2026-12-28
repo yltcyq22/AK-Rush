@@ -20,6 +20,7 @@ try{
   }
   await page.click('[data-drill="0"]');assert.equal(await page.evaluate(()=>D.game.count),4);
   await page.click('[data-drill="1"]');await page.click('[data-half="1"]');await page.click('[data-timing="0"]');
+  assert.match(await page.innerText('#drillRule'),/70°/);
   await page.waitForTimeout(240);await shot('menu112');
   await page.click('#start');await page.waitForFunction(()=>D.owned());await page.keyboard.press('KeyF');
   await page.mouse.move(4,2);await page.keyboard.press('KeyW');await page.waitForSelector('#inputTime',{timeout:3000});
@@ -39,12 +40,28 @@ try{
     return [el.hidden,el.classList.contains('dim'),el.style.opacity,D.game.duel.blind];
   });
   assert.deepEqual(fail,[false,true,'1',1.5]);
-  const result=await page.evaluate(()=>{
+  const graze=await page.evaluate(()=>{
     const g=D.game;g.reset(true);g.freeze=0;g.input.s=1;
     const wait=n=>{while(n-->0)g.step()};
     wait(490);g.input.s=0;
     for(let n=0;n<2000&&(!g.duel.spot||g.clock-g.duel.cast<.32);n++)g.step();
-    const p=g.player,b=g.bots[0];p.yaw=2.3;wait(260);p.yaw=0;
+    const p=g.player,s=g.duel.spot,dx=s.x-p.x,dz=p.z-s.z;
+    const elevation=Math.atan2(s.y-64*.0254,Math.hypot(dx,dz));
+    p.yaw=Math.atan2(dx,dz)+Math.acos(Math.cos(70*Math.PI/180)/Math.cos(elevation));
+    D.prefs.dimFlash=false;
+    for(let n=0;g.duel.pop===null&&n<220;n++)g.step();
+    D.display.render(g,'locked',.016,2,D.prefs);D.ui.render();D.paint();
+    const veil=document.querySelector('#blind');
+    return [g.duel.dodged,veil.hidden,veil.classList.contains('dim'),Number(veil.style.opacity),Math.round(g.duel.blind*1000)];
+  });
+  assert.deepEqual(graze.slice(0,3),[true,false,false]);
+  assert(graze[3]>.28&&graze[3]<.30&&graze[4]===126);
+  await shot('glance70');
+  const result=await page.evaluate(()=>{
+    const g=D.game,p=g.player,b=g.bots[0];
+    for(let n=0;n<140;n++)g.step();
+    D.ui.render();if(!document.querySelector('#blind').hidden)throw Error('Residual flash lasted too long');
+    p.yaw=0;
     for(let n=0;n<2000&&(g.duel.visibleAt===null||g.clock-g.duel.visibleAt<.25);n++)g.step();
     p.yaw=Math.atan2(b.x-p.x,p.z-b.z);p.pitch=0;
     g.rng=()=>0;g.triggerDown();g.input.shoot=false;
@@ -53,6 +70,8 @@ try{
   });
   assert.deepEqual(result,[true,true,1,true,'背闪击杀']);await page.waitForTimeout(240);await shot('duel112');
   assert(await page.locator('#duelResult').isVisible());
+  assert.match(await page.innerText('#duelResult'),/70°.*背闪成功.*\n余闪 126 ms/);
+  console.log('PASS 70-degree web graze',graze);
   for(const [width,height] of [[1280,720],[854,480],[720,460]]){
     await page.setViewportSize({width,height});
     assert(await page.evaluate(()=>{const r=document.querySelector('.resultBox').getBoundingClientRect();return r.y>=0&&r.bottom<=innerHeight&&r.x>=0}),width+' post-round layout');

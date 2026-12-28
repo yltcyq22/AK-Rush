@@ -501,7 +501,15 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
                             guard d["phase"] as? String=="flight",
                                   (g["bots"] as? [[String:Any]])?.first?["hidden"] as? Bool==true
                             else {print("FAIL flash flight",d);exit(83)}
-                            let dx=4500.0
+                            guard let player=g["player"] as? [String:Any],let spot=d["spot"] as? [String:Any],
+                                  let x=player["x"] as? Double,let z=player["z"] as? Double,
+                                  let sx=spot["x"] as? Double,let sz=spot["z"] as? Double,
+                                  let sy=spot["y"] as? Double else{exit(85)}
+                            // Use the actual exit and eye height. The 3D angle includes elevation.
+                            let azimuth=atan2(sx-x,z-sz)
+                            let elevation=atan2(sy-64*0.0254,hypot(sx-x,z-sz))
+                            let yaw=azimuth+acos(cos(70*Double.pi/180)/cos(elevation))
+                            let dx=yaw/(0.022*1.2*Double.pi/180)
                             if self.usingRaw { self.rawMotion(dx,0) } else { self.systemMotion(dx,0);self.flush() }
                             try? FileManager.default.copyItem(atPath:"shots/native-play.png",toPath:"shots/native-flash.png")
                             DispatchQueue.main.asyncAfter(deadline:.now()+0.52){
@@ -509,11 +517,12 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
                                 DispatchQueue.main.asyncAfter(deadline:.now()+0.175){
                                     check{ g,d in
                                         guard d["dodged"] as? Bool==true,
-                                              d["blind"] as? Double==0,
+                                              let duration=d["blind"] as? Double,abs(duration-0.126)<0.001,
+                                              let peak=d["peak"] as? Double,abs(peak-0.29)<0.005,
                                               d["returnMS"] is Double,
                                               (g["bots"] as? [[String:Any]])?.first?["hidden"] as? Bool==false
                                         else {print("FAIL turn",d);exit(84)}
-                                        print("PASS Metal flash",d["portal"]!,"angle",d["angle"]!,"margin",d["margin"]!,"return",d["returnMS"]!)
+                                        print("PASS Metal flash",d["portal"]!,"angle",d["angle"]!,"blind",duration,"peak",peak,"margin",d["margin"]!,"return",d["returnMS"]!)
                                         exit(0)
                                     }
                                 }

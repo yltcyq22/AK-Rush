@@ -1,6 +1,6 @@
 import {randomStream,angle,wrap,dist,hypot,clamp,canSee,isFree,pathFree,entries,searchSpots,findPath,spawn,starts,opponents,MAX,R,U,FIRST_EDGE,FIRST_FACE,OUTER} from './arena.js';
 import {SprayReview} from './training.js';
-import {makeDrill,drillStart,updateDrill,patrols} from './flash.js';
+import {flashOpacity,makeDrill,drillStart,updateDrill,patrols} from './flash.js';
 import {zoomScale,focusStep,setScope,person,STEP,fire,reload,move,brake,updateGun,speed,separate,steady,speedLimit,overLimit,eye,trace,traceBullet,damage,guns,DEFAULT_RECOIL,equip,SLASH} from './physics.js';
 export const FREEZE_TICKS=Math.round(3/STEP);
 export const difficulties=[
@@ -431,7 +431,7 @@ export class Match {
   // Use the active projection, including 4:3 stretch and either AWP zoom.
   observe(b){
     const p=this.player,t=this.clock;
-    if(this.duel?.blind&&t-this.duel.pop<this.duel.blind*.575)return;
+    if(this.duel?.blind&&flashOpacity(this.duel,t)>=.95)return;
     const x=b.x-p.x,z=p.z-b.z,y=eye(b)-eye(p);
     const yaw=p.yaw+(p.zoom?p.rx:p.camX),pitch=p.pitch+(p.zoom?p.ry:p.camY-p.hurt*.003);
     const s=Math.sin(yaw),c=Math.cos(yaw),lateral=x*c-z*s,forward=x*s+z*c;

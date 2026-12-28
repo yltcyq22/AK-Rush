@@ -1,4 +1,4 @@
-import {paintOrb,flashOpacity,drillHint} from './flash.js';
+import {DODGE_ANGLE,paintOrb,flashOpacity,drillHint} from './flash.js';
 import {bindShots} from './shotFiles.js';
 import {clamp,angle,wrap,MAX,cover} from './arena.js';
 import {resultNotes,resultTitle,roundDelay,turnTip,statRows,modeName,recordCount,shotTip,shotColor,pierceTip,plotReview,reviewText,reviewColor,endNote} from './training.js';
@@ -162,7 +162,7 @@ export class UI{
     if(p.flashMode){
       if(this.drawnSide!==p.flashSide){this.drawnSide=p.flashSide;this.map()}
       put('briefSide',(p.flashSide>0?'右':'左')+'半区  /  三个出口');
-      put('drillRule',(p.flashRandom?'准备结束后随机出闪。':'拉进走廊后随机出闪。')+'听到出闪声转开至少 90°，再回头击杀。');
+      put('drillRule',(p.flashRandom?'准备结束后随机出闪。':'拉进走廊后随机出闪。')+'视线与爆点相差 '+DODGE_ANGLE+'° 即可背闪，角度越大，余闪越弱。');
     }
     $('tracers').disabled=p.leanMode;
     $('tracers').closest('label').classList.toggle('inactive',p.leanMode);

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {Match} from '../src/match.js';
 import {R,isFree,canSee,dist,angle,starts} from '../src/arena.js';
 import {constrain,trace,traceBullet,eye} from '../src/physics.js';
-import {orbAt,viewAngle,inLane,flashOpacity,paintOrb} from '../src/flash.js';
+import {flashStrength,drillHint,orbAt,viewAngle,inLane,flashOpacity,paintOrb} from '../src/flash.js';
 import {recordCount,resultNotes,resultTitle,InputMeter,statRows} from '../src/training.js';
 const tick=(g,n)=>{for(let i=0;i<n;i++)g.step()};
 const until=(g,f,n=4200)=>{while(n-->0&&!f())g.step();assert(f(),g.duel?.portal+' '+g.duel?.phase+' timeout')};
@@ -27,6 +27,61 @@ function kill(g){
   assert.equal(g.stats.kills,1,d.portal+' headshot');
   assert(g.ended&&d.killMS>0);
 }
+function faceAt(g,degrees){
+  const p=g.player,s=g.duel.spot,range=dist(p,s);
+  const elevation=Math.atan2(s.y-eye(p),range);
+  p.pitch=0;
+  p.yaw=angle(p,s)+g.flashSide*Math.acos(Math.cos(degrees*Math.PI/180)/Math.cos(elevation));
+  assert(Math.abs(viewAngle(p,s)-degrees)<1e-7);
+}
+function testAngles(seed,side){
+  for(const degrees of [69,69.99,70,70.01,75,80,89,90,125]){
+    const g=spawn(seed,side),d=g.duel;lane(g);
+    until(g,()=>Math.round((g.clock-d.cast)*1000)===400,440);
+    faceAt(g,degrees);until(g,()=>d.pop!=null,120);
+    assert.equal(d.dodged,degrees>=70);
+    assert.equal(g.stats.dodges,+(degrees>=70));
+    assert.equal(d.margin,degrees>=70?100:null);
+    assert.equal(drillHint(g).includes('背闪成功'),d.dodged);
+    const opacity=flashOpacity(d,d.pop);
+    assert.equal(opacity===0,degrees>=90);
+    assert.equal(flashOpacity(d,d.pop+d.blind),0);
+    if(degrees===70){
+      assert(Math.abs(opacity-.29)<.005);
+      assert.equal(Math.round(d.blind*1000),126);
+      assert(flashOpacity(d,d.pop+.09)<opacity/2);
+      assert(resultNotes(g).join(' ').includes('70°'));
+      assert(resultNotes(g).join(' ').includes('余闪 126 ms'));
+    }
+    if(degrees===80)assert.equal(Math.round(d.blind*1000),19);
+    if(degrees===69||degrees===70){
+      kill(g);assert.equal(g.win,degrees===70);assert.equal(g.session.dodges,+g.win);
+    }
+  }
+  const back=spawn(seed,side);lane(back);tick(back,280);
+  faceAt(back,75);tick(back,75);faceAt(back,62);
+  until(back,()=>back.duel.pop!==null,200);
+  assert.equal(back.duel.dodged,false);assert.equal(back.duel.margin,null);
+  const second=spawn(seed,side);lane(second);tick(second,270);
+  faceAt(second,78);tick(second,50);faceAt(second,55);
+  until(second,()=>Math.round((second.clock-second.duel.cast)*1000)===472,180);
+  faceAt(second,73);tick(second,36);assert.equal(second.duel.margin,28);
+  const pre=spawn(seed,side,true);
+  pre.freeze=0;
+  until(pre,()=>pre.clock+1e-9>=pre.duel.cast);
+  pre.duel.spot=orbAt(pre.duel,1);faceAt(pre,75);
+  until(pre,()=>pre.duel.pop!==null);
+  assert(!pre.duel.dodged&&!pre.duel.wasFacing&&pre.duel.blind>0);
+  assert.equal(drillHint(pre),'提前背身');
+}
+let last=1;
+for(let i=0;i<=1800;i++){
+  const value=flashStrength(i/10);
+  assert(value>=0&&value<=last);
+  if(i>100&&i<=900)assert(value<last);
+  last=value;
+}
+assert.equal(flashStrength(0),1);assert.equal(flashStrength(90),0);
 const times=[],keys=new Set();
 for(const side of [-1,1]){
   const g=spawn(7,side),marks=new Set();
@@ -53,7 +108,7 @@ for(const side of [-1,1]){
   for(let seed=1;seed<100&&seen.size<3;seed++){
     const m=spawn(seed,side),d=m.duel;
     if(seen.has(d.idx))continue;
-    seen.add(d.idx);
+    seen.add(d.idx);testAngles(seed,side);
     for(let i=0;i<=100;i++){
       const a=orbAt(d,i/100);assert(isFree(a.x,a.z,.025));assert(a.x*side>R);
     }
@@ -119,5 +174,5 @@ for(const side of [-1,1]){
 assert.equal(keys.size,48);
 const meter=new InputMeter();
 assert(meter.add(1,4,20).includes('4.0 ms'));meter.add(2,7,200);assert(meter.add(3,9,300).includes('8.0 ms'));
-console.table(times);console.log('PASS divider, spawn marks, 6 routes, timing, occlusion, exposure, kills, replay, death and records');
+console.log('PASS 70-degree threshold, 6 exits, monotonic fade, exposure, pre-turns and early returns');console.table(times);console.log('PASS divider, spawn marks, 6 routes, timing, occlusion, exposure, kills, replay, death and records');
 

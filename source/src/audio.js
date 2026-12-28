@@ -145,7 +145,7 @@ export class Sound {
         this.play('swish',.40,.68,pan);this.play('tick',.105,1.48,pan);break;
       case 'pop':
         this.play('snap',.31,.79,pan);this.play('bass',.32,1.43,pan);
-        if(b>0)this.play('chime',.135,1.65,pan);
+        if(b>0)this.play('chime',.135*c,1.65,pan);
         break;
       case 'step':this.play('step',self?.245:.419*fall,vary()*(self?.86:1),pan,0,self?0:4902);break;
       case 'jump':this.play('step',.21,1.36);break;

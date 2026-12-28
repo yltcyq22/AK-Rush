@@ -10,9 +10,15 @@
 
 ## 中文完整说明
 
-# AK RUSH · 01 号仓库 · 10.12 版
+# AK RUSH · 01 号仓库 · 10.12.1 版
 
 主界面顶部切换「对枪训练」和「背闪训练」。对枪训练可选 3、4 或 5 名机器人，默认 5 名。敌人使用 AK。主武器可选 AK-47 或 AWP，副武器固定为沙鹰。难度有热身、标准、挑战三档。暂停时改选其中一项将开启新回合。最快清场时间按武器、人数、难度、打法和仅爆头开关分别保存。
+
+## 10.12.1 更新
+
+- 主动背闪的成功线由 90° 调至 70°。以起爆时视线和爆点方向的三维夹角为准。转开得越多，闪屏越淡、持续越短，耳鸣声也越轻。
+- 按训练场的衰减曲线，正面最长 1.5 秒，70° 时峰值遮挡约 29%，约 126 毫秒内消退。80° 时约 19 毫秒。90° 及以上没有闪屏。暗色闪光使用同一条曲线。
+- 成功后结算会显示余闪毫秒数。提前量从最后一次转过 70° 算起，爆前回头过早仍会中闪。躲进箱后或出闪前一直背身不计主动背闪。
 
 ## 10.12 更新
 
@@ -27,7 +33,7 @@
 
 听到出闪声或看到橙色闪球后转开视角，爆闪后立刻转回来击杀。起爆时间 0.5 秒，正面最长致盲 1.5 秒，时序参考 [Riot 5.01 更新说明](https://playvalorant.com/en-us/news/game-updates/valorant-patch-notes-5-01/)。弧线、角度衰减、出人时机和计分规则按本训练场设计。设置中的「暗色闪光」可用深色遮挡代替亮色闪屏，判定和恢复时间相同。
 
-- 爆闪时按视线与爆点方向的夹角判定。近正面中闪时间最长，侧身时效果减弱。飞行期间曾面向爆点（夹角小于 80°），起爆时夹角至少 90°，且视线无遮挡，计为主动背闪。预先一直背身或躲在箱后也可以不被闪，两种情况单独记录。
+- 爆闪时按视线与爆点方向的夹角判定。近正面中闪时间最长，侧身时效果减弱。从 10.12.1 起，飞行期间曾面向爆点（夹角小于 70°），起爆时夹角至少 70°，且视线无遮挡，计为主动背闪。提前背身和掩体挡闪单独记录。
 - 主动背闪并击杀才算赢。只击杀会显示「击杀未背闪」。Tab 查看背闪成功率和背闪击杀数。「仅爆头」对该模式也生效。
 - 「提前」是爆闪前最后一次转到安全角度后保持的时间。「回拉」从爆闪计至视线回到人机大致方向，水平偏差小于 20° 且俯仰在水平上下约 20° 内。「击杀」从爆闪计至击杀。最佳成绩只记成功回合，按半区、出闪时机、主武器、难度、仅爆头分别保存。平均击杀用时从爆闪开始，包含只击杀的回合。
 - 按 Y 重练相同出生点、出口和延迟，按 T 更换出生点重新抽取出口和延迟。选「进走廊」时，你的移动会影响具体出闪时刻。按 H 可暂停结算倒计时。切回「对枪训练」会恢复选过的人数和机器人打法。
@@ -218,9 +224,9 @@ The current version's feel is closer to VALORANT.
 Project-owned code is licensed under [PolyForm Noncommercial License 1.0.0](LICENSE.md). Third-party components have their own licenses; see [Third-party.txt](Third-party.txt).
 
 
-## Warehouse 01 · v10.12
+## Warehouse 01 · v10.12.1
 
-[Download this release](https://github.com/yltcyq22/AK-Rush/releases/tag/v10.12)
+[Download this release](https://github.com/yltcyq22/AK-Rush/releases/tag/v10.12.1)
 
 Open the standalone HTML in a desktop browser, launch the Apple Silicon app on macOS, or extract the entire Windows archive and run `AK Rush.exe`. Choose x64 for Intel or AMD and arm64 for Windows on Arm.
 
@@ -228,6 +234,7 @@ Use WASD to move and the mouse to aim. Left-click to shoot. Press T for a new se
 
 ### Changes since 10.11.1
 
+- [**10.12.1**](https://github.com/yltcyq22/AK-Rush/releases/tag/v10.12.1) A turn of 70° now qualifies as a dodge. The remaining flash and ringing decrease with the angle turned.
 - [**10.12**](https://github.com/yltcyq22/AK-Rush/releases/tag/v10.12) Practice turning away from flashes on one side of the warehouse, then reacquire the opponent. Review the angle and timing after each round.
 
 ## Archived English guide
