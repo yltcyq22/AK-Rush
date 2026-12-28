@@ -1,7 +1,7 @@
 // One compact aggregate per local calendar day and drill. No input paths,
 // imported settings, sounds or user identifiers are persisted here.
 const prefix='akRush.days.v1.';
-const modes={duel:'对枪',stop:'急停首发',burst:'急停连射',transfer:'转火',scope:'开镜甩狙',blind:'盲狙',flash:'经典背闪',mixed:'进阶背闪'};
+const modes={duel:'对枪',stop:'急停首发',burst:'急停连射',transfer:'转火',transfer_ak:'转火 AK',transfer_awp:'转火 AWP',transfer_deagle:'转火沙鹰',transfer_mixed:'转火混用',scope:'开镜甩狙',blind:'盲狙',flash:'经典背闪',mixed:'进阶背闪'};
 const $=id=>document.getElementById(id);
 const day=t=>t.getFullYear()+'-'+String(t.getMonth()+1).padStart(2,'0')+'-'+String(t.getDate()).padStart(2,'0');
 const ago=(t,n)=>day(new Date(t.getFullYear(),t.getMonth(),t.getDate()-n));
@@ -36,14 +36,15 @@ export function summarize(days,span,mode,now=new Date()){
     if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||!groups)continue;
     if(date>today||date<past)continue;
     const m={};
-    for(const id in modes)if(!mode||id===mode)add(m,groups[id]||{});
+    for(const id in modes)if(!mode||id===mode||(mode==='transfer'&&id.startsWith('transfer_')))add(m,groups[id]||{});
     if(!m.rounds)continue;
     if(date<start)add(prev,m);else{add(curr,m);trend.push([date,m])}
   }
   return {curr,prev,trend};
 }
 const rows=[
-  ['胜率','wins','rounds','%'],['首发命中率','openHits','first','%'],['爆头率','hs','kills','%'],['首枪反应','reactionMS','reactions','ms',true],
+  ['胜率','wins','rounds','%'],['首发命中率','openHits','first','%'],['爆头率','hs','kills','%'],['首枪反应','responseSum','responses','ms',true],
+  ['预开枪占比','prefires','contactsScored','%',true],['出场到入镜','entrySum','entries','ms',true],['入镜到首枪','entryShotSum','entryShots','ms',true],
   ['左拉急停','leftReady','left','%'],['右拉急停','rightReady','right','%'],['小身位','shortReady','short','%'],['大身位','wideReady','wide','%'],
   ['连续 AD','chainReady','chain','%'],['停稳命中','stopsHit','stops','%'],['甩狙首中','flickMS','flicks','ms',true],['开镜至开火','scopeMS','scopedShots','ms',true],
   ['横向过甩','overSum','flicks','°',true],['平均回拉','corrections','flicks','次',true],['背闪成功率','dodges','flashes','%'],
@@ -64,6 +65,8 @@ export function bindDiary(){
     $('logCharts').hidden=!m.rounds;
     $('archiveInfo').textContent=failed?'本机存储不可用或已满，部分记录未保存。':'按本地日期汇总已结束的回合，死亡重练和压枪专项除外。';
     if(!m.rounds)return;
+    if(m.contactsScored)$('archiveInfo').textContent+=' 预开枪 '+(m.prefires||0)+' 次，同刻开火 '+(m.sameTick||0)+' 次，计入反应 '+(m.responses||0)+' 次。';
+    if(m.reactions>(m.responses||0))$('archiveInfo').textContent+=' 旧版未区分预开枪，首枪反应仅计新版样本。';
     $('logCells').innerHTML=rows.filter(([,a,b])=>m[b]).map(([label,a,b,unit,lower])=>{
       const n=ratio(m,a,b,unit),before=ratio(prev,a,b,unit);
       const diff=before==null?null:+(n-before).toFixed(1);

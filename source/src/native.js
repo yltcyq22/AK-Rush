@@ -91,6 +91,7 @@ function applyInput(kind,x,y,time){
   if(kind==='move'){
     if(game.ended)return;
     turnView(game.player,x,y,prefs,scene);
+    if(game.flick)game.trackLook();
   }else if(kind==='wheel'){
     if(prefs.wheelJump&&game.player.ground&&!game.freeze&&!game.ended)game.input.jump=true;
   }else if(kind==='scope'){game.scope();

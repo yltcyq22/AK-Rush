@@ -5,7 +5,7 @@ import {practiceNames,practiceInfo,practiceHint} from './practice.js';
 import {DODGE_ANGLE,paintOrb,flashOpacity,drillHint} from './flash.js';
 import {bindShots} from './shotFiles.js';
 import {clamp,angle,wrap,MAX} from './arena.js';
-import {resultNotes,resultTitle,roundDelay,turnTip,statRows,modeName,recordCount,shotTip,shotColor,pierceTip,plotReview,reviewText,reviewColor,endNote} from './training.js';
+import {resultNotes,resultTitle,roundDelay,turnTip,statRows,modeName,recordCount,transferRecord,transferNames,shotTip,shotColor,pierceTip,plotReview,reviewText,reviewColor,endNote} from './training.js';
 import {boltProgress,centerRatio,speed,speedLimit,readyToAim,scopeBlur,stanceLabel,sight,guns,DEFAULT_RECOIL} from './physics.js';
 import {difficulties} from './match.js';
 import {aimScale,horizontalScale,crossShape} from './view.js';
@@ -147,9 +147,21 @@ export class UI{
     if(open)$('dismiss').focus({preventScroll:true});else{this.closeShots();save(this.prefs);this.focus?.focus({preventScroll:true})}
   }
   best(){
-    const t=this.prefs.best[this.match.recordIndex];
+    const m=this.match,p=this.prefs;
+    if(p.practice===3){
+      const times=Object.entries(transferNames).map(([gun,name])=>{
+        const t=p.best[transferRecord(this.match,gun)];return t?name+' '+t.toFixed(3)+' s':null;
+      }).filter(Boolean);
+      put('drillRule','按实际开火武器计分，混用单列。'+(times.length?'最佳 '+times.join('，'):practiceInfo[3]));
+    }
+    if(p.practice===4){
+      const index=this.match.scopeIndex;
+      const best=i=>p.best[i]?p.best[i].toFixed(3)+' s':'—';
+      put('drillRule','露头计时，单列入镜时间。开镜最佳 '+best(index)+'，盲狙最佳 '+best(index+6)+'。');
+    }
+    const t=this.prefs.best[m.practice===3?transferRecord(m,m.primary):m.recordIndex];
     see('pb',!this.match.advanced&&this.match.practice!==4&&Number(t)>0);
-    if(t)text($('pb').querySelector('span'),(this.match.flashMode?'爆后最佳 ':'最佳 ')+Number(t).toFixed(2)+' s');
+    if(t)text($('pb').querySelector('span'),(m.flashMode?'爆后最佳 ':m.practice===3?transferNames[m.primary]+' 最佳 ':'最佳 ')+Number(t).toFixed(m.practice===3?3:2)+' s');
   }
   // Show the last capture, not a prediction based on the user's preference.
   inputSource(source){
@@ -198,14 +210,8 @@ export class UI{
       put('briefSide','专项训练  /  '+practiceNames[p.practice]);
       put('briefCount',p.practice===2?'30 发':p.practice===3?'4 目标':'1 目标');
       put('briefTitle',['','反向急停首发','控制三段弹道','连续切换目标','横拉跟枪'][p.practice]);
-      put('drillRule',this.match.burst?'反向停稳后 100 ms 内开火。保持连射，前六发内停稳命中三枪。':practiceInfo[p.practice]);
+      put('drillRule',this.match.burst?'用 A/D 横拉急停，停稳后 100 ms 内开火，前六发内停稳命中三枪。':practiceInfo[p.practice]);
       if(this.match.burst)put('briefTitle','急停后连续命中');
-      if(p.practice===4){
-        const index=this.match.scopeIndex;
-        const best=i=>p.best[i]?p.best[i].toFixed(3)+' s':'—';
-        put('drillRule','露头开始计时。对手会急停和变向。开镜最佳 '+best(index)+'，盲狙最佳 '+best(index+6)+'。');
-      }
-
     }
     for(const [id,attr,key] of [['drills','drill','flashMode'],['triggers','timing','flashRandom'],['halves','half','flashSide']]){
       for(const b of $(id).children){
@@ -286,7 +292,7 @@ export class UI{
     const m=this.match,rows=statRows(m);
     const html=rows.map(([l,n])=>'<span><b>'+n+'</b>'+l+'</span>').join('');
     if(this.statHtml!==html){this.statHtml=html;$('sessionData').innerHTML=html}
-    put('statDifficulty',difficulties[m.level].name+'　/　1 V '+m.count+'　/　'+guns[m.primary].name);
+    put('statDifficulty',difficulties[m.level].name+'　/　1 V '+m.count+'　/　'+(m.practice===3?transferNames[m.transferGun]:guns[m.primary].name));
   }
   round(){
     const g=this.match;
@@ -366,7 +372,7 @@ export class UI{
         const s=m.stats;
         see('end',true);see('aimPoint',false);this.drawReview(m);
         put('result',resultTitle(m));
-        $('result').style.color=a?'var(--gold)':'#fff';put('resultTime',m.scoredSeconds.toFixed(m.practice===4?3:2)+' s');
+        $('result').style.color=a?'var(--gold)':'#fff';put('resultTime',m.scoredSeconds.toFixed(m.practice>=3?3:2)+' s');
         $('resultStats').innerHTML=m.practice===2?'弹数 <b>'+s.shots+'</b> 命中 <b>'+s.hits+'</b> 停稳率 <b>'+ratio(s.good,s.first)+'</b>':'击杀 <b>'+s.kills+'/'+m.count+'</b> 爆头 <b>'+s.hs+'</b> 停稳率 <b>'+ratio(s.good,s.first)+'</b>';
         break;
       }

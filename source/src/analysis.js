@@ -1,11 +1,11 @@
-import {angle,dist,wrap} from './arena.js';
-import {DEG,eye,STEP} from './physics.js';
+import {angle,dist,wrap,canSee} from './arena.js';
+import {DEG,eye} from './physics.js';
 
 const ms=x=>Math.round(x*1000);
 export function initRound(g){
   g.metrics={};g.strafe=null;g.lastTurn=null;g.stopFeedback='';g.feedbackUntil=0;
   g.pendingStop=null;g.archived=false;
-  if(g.practice===4)g.flick={trail:[],next:0,exposed:null,scope:null,firstHit:null,shots:0};
+  if(g.practice===4)g.flick={trail:[],next:0,exposed:null,entered:null,entryMS:null,entryShotMS:null,scope:null,firstHit:null,shots:0};
   else g.flick=null;
 }
 function bump(m,key,value=1){m[key]=(m[key]||0)+value}
@@ -13,6 +13,7 @@ function bump(m,key,value=1){m[key]=(m[key]||0)+value}
 // a reversal by the strafe being stopped, not by the key doing the braking.
 export function sideStep(g,p){
   const side=g.input.s;
+  if(g.practice===1&&g.input.f){g.strafe=null;return}
   if(!side||!p.ground){if(!p.ground)g.strafe=null;return}
   if(!g.strafe||g.strafe.side!==side){
     g.strafe={side,length:0};
@@ -22,6 +23,7 @@ export function sideStep(g,p){
 export function beginBrake(g,a,p){
   const v=p.vx*Math.cos(p.yaw)+p.vz*Math.sin(p.yaw);
   if(Math.abs(v)<Math.abs(p.vx*Math.sin(p.yaw)-p.vz*Math.cos(p.yaw)))return;
+  a.lateral=!g.input.f&&g.input.s===-Math.sign(v)&&g.strafe?.side===Math.sign(v)&&g.strafe.length>0;
   a.side=v<0?'left':'right';
   a.size=g.strafe?.length>=1?'wide':'short';
   a.chain=!!g.lastTurn&&g.lastTurn.side!==a.side&&g.clock-g.lastTurn.time<=.55;
@@ -64,34 +66,56 @@ export function intended(g,contacts,yaw,pitch){
   }
   return best;
 }
-export function trackFlick(g,force=false){
-  const f=g.flick,t=g.clock,b=g.bots[0],p=g.player;
-  if(!f||b.hidden||(!force&&t<f.next))return;
-  if(f.exposed==null){f.exposed=t+STEP;f.base=p.yaw;f.up=p.pitch}
-  f.next=t+.008;
+// Resolve entry before fire() collapses the scope. A packet may move the
+// reticle across a target between two physics updates, even in one batch.
+function append(f,x,y,tx,ty){
+  const a=f.trail;
+  if(a.length>=192)a.shift();
+  a.push({x,y,tx,ty});
+}
+export function trackFlick(g,t,force=false){
+  const f=g.flick,b=g.bots[0],p=g.player;
+  if(!f||b.hidden||!b.hp)return;
+  if(f.exposed==null){
+    f.exposed=t;f.base=p.yaw;f.up=p.pitch;
+    f.sweep={dir:0,extreme:0,turns:0,over:0};
+  }
+  if(f.entered==null&&p.zoom&&g.inView(b)&&canSee(p,eye(p),b,eye(b))){
+    f.entered=t;f.entryZoom=p.zoom;f.entryMS=ms(t-f.exposed);
+  }
+  if(!force&&t<f.next&&p.yaw===f.yaw&&p.pitch===f.pitch)return;
   const x=wrap(p.yaw-f.base)/DEG,y=(p.pitch-f.up)/DEG;
+  f.yaw=p.yaw;f.pitch=p.pitch;
   const tx=wrap(angle(p,b)-f.base)/DEG,ty=(Math.atan2(eye(b)-.22-eye(p),dist(p,b))-f.up)/DEG;
-  if(f.trail.length>=192)f.trail.shift();
-  f.trail.push({x,y,tx,ty});
+  // Keep running extrema at input rate without allocating one path point
+  // per mouse report. Retain turns between the chart's regular samples.
+  const s=f.sweep??={dir:0,extreme:x,turns:0,over:0},dx=x-s.extreme;
+  if(!s.dir&&Math.abs(dx)>=.25)s.dir=Math.sign(dx);
+  const reversed=s.dir&&s.dir*dx<=-.25;
+  if(reversed){
+    if(!s.saved)append(f,s.extreme,s.y,s.tx,s.ty);
+    s.turns++;s.dir=-s.dir;
+  }
+  if(s.dir*dx>0){
+    s.extreme=x;s.y=y;s.tx=tx;s.ty=ty;s.saved=false;
+  }
+  if(s.dir&&!s.turns)s.over=Math.max(s.over,s.dir*(x-tx));
+  if(force||reversed||t+1e-9>=f.next||!f.trail.length){
+    append(f,x,y,tx,ty);f.next=t+.008;
+    if(x===s.extreme)s.saved=true;
+  }
 }
 export function flickShot(g,scoped,hit){
   const f=g.flick;
   if(!f||f.exposed==null)return;
-  trackFlick(g,true);f.shots++;
-  if(hit&&f.firstHit==null)f.firstHit=Math.max(0,ms(g.clock-f.exposed));
-  if(f.firstShot==null)f.firstShot=Math.max(0,ms(g.clock-f.exposed));
+  f.shots++;
+  const elapsed=Math.max(0,ms(g.clock-f.exposed));
+  if(hit&&f.firstHit==null)f.firstHit=elapsed;
+  if(f.firstShot==null)f.firstShot=elapsed;
+  if(scoped&&f.entered!=null&&f.entryShotMS==null)f.entryShotMS=Math.max(0,ms(g.clock-f.entered));
   f.scoped=!!scoped;f.scopeMS=scoped&&f.scope!=null?ms(g.clock-f.scope):null;
-  const a=f.trail;let dir=0,extreme=a[0].x,over=0,reversals=0;
-  // Ignore sub-0.25° jitter. Overshoot is relative to the moving target,
-  // measured on the initial sweep until its first significant reversal.
-  for(let j=1;j<a.length;j++){
-    const pt=a[j],dx=pt.x-extreme;
-    if(!dir&&Math.abs(dx)>=.25)dir=Math.sign(dx);
-    if(dir&&dir*dx<=-.25){reversals++;dir=-dir}
-    if(dir*dx>0)extreme=pt.x;
-    if(dir&&!reversals)over=Math.max(over,dir*(pt.x-pt.tx));
-  }
-  f.over=+over.toFixed(2);f.reversals=reversals;f.path=a.slice();f.trail.length=0;
+  f.over=+f.sweep.over.toFixed(2);f.reversals=f.sweep.turns;
+  f.path=f.trail;f.trail=[];f.sweep=null;
 }
 export function drawFlick(f,size,line,point){
   const path=f?.path;if(!path?.length)return;
@@ -128,9 +152,16 @@ export function roundData(g){
   if(g.retrying||g.practice===2||g.archived)return null;
   g.archived=true;
   const m={...g.metrics,rounds:1,wins:+g.win};
+  // Old days mix prefire and real reactions. Keep old totals readable,
+  // with a separate denominator for the corrected diary series.
+  if(m.prefires||m.reactions||m.sameTick){
+    m.contactsScored=(m.reactions||0)+(m.prefires||0)+(m.sameTick||0);
+    m.responses=m.reactions||0;m.responseSum=m.reactionMS||0;
+  }
   for(const k of ['kills','hs','shots','hits','first','openHits','flashes','dodges'])m[k]=g.stats[k];
-  for(const c of g.contacts)if(c?.fire!=null){bump(m,'reactionMS',ms(c.fire-c.first));bump(m,'reactions')}
   const f=g.flick;
+  if(f?.entryMS!=null){bump(m,'entries');bump(m,'entrySum',f.entryMS)}
+  if(f?.entryShotMS!=null){bump(m,'entryShots');bump(m,'entryShotSum',f.entryShotMS)}
   if(f?.firstHit!=null){
     bump(m,'flicks');bump(m,'flickMS',f.firstHit);bump(m,'overSum',f.over);bump(m,'corrections',f.reversals);
     if(f.scopeMS!=null){bump(m,'scopeMS',f.scopeMS);bump(m,'scopedShots')}
@@ -141,6 +172,6 @@ export function roundData(g){
     if(d.lockMS!=null){bump(m,'locks');bump(m,'lockSum',d.lockMS)}
     if(d.real&&d.killMS!=null){bump(m,'flashKills');bump(m,'flashKillMS',d.killMS)}
   }
-  const mode=g.flashMode?(g.advanced?'mixed':'flash'):g.practice===4?(f.scoped?'scope':'blind'):g.practice===3?'transfer':g.practice===1?(g.burst?'burst':'stop'):'duel';
+  const mode=g.flashMode?(g.advanced?'mixed':'flash'):g.practice===4?(f.scoped?'scope':'blind'):g.practice===3?'transfer_'+g.transferGun:g.practice===1?(g.burst?'burst':'stop'):'duel';
   return {mode,m};
 }

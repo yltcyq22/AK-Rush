@@ -1,7 +1,7 @@
 import {angle,wrap,clamp,MAX} from './arena.js';
 import {practiceHint} from './practice.js';
 import {flashOpacity,drillHint,paintOrb} from './flash.js';
-import {resultNotes,resultTitle,roundDelay,turnTip,statRows,modeName,shotTip,shotColor,pierceTip,plotReview,reviewText,reviewColor,endNote} from './training.js';
+import {resultNotes,resultTitle,roundDelay,turnTip,statRows,modeName,transferNames,shotTip,shotColor,pierceTip,plotReview,reviewText,reviewColor,endNote} from './training.js';
 import {boltProgress,speed,speedLimit,readyToAim,scopeBlur,stanceLabel,sight,guns} from './physics.js';
 import {difficulties} from './match.js';
 import {aimScale,horizontalScale} from './view.js';
@@ -297,7 +297,7 @@ export class HUD{
       this.rect(x-222,top,444,height,ink,.96);
       this.rect(x-222,top,444,3,g.win?gold:bad);
       this.label(resultTitle(g),x-192,top+34,26,g.win?gold:white);
-      this.label(g.scoredSeconds.toFixed(g.practice===4?3:2)+' s',x+192,top+34,20,white,1);
+      this.label(g.scoredSeconds.toFixed(g.practice>=3?3:2)+' s',x+192,top+34,20,white,1);
       this.rect(x-192,top+61,384,1,white,.18);
       this.label(g.practice===2?'弹数  '+st.shots+'       命中  '+st.hits+'       停稳率  '+rate(st.good,st.first):'击杀  '+st.kills+'/'+g.count+'      爆头  '+st.hs+'      停稳率  '+rate(st.good,st.first),x,top+83,16,white,.5);
       if(r){
@@ -315,7 +315,7 @@ export class HUD{
     }
     if(this.tab){
       this.rect(x-262,y-235,524,470,ink,.975);
-      this.label(difficulties[g.level].name+'   /   1 V '+g.count+'   /   '+guns[g.primary].name,x-225,y-205,19,gold);
+      this.label(difficulties[g.level].name+'   /   1 V '+g.count+'   /   '+(g.practice===3?transferNames[g.transferGun]:guns[g.primary].name),x-225,y-205,19,gold);
       this.rect(x-224,y-178,448,1,white,.23);
       const rows=statRows(g);
       rows.forEach(([k,n],i)=>{

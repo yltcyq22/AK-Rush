@@ -25,7 +25,10 @@ export class InputMeter{
   }
 }
 export const styles=['正常拉枪','主动前压','原地架点'];
-export const recordCount=234;
+// Keep 222..233 intact. Older transfer records did not store the gun.
+export const transferNames={ak:'AK-47',awp:'AWP',deagle:'沙鹰',mixed:'混用'};
+export const transferRecord=(g,gun)=>234+g.level+3*(+g.headOnly+2*Object.keys(transferNames).indexOf(gun));
+export const recordCount=234+6*Object.keys(transferNames).length;
 export const modeName=g=>(g.retrying?'死亡重练':g.burst?'急停连射':g.advanced?'进阶背闪':g.practice?practiceNames[g.practice]+'训练':g.flashMode?(g.flashSide>0?'背闪 · 右区':'背闪 · 左区'):styles[g.behavior])+(g.headOnly?' · 仅爆头':'');
 const rate=(a,n)=>n?Math.round(100*a/n)+'%':'—';
 export function statRows(g){
@@ -33,7 +36,7 @@ export function statRows(g){
   const flickBest=n=>n==null?'—':n.toFixed(3)+'s';
   const sum=key=>t[key]+(k?.[key]||0);
   return [
-    ['完成回合',t.rounds],['胜场',t.wins],g.practice===4?['开镜最佳',flickBest(t.scopedBest)]:[g.duel?'爆后最佳':'最快清场',isFinite(t.best)?t.best.toFixed(2)+'s':'—'],
+    ['完成回合',t.rounds],['胜场',t.wins],g.practice===4?['开镜最佳',flickBest(t.scopedBest)]:g.practice===3?[transferNames[g.transferGun]+' 最佳',flickBest(t.transferBest?.[g.transferGun])]:[g.duel?'爆后最佳':'最快清场',isFinite(t.best)?t.best.toFixed(2)+'s':'—'],
     ['击杀',sum('kills')],['爆头率',rate(sum('hs'),sum('kills'))],['停稳率',rate(sum('good'),sum('first'))],
     ['开火',sum('shots')],['命中率',rate(sum('hits'),sum('shots'))],['最高连胜',t.top],
     ['首发命中率',rate(sum('openHits'),sum('first'))],['急停成功率',rate(sum('braked'),sum('moving'))],
@@ -242,16 +245,25 @@ export function reviewText(r){
   return rows;
 }
 export function resultTitle(g){
-  return g.win?g.clearTitle:g.duel&&g.stats.kills?'击杀未背闪':g.player.hp<=0?'本回合落败':'弹药耗尽';
+  if(g.win)return g.clearTitle;
+  if(g.player.hp<=0)return g.duel?.previous?'第二个出口阵亡':g.duel?.next?'第一个出口阵亡':'本回合落败';
+  if(g.duel&&g.duel.killMS!=null)return g.duel.previous?'双闪未全部躲过':'击杀未背闪';
+  return '弹药耗尽';
 }
 export function resultNotes(g){
   const lines=g.duel?drillReview(g):stopNotes(g);
+  if(g.practice===3&&g.drill.used)lines.push('转火计分 · '+transferNames[g.transferGun]);
+  if(g.flick?.entryMS!=null){
+    const f=g.flick;
+    lines.push('出场到入镜 '+f.entryMS+' ms  /  入镜到首枪 '+(f.entryShotMS==null?'—':f.entryShotMS+' ms'));
+  }
+  if(g.metrics?.prefires&&!g.death?.prefire)lines.push('预开枪 '+g.metrics.prefires+' 次 · 不计首枪反应');
   if(g.death){
     const d=g.death;
     const ms=t=>t==null?'—':t+' ms';
     const cm=(v,left,right)=>v===0?'0 cm':(v<0?left:right)+' '+Math.abs(v).toFixed(1)+' cm';
     lines.push(d.enemy+'  ·  '+d.meters+' m  ·  造成伤害 '+d.damage+' / 100');
-    lines.push('首次可见 '+ms(d.seen)+'  /  首发反应 '+ms(d.reaction));
+    lines.push('首次可见 '+ms(d.seen)+'  /  '+(d.prefire?'预开枪 · 不计首枪反应':d.sameTick?'同刻开火 · 不计首枪反应':'首发反应 '+ms(d.reaction)));
     if(d.error)lines.push('首发距头  '+cm(d.error.x,'左','右')+'  /  '+cm(d.error.y,'下','上'));
     lines.push((d.offset==null?'':d.offset===0?'开火正好  ·  ':('开火'+(d.offset<0?'早 ':'晚 ')+ms(Math.abs(d.offset))+'  ·  '))+d.reason);
   }

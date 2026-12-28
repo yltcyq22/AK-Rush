@@ -274,6 +274,7 @@ function look(e,now){
   if(!x&&!y)return;
   advanceInput(e,true,now);
   turnView(game.player,x,y,prefs,display);
+  if(game.flick)game.trackLook();
 }
 // Prefer one stream for the lifetime of this lock, even across round resets.
 // A delayed compatibility event can carry a different timestamp. A zero

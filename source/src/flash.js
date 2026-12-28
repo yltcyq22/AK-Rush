@@ -116,12 +116,23 @@ export function drillHint(g){
 export function drillReview(g){
   const d=g.duel;
   if(!d)return [];
+  if(d.previous||d.next){
+    const first=d.previous||d,second=d.next||d;
+    const line=(m,i)=>{
+      if(m===d.next)return '出口 2 · 未开始';
+      const flash=m.pop==null?'未出闪':m.dodged?'背闪成功':m.covered?'遮挡':!m.wasFacing?'提前背身':'中闪';
+      const kill=m.killMS!=null?'击杀 '+m.killMS+' ms':m===d&&g.player.hp<=0?'阵亡':'未击杀';
+      return '出口 '+i+' · '+m.portal+' · '+flash+' · '+kill;
+    };
+    const times=m=>[m.returnMS,m.lockMS].map(t=>t??'—').join('/');
+    return [line(first,1),line(second,2),'回正/锁定 ms · ① '+times(first)+' · ② '+times(second)];
+  }
   if(d.pop==null)return ['未出闪'];
   if(!d.real)return [d.portal+' · '+(d.type==='dry'?'直接干拉':'假闪')+' · '+(d.killMS==null?'未击杀':'击杀 '+d.killMS+' ms'),'可见后锁定 '+(d.lockMS==null?'—':d.lockMS+' ms')];
   const result=d.covered?'遮挡':d.dodged?'背闪成功  ·  提前 '+d.margin+' ms':!d.wasFacing?'提前背身':'中闪 '+Math.round(d.blind*1000)+' ms';
   return [d.portal+'  ·  '+Math.floor(d.angle+1e-9)+'°  ·  '+result,
     (d.dodged?'余闪 '+Math.round(d.blind*1000)+' ms  /  ':'')+'回拉 '+(d.returnMS==null?'—':d.returnMS+' ms')+'  /  击杀 '+(d.killMS==null?'—':d.killMS+' ms'),
-    '可见后锁定 '+(d.lockMS==null?'—':d.lockMS+' ms')+(d.previous?'  ·  首个出口 '+d.previous.portal+' '+(d.previous.dodged?'成功':'中闪'):d.type==='delay'?'  ·  延迟拉出':'')];
+    '可见后锁定 '+(d.lockMS==null?'—':d.lockMS+' ms')+(d.type==='delay'?'  ·  延迟拉出':'')];
 }
 // One camera projection and curve for WebGL and Metal, including both scope
 // zooms and stretch. Occlusion is evaluated per trail point, in world space.

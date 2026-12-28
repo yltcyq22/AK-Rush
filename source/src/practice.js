@@ -4,7 +4,7 @@ import {eye,move,pose,STEP} from './physics.js';
 export const practiceNames=['残局','急停','压枪','转火','甩狙'];
 export const practiceInfo=[
   '',
-  '从箱边横拉，反向急停。在停稳后 100 ms 内用第一枪命中。每次横拉只有一次机会。',
+  '用 A 或 D 从箱边横拉，按反方向键急停。在停稳后 100 ms 内用第一枪命中。每次横拉只有一次机会。',
   '固定距离 21.95 米。用 AK 连续打完 30 发，目标不还击。结算可查看每十发偏差。',
   '四个目标依次出现。击中当前目标后立即转向下一个，尽量在一组扫射内完成。',
   '对手从随机方向横拉，开镜后用 AWP 命中躯干或头部。按 Y 重练同一条路线。'
@@ -58,7 +58,7 @@ export function updatePractice(g){
 export function practiceHit(g,first,ok,recover,hit,time){
   const d=g.drill,a=g.attempt;
   if(g.practice===1){
-    const pass=first&&a?.opposite&&a.reached&&!a.scored&&ok&&!recover&&time-a.ready<=.10000001;
+    const pass=first&&a?.opposite&&a.lateral&&a.reached&&!a.scored&&ok&&!recover&&time-a.ready<=.10000001;
     if(g.burst){
       if(pass){d.burstShots=0;d.burstHits=0;g.bots[0].hp=3}
       if(pass||(!first&&time<=d.burstUntil&&d.burstShots<6)){
@@ -69,7 +69,7 @@ export function practiceHit(g,first,ok,recover,hit,time){
       }
     }
     if(!pass){
-      d.miss=!a?.opposite||a.scored?'重新横拉急停':!a.reached?'开火过早':!first?'等待后坐恢复':'开火过晚';
+      d.miss=a?.opposite&&!a.lateral?'请用 A/D 横拉并反向急停':!a?.opposite||a.scored?'重新横拉急停':!a.reached?'开火过早':!first?'等待后坐恢复':'开火过晚';
       d.until=g.clock+.52;
     }
     return pass;
@@ -118,7 +118,7 @@ export function describeDeath(g,b,zone){
   }
   return {enemy:b.name,meters:dist(b,g.player).toFixed(1),zone,
     damage:Math.min(100,100-b.hp),seen:c?Math.round(c.initial*1000):null,
-    reaction:entry?.fire==null?null:Math.round((entry.fire-entry.first)*1000),offset:offset??null,
+    prefire:!!entry?.prefire,sameTick:!!entry?.sameTick,reaction:entry?.fire==null||entry.prefire||entry.sameTick?null:Math.round((entry.fire-entry.first)*1000),offset:offset??null,
     error:error||null,reason:issues.join(' · ')||'首发无明显偏差'};
 }
 

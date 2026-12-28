@@ -10,9 +10,20 @@
 
 ## 中文完整说明
 
-# AK RUSH · 01 号仓库 · 10.15 版
+# AK RUSH · 01 号仓库 · 10.15.1 版
 
 主界面顶部切换「对枪训练」「专项训练」和「背闪训练」。对枪训练可选 3、4 或 5 名机器人，默认 5 名。敌人使用 AK。主武器可选 AK-47 或 AWP，副武器固定为沙鹰。难度有热身、标准、挑战三档。暂停时改选其中一项将开启新回合。最快清场时间按武器、人数、难度、打法和仅爆头开关分别保存。
+
+## 10.15.1 判定与计时修复
+
+- **AWP 急停**　开镜、切倍与退镜继续跟踪同一次急停。开镜后速度门槛由 68 降到 34 单位每秒，若仍在移动，重新判断停稳时刻。开枪后的自动退镜不会改写上一枪的判定。开镜恢复仍为 100 毫秒。
+- **横拉专项**　首发和连射都要求用 A 或 D 横移，再用反方向键制动。W/S 前后急停不再计入专项成绩。普通对枪的移动方式保持不变。
+- **转火**　按照这局实际开过火的枪分为 AK-47、AWP、沙鹰和混用。切枪但没开火不改变分类。每类按难度和仅爆头选项独立记录最佳成绩。主菜单列出已有成绩，档案可按用枪筛选。「转火」总计包含旧版历史。旧版没有记录实际开火武器，原始纪录保留，分枪最佳从本版开始。
+- **甩狙回拉**　按收到的鼠标位移事件分析，保留两次绘图采样之间的转折。同一物理步内的多次移动也能识别。仍忽略小于 0.25° 的抖动，复盘图最多保留 192 个点。
+- **甩狙入镜**　总成绩继续从目标出场计时。额外记录从出场到首次入镜、从入镜到首个开镜射击的用时。入镜以目标眼位进入当前镜内圆形视野且无遮挡为准。没有入镜的盲狙不计入这些平均值。
+- **双闪**　两个出口分别显示背闪结果和击杀或阵亡情况，回正和锁定用时按出口顺序列出。若第一个出口就阵亡，第二个出口显示未开始。
+- **有限弹药**　急停连射用完 120 发会结算，最后一枪满足条件仍算成功。其他专项在可用枪械都没子弹时也能结束。按 Y 同点重练，按 T 重新开局，无限子弹默认仍开启。
+- **首枪反应**　看到对手之前已按住开火的首次交火单独记为预开枪。首次可见和按下开火发生在同一毫秒时单列为同刻开火。两者都不参与平均反应时间。旧档案缺少逐次按键时间，无法回溯拆分，首枪反应均值仅统计新版可区分的样本。
 
 ## 10.15 更新
 
@@ -300,9 +311,9 @@ The current version's feel is closer to VALORANT.
 Project-owned code is licensed under [PolyForm Noncommercial License 1.0.0](LICENSE.md). Third-party components have their own licenses; see [Third-party.txt](Third-party.txt).
 
 
-## Warehouse 01 · v10.15
+## Warehouse 01 · v10.15.1
 
-[Download this release](https://github.com/yltcyq22/AK-Rush/releases/tag/v10.15)
+[Download this release](https://github.com/yltcyq22/AK-Rush/releases/tag/v10.15.1)
 
 Open the standalone HTML in a desktop browser, launch the Apple Silicon app on macOS, or extract the entire Windows archive and run `AK Rush.exe`. Choose x64 for Intel or AMD and arm64 for Windows on Arm.
 
@@ -310,6 +321,7 @@ Use WASD to move and the mouse to aim. Left-click to shoot. Press T for a new se
 
 ### Changes since 10.11.1
 
+- [**10.15.1**](https://github.com/yltcyq22/AK-Rush/releases/tag/v10.15.1) Tracks the same braking attempt across scope changes, requires lateral movement in counter-strafe drills and separates transfer records by weapon.
 - [**10.15**](https://github.com/yltcyq22/AK-Rush/releases/tag/v10.15) Introduces a light menu and a rotating miniature of the warehouse. Drag to rotate, double-click to reset or switch to an overhead view.
 - [**10.14**](https://github.com/yltcyq22/AK-Rush/releases/tag/v10.14) Updates counter-strafe, target transfer and AWP drills, with more detailed timing and input feedback.
 - [**10.13**](https://github.com/yltcyq22/AK-Rush/releases/tag/v10.13) Adds dedicated drills, death reviews, input feedback and portable settings profiles.
