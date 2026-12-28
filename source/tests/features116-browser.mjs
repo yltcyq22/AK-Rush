@@ -64,6 +64,7 @@ try{
     for(const other of g.bots)other.hidden=other!==b;
     for(let i=0;i<2400;i++){
       if(i===520)b.ai.firstSeen=g.clock;
+      if(i>=520)b.ai.seen=g.clock;
       if(i>730)g.observe(b);
       g.step();
     }

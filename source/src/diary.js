@@ -19,7 +19,15 @@ export function actions({m,mode}){
   if(m.stops)row.stop=[m.stopsReady||0,m.stops];
   if(m.flashes)row.flash=[m.dodges||0,m.flashes];
   if(m.loopTries)row.return=[m.loopDone||0,m.loopTries];
-  if(m.course)row.preaim=[m.wins,m.rounds];
+  if(m.course){
+    // Do not treat the untouched remainder of a failed run as attempts.
+    // Two-value rows from prior versions describe whole runs only.
+    const n=m.gates;
+    if(m.rounds===1&&Number.isInteger(n)&&n>=0&&n<=8&&!!m.wins===(n===8)){
+      const issue=n===8?'':m.skipFail?'skip':m.stanceFail?'stance':m.runFail?'run':'path';
+      row.preaim=[n,Math.min(n+1,8),issue];
+    }else row.preaim=[m.wins,m.rounds];
+  }
   if(mode.startsWith('transfer'))row.transfer=[m.openHits||0,m.first||0];
   if(mode==='scope'||mode==='blind')row.scope=[m.openHits||0,m.first||0];
   if(mode==='duel')row.duel=[m.openHits||0,m.first||0];

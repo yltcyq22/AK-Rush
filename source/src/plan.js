@@ -1,3 +1,4 @@
+import {sectionName} from './course.js';
 // Plans live only in the current run. Persistent loadout preferences stay separate.
 const labels={stop:'急停',preaim:'预瞄',flash:'背闪',return:'回拉',transfer:'转火',duel:'对枪',scope:'甩狙'};
 const kinds={stop:1,preaim:2,transfer:3,scope:4};
@@ -6,17 +7,37 @@ const schedules={
   15:[['stop',3],['preaim',5],['flash',3],['duel',4]],
   30:[['stop',4],['preaim',8],['return',3],['flash',4],['transfer',4],['duel',7]]
 };
+const faults={skip:'漏停',stance:'站蹲错误',run:'移动开火',path:'路线错误'};
 export function recommend(records){
-  const counts={};
+  const counts={},issues=new Map();
+  let legacy=null;
   for(const row of records.slice(-20)){
     for(const id of Object.keys(labels)){
       const pair=row?.[id];
       if(!Array.isArray(pair))continue;
-      const [success,n]=pair;
-      if(!Number.isFinite(success)||!Number.isFinite(n)||n<=0||success<0||success>n)continue;
+      const [success,n,issue]=pair;
+      if(!Number.isInteger(success)||!Number.isInteger(n)||n<=0||success<0||success>n)continue;
+      if(id==='preaim'){
+        if(pair.length===2){
+          legacy??={id,success:0,n:0,legacy:true};
+          legacy.success+=success;legacy.n+=n;continue;
+        }
+        if(n>8||n!==Math.min(success+1,8))continue;
+        if(success<8){
+          if(!Object.hasOwn(faults,issue))continue;
+          const key=sectionName(success)+' · '+faults[issue];
+          issues.set(key,(issues.get(key)||0)+1);
+        }
+      }
       const c=counts[id]??={id,success:0,n:0};
       c.success+=success;c.n+=n;
     }
+  }
+  // Older totals are useful until the first section record arrives.
+  if(!counts.preaim&&legacy)counts.preaim=legacy;
+  if(issues.size){
+    const [label,times]=[...issues].sort((a,b)=>b[1]-a[1])[0];
+    counts.preaim.focus=label+' ×'+times;
   }
   return Object.values(counts).filter(c=>c.n>=3&&c.success<c.n)
     .sort((a,b)=>(a.success+1)/(a.n+2)-(b.success+1)/(b.n+2))[0];
@@ -60,4 +81,9 @@ export function planLabel(a){
   return (a.i+1)+' / '+a.slots.length+'   '+labels[a.slots[a.i][0]]+'   '+(n?num(Math.floor(n/60))+':'+num(n):a.i+1<a.slots.length?'下项 · '+labels[a.slots[a.i+1][0]]:'本局结束后完成');
 }
 export function describePlan(slots){return slots.map(([id,m])=>labels[id]+' '+m+'′').join('  ·  ')}
-export function weakLabel(c){return c?labels[c.id]+(['duel','scope','transfer'].includes(c.id)?'首发命中 ':c.id==='preaim'?'通关 ':'成功 ')+c.success+' / '+c.n:'暂无明确弱项'}
+export function weakLabel(c){
+  if(!c)return '暂无明确弱项';
+  const rate=c.success+' / '+c.n;
+  if(c.id==='preaim')return c.legacy?'预瞄通关 '+rate:'预瞄通过 '+rate+' 段\n常见失误　'+c.focus;
+  return labels[c.id]+(['duel','scope','transfer'].includes(c.id)?'首发命中 ':'成功 ')+rate;
+}

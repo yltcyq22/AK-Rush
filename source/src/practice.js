@@ -118,10 +118,14 @@ export function aimError(p,b,scoped=p.zoom){
   const s=Math.sin(yaw),c=Math.cos(yaw),forward=x*s+z*c;
   return {x:Math.round((z*s-x*c)*1000)/10,y:Math.round((Math.sin(pitch)*forward-Math.cos(pitch)*y)*1000)/10};
 }
+// Both sides and the review must agree on when a new exchange begins.
+export const lostContact=(now,last)=>now-last>.28+1e-9;
+export function currentContact(g,b){
+  const c=g.contacts[b.id];
+  return c&&!lostContact(g.clock,c.last)?c:null;
+}
 export function describeDeath(g,b,zone){
-  const c=g.contacts[b.id],shot=c?.shot;
-  const fresh=c&&g.clock-c.last<.28;
-  const entry=fresh?c:null;
+  const entry=currentContact(g,b),shot=entry?.shot;
   const error=entry?.error,offset=entry?.shot?.offset;
   const issues=[];
   if(!entry)issues.push('对手在视野外');
@@ -137,7 +141,7 @@ export function describeDeath(g,b,zone){
     if(!issues.length&&entry.fire-entry.first>.4)issues.push('首发偏慢');
   }
   return {enemy:b.name,meters:dist(b,g.player).toFixed(1),zone,
-    damage:Math.min(100,100-b.hp),seen:c?Math.round(c.initial*1000):null,
+    damage:Math.min(100,100-b.hp),seen:entry?Math.round(entry.first*1000):null,repeat:!!entry&&entry.first!==entry.initial,
     prefire:!!entry?.prefire,sameTick:!!entry?.sameTick,reaction:entry?.fire==null||entry.prefire||entry.sameTick?null:Math.round((entry.fire-entry.first)*1000),offset:offset??null,
     error:error||null,reason:issues.join(' · ')||'首发无明显偏差'};
 }

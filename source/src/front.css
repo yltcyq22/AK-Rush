@@ -384,6 +384,7 @@ nav .ic,#dismiss .ic,#closeLog .ic{width:19px;height:19px;stroke-width:1.85}
 .planBody button span{flex:1;font-weight:620}
 .planBody button b{font-size:27px;text-align:center;min-width:50px;color:var(--tint);line-height:1.05}
 .planBody small{display:block;font:480 12px/1.6 var(--ui);color:var(--secondary);margin-top:3px}
+#weakDesc{white-space:pre-line;text-wrap:pretty}
 .planBody p{line-height:1.6;margin:14px 4px 0}
 .planBody .ic{color:var(--tint)}
 #week{display:grid;grid-template-columns:repeat(7,1fr);padding:14px 8px;margin:8px 0 16px;border-radius:16px;background:#fff}

@@ -3,7 +3,7 @@ import {randomStream,angle,wrap,dist,hypot,clamp,canSee,isFree,pathFree,entries,
 import {beginBrake,initRound,sideStep,resolveStop,scoreBrake,intended,trackFlick,flickShot} from './analysis.js';
 import {courseFire,resumeSegment} from './course.js';
 import {ReplayTape} from './replay.js';
-import {History,checkPreaim,startPractice,updatePractice,practiceHit,requestTrade,describeDeath,aimError,practiceNames} from './practice.js';
+import {History,lostContact,checkPreaim,startPractice,updatePractice,practiceHit,requestTrade,describeDeath,aimError,practiceNames} from './practice.js';
 import {SprayReview,transferRecord} from './training.js';
 import {checkLock,flashOpacity,makeDrill,drillStart,updateDrill,patrols} from './flash.js';
 import {zoomScale,focusStep,setScope,person,STEP,fire,reload,move,brake,updateGun,speed,separate,steady,speedLimit,overLimit,eye,trace,traceBullet,damage,guns,DEFAULT_RECOIL,equip,SLASH} from './physics.js';
@@ -628,7 +628,7 @@ export class Match {
     const t=this.clock;
     if((this.duel?.blind&&flashOpacity(this.duel,t)>=.95)||!this.inView(b))return;
     let sight=this.contacts[b.id];
-    if(!sight||t-sight.last>.28)sight=this.contacts[b.id]={initial:sight?.initial??t,first:t,fire:null};
+    if(!sight||lostContact(t,sight.last))sight=this.contacts[b.id]={initial:sight?.initial??t,first:t,fire:null};
     sight.last=t;
   }
   think(b,oldCool){
@@ -702,7 +702,7 @@ export class Match {
       }
     }
     if(visible){
-      a.firstSeen??=t;
+      if(a.firstSeen==null||lostContact(t,a.seen))a.firstSeen=t;
       a.trade=null;
       if(!a.contact){
         if(t-a.seen>.22){

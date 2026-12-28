@@ -52,7 +52,7 @@ try{
     Object.assign(b,{x:6,z:0,yaw:Math.PI,pitch:0});
     for(const other of g.bots)other.hidden=other!==b;
     b.ai.firstSeen=g.clock;g.observe(b);
-    for(let i=0;i<1200;i++)g.step();
+    for(let i=0;i<1200;i++){g.observe(b);b.ai.seen=g.clock;g.step()}
   });
   await check('teams1171');
   await page.evaluate(()=>{

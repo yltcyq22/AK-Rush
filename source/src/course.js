@@ -5,6 +5,8 @@ import {speed,steady,eye,DEG} from './physics.js';
 // A sector is a continuous walkable area, not a list of preferred angles.
 const bands=[[5,Z],[0,5],[-5,0],[-Z,-5]];
 const areas=['出生箱外沿','近箱侧口','中间横缝','对面出生区'];
+const areaName=i=>i===7?'己方出生区':areas[i%4];
+export const sectionName=i=>(i<4?'去程':'回程')+'第 '+(i%4+1)+' 段 · '+areaName(i);
 const endZ=10.9728;
 const mark=(side,leg,x,z)=>({x:side*x,z:leg*z});
 const spawnX=side=>Math.abs(starts[side===1?1:2].x);
@@ -43,7 +45,7 @@ function stage(g){
   d.entry={x:p.x,z:p.z,yaw:p.yaw,pitch:p.pitch,duck:p.duck,index:d.index};
   Object.assign(b,q,{half:side,hp:1,dead:0,hurt:0,hidden:false,tag:0,vx:0,vz:0});
   b.yaw=angle(b,p);b.pitch=0;
-  Object.assign(d,{stop,exit,area:areas[i],crouch:i===2,cleared:false,checked:false,
+  Object.assign(d,{stop,exit,area:areaName(d.index),crouch:i===2,cleared:false,checked:false,
     still:0,longest:0,paused:0,progress:0,turn:false,seen:null,error:null,adjust:0,hitMS:null,
     direct:false,fireStart:g.stats.shots,phaseStart:g.clock,zone:i,atExit:false});
   d.style=(stop?'分段':'平滑')+' · '+(d.crouch?'停后蹲拉':'站姿');

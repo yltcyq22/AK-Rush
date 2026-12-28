@@ -278,7 +278,7 @@ export function resultNotes(g){
     const ms=t=>t==null?'—':t+' ms';
     const cm=(v,left,right)=>v===0?'0 cm':(v<0?left:right)+' '+Math.abs(v).toFixed(1)+' cm';
     lines.push(d.enemy+'  ·  '+d.meters+' m  ·  造成伤害 '+d.damage+' / 100');
-    lines.push('首次可见 '+ms(d.seen)+'  /  '+(d.prefire?'预开枪 · 不计首枪反应':d.sameTick?'同刻开火 · 不计首枪反应':'首发反应 '+ms(d.reaction)));
+    lines.push((d.repeat?'本次可见 ':'首次可见 ')+ms(d.seen)+'  /  '+(d.prefire?'预开枪 · 不计首枪反应':d.sameTick?'同刻开火 · 不计首枪反应':'首发反应 '+ms(d.reaction)));
     if(d.lead)lines.push(d.lead);
     if(d.error)lines.push('首发距头  '+cm(d.error.x,'左','右')+'  /  '+cm(d.error.y,'下','上'));
     lines.push((d.offset==null?'':d.offset===0?'开火正好  ·  ':('开火'+(d.offset<0?'早 ':'晚 ')+ms(Math.abs(d.offset))+'  ·  '))+d.reason);

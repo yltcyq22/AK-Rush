@@ -1,3 +1,4 @@
+import {currentContact,lostContact} from './practice.js';
 import {eye,pose} from './physics.js';
 import {wrap,clamp,canSee,cover} from './arena.js';
 
@@ -92,33 +93,39 @@ export class ReplayTape{
     this.ready=true;this.canSwap=g.lastEnemy.hp>0;this.enemy=who;this.rate=.5;
     this.people=g.actors.map(a=>({id:a.id,name:a.name}));
     this.setCamera(who);
-    const theirs=g.lastEnemy.ai?.firstSeen,ours=g.contacts[g.lastEnemy.id]?.initial;
-    const diff=theirs==null||ours==null?null:Math.round((theirs-ours)*1000);
-    this.lead=diff==null?(ours==null?'对手未进入视野':'对手发现时间未知'):!diff?'同时发现':(diff>0?'你先看见 ':'对手先发现 ')+Math.abs(diff)+' ms';
-    const c=g.contacts[who],fire=c?.fire;
-    const shot=g.death&&fire!=null&&fire>=this.start&&fire<=this.end;
-    const exposed=g.death&&ours>=this.start&&ours<=this.end&&ours!=null;
-    // A previously occupied position is only a candidate against this
-    // opponent. Check it again against their position at the marked time.
-    this.mark=(shot?fire:exposed?ours:this.end)-this.start;
-    this.event=shot?'首枪':exposed?'初见':g.death?'阵亡':'走位失误';
     this.ref=null;
-    if(g.death){
-      const at=this.start+this.mark;
-      let slot=this.n-1;
-      while(slot>this.begin&&this.times[slot%capacity]>at+1e-7)slot--;
-      const a=this.samples,i=slot%capacity*stride+size*who;
-      const foe={x:a[i],z:a[i+2],y:a[i+1],duck:a[i+keys.indexOf('duck')]};
-      for(let j=slot-1;j>=this.begin;j--){
-        const k=j%capacity*stride;
-        if(!a[k+keys.indexOf('ground')])continue;
-        const pos={x:a[k],z:a[k+2],y:a[k+1],duck:a[k+keys.indexOf('duck')]};
-        if(!canSee(foe,eye(foe),pos,eye(pos))){this.ref=pos;break}
-      }
-    }
     this.tip=coachTip(g);
-    if(g.death)g.death.lead=this.lead;
-    else{this.lead=g.drill.fault.reason;this.setCamera(0)}
+    if(!g.death){
+      this.mark=this.duration;this.event='走位失误';
+      this.lead=g.drill.fault.reason;this.setCamera(0);return;
+    }
+    const c=currentContact(g,g.lastEnemy),ai=g.lastEnemy.ai;
+    const ours=c?.first,theirs=ai&&!lostContact(g.clock,ai.seen)?ai.firstSeen:null;
+    const diff=theirs==null||ours==null?null:Math.round((theirs-ours)*1000);
+    this.lead=diff==null?(ours==null?'本次未看见对手':'对手发现时间未知'):!diff?'同时发现':(diff>0?'你先看见 ':'对手先发现 ')+Math.abs(diff)+' ms';
+    g.death.lead=this.lead;
+    const inTape=t=>t!=null&&t>=this.start&&t<=this.end;
+    const shot=inTape(c?.fire),exposed=inTape(ours);
+    this.mark=(shot?c.fire:exposed?ours:this.end)-this.start;
+    this.event=shot?'首枪':exposed?(c.initial===ours?'初见':'再次接敌'):'阵亡';
+    this.ref=this.coverAt(this.start+this.mark);
+  }
+  // Run once after death, outside the simulation. Evaluate every previous
+  // grounded sample against the same enemy poses the replay shows at the cue.
+  coverAt(at){
+    this.cursor=this.begin;
+    this.sample(at);
+    const foes=this.people.slice(1).filter(a=>!a.hidden&&a.hp>0);
+    if(!foes.length)return null;
+    const a=this.samples,pos={};
+    for(let j=this.n-1;j>=this.begin;j--){
+      const slot=j%capacity,t=this.times[slot],k=slot*stride;
+      if(t<this.start)break;
+      if(t>=at-1e-7||!a[k+keys.indexOf('ground')])continue;
+      pos.x=a[k];pos.y=a[k+1];pos.z=a[k+2];pos.duck=a[k+keys.indexOf('duck')];
+      if(foes.every(b=>!canSee(b,eye(b),pos,eye(pos))))return pos;
+    }
+    return null;
   }
   setCamera(id){
     this.id=id;this.view={camera:this.people[id],others:this.people.filter((a,i)=>i!==id)};
@@ -166,13 +173,16 @@ export class ReplayTape{
     if(this.at>this.duration+.35*this.rate)this.stop(g);
   }
   get legend(){
-    return !this.paused?'':this.ref?'蓝 · 自己     红 · 对手     绿 · 上次遮挡点':this.event==='走位失误'?'蓝 · 自己     红 · 对手     绿 · 路线目标':'蓝 · 自己     红 · 对手';
+    return !this.paused?'':this.ref?'蓝 · 自己     红 · 对手     绿 · 视线遮挡点':this.event==='走位失误'?'蓝 · 自己     红 · 对手     绿 · 路线目标':'蓝 · 自己     红 · 对手';
   }
   get fraction(){return Math.min(1,this.at/this.duration)}
   get label(){return (this.id?'对手视角  '+this.view.camera.name:'我的视角')+'   /   '+this.rate+'x'+(this.paused?' · 暂停':'')+'   /   -'+Math.max(0,this.duration-this.at).toFixed(2)+' s'}
   frame(){
     if(!this.playing)return null;
-    const t=Math.min(this.start+this.at,this.end),a=this.samples;
+    return this.sample(Math.min(this.start+this.at,this.end));
+  }
+  sample(t){
+    const a=this.samples;
     while(this.cursor<this.n-2&&this.times[(this.cursor+1)%capacity]<=t)this.cursor++;
     const l=this.cursor%capacity,r=(this.cursor+1)%capacity;
     const u=t>=this.end?1:clamp((t-this.times[l])/Math.max(1e-9,this.times[r]-this.times[l]),0,1);

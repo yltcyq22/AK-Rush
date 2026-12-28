@@ -53,7 +53,8 @@ for(const count of [3,4,5]){
   g.think=()=>{};Object.assign(p,{x:6,z:6});
   for(const x of g.bots)x.hidden=x!==b;
   Object.assign(b,{x:6,z:-8,yaw:Math.PI});
-  tick(g,1060);b.ai.firstSeen=g.clock;tick(g,140);g.observe(b);tick(g,1150);
+  tick(g,1060);b.ai.firstSeen=g.clock;tick(g,140);
+  for(let i=0;i<1150;i++){g.observe(b);b.ai.seen=g.clock;g.step()}
   p.hp=1;g.botRandom=()=>0;g.shoot(b);
   const t=g.tape;assert(g.ended&&t.ready);assert.equal(t.duration,2);
   assert.match(t.lead,/对手先发现 140 ms/);
