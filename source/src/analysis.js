@@ -1,3 +1,5 @@
+import {engagementMode} from './engagement.js';
+import {ballRecord} from './balls.js';
 import {courseSamples} from './course.js';
 import {angle,dist,wrap,canSee} from './arena.js';
 import {DEG,eye} from './physics.js';
@@ -112,7 +114,16 @@ export function flickShot(g,scoped,hit){
   f.shots++;
   const elapsed=Math.max(0,ms(g.clock-f.exposed));
   if(hit&&f.firstHit==null)f.firstHit=elapsed;
-  if(f.firstShot==null)f.firstShot=elapsed;
+  if(f.firstShot==null){
+    f.firstShot=elapsed;
+    const q=f.trail.at(-1);
+    if(q&&Math.abs(q.x)>1.5&&q.x*q.tx>0&&Math.abs(q.tx)>1.5){
+      const dx=q.x-q.tx;
+      const limit=Math.atan2(.14,dist(g.player,g.bots[0]))/DEG;
+      const key=Math.abs(dx)<=limit?'onAim':q.x*dx>0?'overAim':'underAim';
+      bump(g.metrics,'aimTurns');bump(g.metrics,key);
+    }
+  }
   if(scoped&&f.entered!=null&&f.entryShotMS==null)f.entryShotMS=Math.max(0,ms(g.clock-f.entered));
   f.scoped=!!scoped;f.scopeMS=scoped&&f.scope!=null?ms(g.clock-f.scope):null;
   f.over=+f.sweep.over.toFixed(2);f.reversals=f.sweep.turns;
@@ -148,11 +159,18 @@ export function stopNotes(g){
     '提前 '+((m.early||0)+(m.early30||0))+'  /  窗口内 '+((m.ready||0)+(m.perfect||0))+'  /  偏晚 '+(m.late||0));
   return lines;
 }
-// Only aggregate counters leave the match. Raw traces stay in this round.
+import {encode,daily} from './scenarios.js';
+// Only aggregate counters and the reproducible scenario leave the match.
+function report(g,mode,m){
+  const code=encode(g);
+  if(!code)return {mode,m};
+  const day=g.exercise?.kind==='daily'?daily():null;
+  return {mode,m,scenario:{code,ms:Math.round(g.clock*1000),daily:day?.code===code?day.day:null,filler:g.exercise?.filler}};
+}
 export function roundData(g){
-  if(g.retrying||g.archived)return null;
+  if(g.run===3||g.retrying||g.archived)return null;
   g.archived=true;
-  if(g.ballMode)return null; // Separate local scores, never affect combat recommendations.
+  if(g.ballMode)return ballRecord(g);
   const m={...g.metrics,rounds:1,wins:+g.win};
   // Old days mix prefire and real reactions. Keep old totals readable,
   // with a separate denominator for the corrected diary series.
@@ -184,15 +202,20 @@ export function roundData(g){
     if(d.real&&d.killMS!=null){bump(m,'flashKills');bump(m,'flashKillMS',d.killMS)}
   }
   if(g.practice===2){
-    const d=g.drill;m.course=1;m.gates=d.rounds.length;
+    const d=g.drill;m.course=1;m.gates=d.rounds.length;m.guards=d.total;m.guardArea=(d.leg===1?0:4)+d.zone;
+    if(g.death){
+      if(!d.fault)m.duelFail=1;
+      m.guardDeaths=1;m.multiFire=+(g.death.attackers>1);m.exposedSum=d.threats;
+    }
     if(d.fault){
-      m.walkFail=1;
+      m.walkFail=1;m.airJudged=1;
       const code=d.fault.code;
-      m[code==='skip'?'skipFail':code==='stand'||code==='duck'?'stanceFail':code==='moving'?'runFail':'pathFail']=1;
+      m[code==='skip'?'skipFail':code==='stand'||code==='duck'?'stanceFail':code==='moving'?'runFail':code==='jump'?'jumpFail':code==='cross'?'crossFail':'pathFail']=1;
     }
     for(const q of courseSamples(g))if(q.error){
       bump(m,'preSeen');bump(m,'preX',Math.abs(q.error.x));bump(m,'preY',Math.abs(q.error.y));
       bump(m,'signedSamples');
+      bump(m,'height'+(q.error.y>35?0:q.error.y>20?1:q.error.y>10?2:q.error.y>=-10?3:q.error.y>=-20?4:q.error.y>=-35?5:6));
       bump(m,'biasX',q.error.x);bump(m,'biasY',q.error.y);
       if(q.error.x)bump(m,q.error.x<0?'aimLeft':'aimRight');
       if(q.error.y)bump(m,q.error.y<0?'aimLow':'aimHigh');
@@ -200,6 +223,41 @@ export function roundData(g){
       if(q.ms!=null){bump(m,'preHits');bump(m,'preTime',q.ms);bump(m,'preFix',q.adjust)}
     }
   }
-  const mode=g.loopFlash?'return':g.practice===2?'preaim':g.flashMode?(g.advanced?'mixed':'flash'):g.practice===4?(f.scoped?'scope':'blind'):g.practice===3?'transfer_'+g.transferGun:g.practice===1?(g.burst?'burst':'stop'):'duel';
-  return {mode,m};
+  if(g.practice===5){
+    if(!g.stats.shots)return null;
+    // A manual end isn't a duel victory. Keep the practice series
+    // separate from win rate, first shots and recommendations.
+    return {mode:'placement',m:{rounds:1,rangeRounds:1,rangeKills:m.kills,rangeHeads:m.hs,
+      rangeShots:m.shots,rangeHits:m.hits,rangeOpen:m.openHits,rangeFirst:m.first,
+      rangeMinutes:g.clock/60}};
+  }
+  if(g.practice>=6){
+    const d=g.drill;
+    if(d.opening){m.duelOpen=1;m.duelOpenHits=+d.opening.hit}
+    for(const b of g.bots){
+      const v=b.vision;
+      if(v.you==null||v.them==null)continue;
+      bump(m,'visionCount');bump(m,'visionLate',ms(Math.max(0,v.you-v.them)));
+    }
+    if(g.practice===7&&d.firstKill!=null){
+      m.tradeFirst=1;m.tradeCovered=+d.covered;
+      if(d.secondReaction!=null){m.tradeHits=1;m.tradeTime=d.secondReaction}
+    }
+    if(g.practice===8){
+      m.pairRounds=1;m.collateralJudged=1;m.bothTime=ms(d.overlap);
+      if(d.switchHit!=null){m.switchShots=1;m.switchHits=+d.switchHit}
+      if(d.collateral)m.pairCollateral=1;
+      else if(d.transfer!=null){m.pairTransfers=1;m.pairTime=d.transfer}
+    }
+    if(g.practice===9){m.slices=1;m.isolated=+g.win;m.sliceMS=ms(d.overlap)}
+    if(g.practice===10){
+      m.supports=1;m.assists=+g.win;
+      if(d.spacing!=null){m.spacings=1;m.spacing=Math.round(d.spacing*100)}
+      if(d.tradeMS!=null){m.trades=1;m.tradeMS=d.tradeMS}
+    }
+    if(g.practice===11&&d.predicted!=null){m.cues=1;m.predictions=+d.predicted}
+    return report(g,engagementMode[g.practice-6],m);
+  }
+  const mode=g.duelType===1?'wounded':g.duelType===2?'survival':g.loopFlash?'return':g.practice===2?'preaim':g.flashMode?(g.advanced?'mixed':'flash'):g.practice===4?(f.scoped?'scope':'blind'):g.practice===3?'transfer_'+g.transferGun:g.practice===1?(g.burst?'burst':'stop'):'duel';
+  return report(g,mode,m);
 }

@@ -37,9 +37,11 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         15:"KeyR", 17:"KeyT", 16:"KeyY", 4:"KeyH",11:"KeyB", 40:"KeyK", 38:"KeyJ", 37:"KeyL", 123:"ArrowLeft", 124:"ArrowRight", 125:"ArrowDown", 126:"ArrowUp", 35:"KeyP", 36:"Enter", 48:"Tab", 49:"Space",
         53:"Escape", 76:"Enter", 12:"KeyQ", 18:"Digit1", 19:"Digit2", 20:"Digit3", 83:"Digit1", 84:"Digit2", 85:"Digit3", 9:"KeyV"
     ]
-    private var modifiers: [UInt16: (NSEvent.ModifierFlags, String)] = [
-        56:(.shift,"ShiftLeft"), 60:(.shift,"ShiftRight"),
-        59:(.control,"ControlLeft"), 62:(.control,"ControlRight")
+    // flagsChanged carries one aggregate bit for both sides. Bind both
+    // physical codes to a single held action, including the last key-up.
+    private let modifiers: [UInt16: (NSEvent.ModifierFlags, String)] = [
+        56:(.shift,"ShiftLeft"), 60:(.shift,"ShiftLeft"),
+        59:(.control,"ControlLeft"), 62:(.control,"ControlLeft")
     ]
     private func menu() {
         let bar = NSMenu()
@@ -212,7 +214,10 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     }
     private func systemMotion(_ x:Double,_ y:Double){
         guard captured,!usingRaw else {return}
-        pendingX+=x;pendingY+=y
+        // The Metal runner already batches without dropping timestamps.
+        // Only the WebKit fallback needs to coalesce bridge traffic.
+        if inMetal {panel?.loop.send("move",x,y)}
+        else {pendingX+=x;pendingY+=y}
     }
     private func command(_ code:String){
         web.evaluateJavaScript("window.akHost && (window.akHost("+code+"),true)") { _,error in
@@ -226,9 +231,6 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
                 command("'unavailable'");return
             }
             NSCursor.hide()
-            let timer=Timer(timeInterval:1.0/500.0,repeats:true){[weak self] _ in self?.flush() }
-            RunLoop.main.add(timer,forMode:.common)
-            motionTimer=timer
         }
         let options=payload?["options"] as? String
         let settings=options?.data(using:.utf8).flatMap { try? JSONSerialization.jsonObject(with:$0) as? [String:Any] }
@@ -250,7 +252,14 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
             #endif
             panel.loop.start(options,reset:payload?["reset"] as? Bool ?? true,fresh:payload?["fresh"] as? Bool ?? true,cap:cap,sound:enabled,msaa:prefs["msaa"] as? Int ?? 4)
             command("'metal'")
-        }else{command("'captured'")}
+        }else{
+            if !verification {
+                let timer=Timer(timeInterval:1.0/500.0,repeats:true){[weak self] _ in self?.flush()}
+                RunLoop.main.add(timer,forMode:.common)
+                motionTimer=timer
+            }
+            command("'captured'")
+        }
     }
     private func releaseMouse(_ sync:Bool=false){
         guard captured else { return }
@@ -328,6 +337,12 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
             }
             key(code,event.type == .keyDown)
         case .flagsChanged:
+            // When Command takes over a shortcut AppKit can omit keyUp for
+            // a game key which was already down. Do not leave it latched.
+            if (event.keyCode==55 || event.keyCode==54) && event.modifierFlags.contains(.command) {
+                for code in ["KeyW","KeyA","KeyS","KeyD","KeyC","Tab"] {key(code,false)}
+                return event
+            }
             if let (flag,code)=modifiers[event.keyCode] {
                 key(code,event.modifierFlags.contains(flag))
             } else {return event}
@@ -402,6 +417,7 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
             if let s=val as? String,s.hasPrefix("menu") {
                 print("READY",s)
                 if CommandLine.arguments.contains("--verify-input"){self.testMouseRoute()}
+                else if CommandLine.arguments.contains("--verify-stances"){self.testStances()}
                 else if CommandLine.arguments.contains("--verify-buttons"){self.testScopeButtons()}
                 else if CommandLine.arguments.contains("--verify-diary"){self.testDiary()}
                 else if CommandLine.arguments.contains("--verify-balls"){self.testBalls()}
@@ -443,10 +459,9 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
                 // Long enough to have re-enabled the former 48 ms fallback.
                 DispatchQueue.main.asyncAfter(deadline:.now()+0.075){
                     self.systemMotion(7,3)
-                    self.flush()
                     self.rawMotion(16,2)
                     self.rawMotion(14,6)
-                    self.flush()
+                    guard self.pendingX==0,self.pendingY==0,self.motionTimer==nil else{exit(68)}
                     readAngles{xx,yy in
                         let gain=0.022*1.2*Double.pi/180
                         let dx=atan2(sin(xx-x),cos(xx-x))/gain,dy=(yy-y)/gain
@@ -465,9 +480,11 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
             DispatchQueue.main.asyncAfter(deadline:.now()+0.3){
                 guard self.rawRequested else {exit(65)}
                 check("fallback"){
-                    self.systemMotion(91,84)
+                    // Deliberately stale coalesced data must be discarded on hotplug.
+                    self.pendingX=91;self.pendingY=84
                     self.rawDevices.insert(device)
                     self.updateSource()
+                    guard self.pendingX==0,self.pendingY==0 else{exit(69)}
                     check("raw"){
                         self.rawDevices.remove(device)
                         self.updateSource()
@@ -535,6 +552,7 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         const pick=s=>document.querySelector(s);
         pick('[data-drill="3"]').click();
         pick('#ballStop button[value="1"]').click();
+        pick('#series').value='3';pick('#series').dispatchEvent(new Event('change'));
         pick('#prep').value='0';pick('#prep').dispatchEvent(new Event('change'));
         pick('#leanMode').click();pick('#start').click();true
         """
@@ -544,17 +562,18 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
                 guard self.inMetal,self.captured else{exit(91)}
                 self.testButton(true,right:true);self.testButton(false,right:true)
                 self.testButton(true);self.testButton(false)
-                self.testKey(2,true)
+                self.testKey(2,true);self.testKey(13,true)
                 DispatchQueue.main.asyncAfter(deadline:.now()+0.22){
-                    self.testKey(2,false)
+                    self.testKey(2,false);self.testKey(13,false)
                     self.panel?.loop.check{str,_ in
                         guard let g=try? JSONSerialization.jsonObject(with:Data(str.utf8)) as? [String:Any],
-                              g["ballStop"] as? Bool==true,
+                              g["ballStop"] as? Bool==true,g["run"] as? Int==3,
                               let p=g["player"] as? [String:Any],(p["x"] as? Double ?? 0)>0,
+                              (p["z"] as? Double ?? 0)<0,
                               let b=p["balls"] as? [String:Any],(b["targets"] as? [Any])?.count==3,
                               b["badStop"] as? Int==1,
                               let stats=g["stats"] as? [String:Any],stats["shots"] as? Int==1 else{exit(92)}
-                        print("PASS WK menu and Metal ball drill, lean, right and left click, strafe")
+                        print("PASS WK menu and Metal ball drill, lean, right and left click, diagonal movement")
                         exit(0)
                     }
                 }
@@ -565,6 +584,9 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         let begin="""
         document.querySelector('[data-drill="2"]').click();
         document.querySelector('[data-kind="2"]').click();
+        document.querySelector('#preaimCount button[value="6"]').click();
+        const series=document.querySelector('#series');series.value='3';series.dispatchEvent(new Event('change'));
+        document.querySelector('[data-level="0"]').click();
         document.querySelector('#frameGraph').click();
         document.querySelector('#start').click();true
         """
@@ -576,14 +598,18 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
                     guard let state=try? JSONSerialization.jsonObject(with:Data(str.utf8)) as? [String:Any],
                           let drill=state["drill"] as? [String:Any],let side=drill["side"] as? Int else{exit(92)}
                     let key:UInt16=side<0 ? 0 : 2
+                    self.testKey(49,true);self.testKey(49,false)
                     self.testKey(key,true)
-                    DispatchQueue.main.asyncAfter(deadline:.now()+0.58){
+                    DispatchQueue.main.asyncAfter(deadline:.now()+0.15){
                         self.testKey(key,false)
                         self.panel?.loop.check{str,_ in
                             guard let g=try? JSONSerialization.jsonObject(with:Data(str.utf8)) as? [String:Any],
-                                  let d=g["drill"] as? [String:Any],(d["spots"] as? [Any])?.count==8,
+                                  let d=g["drill"] as? [String:Any],g["run"] as? Int==3,(d["spots"] as? [Any])?.count==12,(g["bots"] as? [Any])?.count==6,
+                                  g["level"] as? Int==0,g["ended"] as? Bool==false,
+                                  let player=g["player"] as? [String:Any],player["ground"] as? Bool==false,
+                                  let bot=(g["bots"] as? [[String:Any]])?.first,bot["hp"] as? Int==100,
                                   let stats=g["stats"] as? [String:Any],stats["taken"] as? Int==0 else{exit(92)}
-                            print("PASS Metal practice, graph, preaim")
+                            print("PASS Metal preaim difficulty, live guard and nonlethal jump")
                             exit(0)
                         }
                     }
@@ -645,6 +671,61 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
                                         exit(0)
                                     }
                                 }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    // AppKit supplies the effective modifier mask across both sides.
+    // Feed the actual route without capturing the user's mouse or keyboard.
+    private func testStances(){
+        let begin="""
+        document.querySelector('[data-drill="2"]').click();
+        document.querySelector('[data-kind="5"]').click();
+        const prep=document.getElementById('prep');prep.value='0';prep.dispatchEvent(new Event('change'));
+        document.querySelector('#start').click();true
+        """
+        func modifier(_ code:UInt16,_ flags:NSEvent.ModifierFlags){
+            guard let e=NSEvent.keyEvent(with:.flagsChanged,location:.zero,modifierFlags:flags,timestamp:ProcessInfo.processInfo.systemUptime,windowNumber:window.windowNumber,context:nil,characters:"",charactersIgnoringModifiers:"",isARepeat:false,keyCode:code) else{exit(105)}
+            _=route(e)
+        }
+        func probe(_ phase:String,delay:Double=0.43,_ done:@escaping (Double,Double)->Void){
+            DispatchQueue.main.asyncAfter(deadline:.now()+delay){
+                self.panel?.loop.check{str,_ in
+                    guard let data=str.data(using:.utf8),
+                          let g=try? JSONSerialization.jsonObject(with:data) as? [String:Any],
+                          let p=g["player"] as? [String:Any],let duck=p["duck"] as? Double,let speed=p["vx"] as? Double else{exit(106)}
+                    guard let x=p["x"] as? Double,abs(x)<2.48 else{print("Probe touched range boundary");exit(113)}
+                    print(phase,"x",x,"duck",duck,"vx",speed);done(duck,speed)
+                }
+            }
+        }
+        web.evaluateJavaScript(begin){_,error in
+            if let error=error{print(error);exit(107)}
+            DispatchQueue.main.asyncAfter(deadline:.now()+0.42){
+                guard self.inMetal,self.captured else{exit(108)}
+                modifier(59,.control);modifier(62,.control);modifier(59,.control)
+                probe("ctrl-right"){duck,_ in
+                    guard duck>0.95 else{exit(109)}
+                    modifier(62,[])
+                    modifier(60,.shift);modifier(56,.shift);modifier(60,.shift)
+                    self.testKey(2,true)
+                    probe("shift-left"){duck,v in
+                        guard duck==0,v>90,v<120 else{exit(110)}
+                        modifier(56,[])
+                        // Turn back towards centre for a clear run. Contact with the
+                        // 2.5 m range boundary would mask a missing key-up.
+                        self.testKey(2,false);self.testKey(0,true)
+                        probe("ordinary run",delay:0.59){_,v in
+                            guard v < -200 else{exit(111)}
+                            modifier(55,.command);modifier(55,[])
+                            probe("after shortcut"){_,v in
+                                guard v==0 else{exit(112)}
+                                self.testKey(0,false)
+                                print("PASS Mac paired Control, paired Shift and shortcut release")
+                                exit(0)
                             }
                         }
                     }

@@ -1,4 +1,7 @@
+import {placementPace,progress} from './placement.js';
+import {autoAdvance} from './series.js';
 import {drawFlick,flickText,stopNotes} from './analysis.js';
+import {engagementNotes} from './engagement.js';
 import {practiceNames} from './practice.js';
 import {wrap} from './arena.js';
 import {drillReview} from './flash.js';
@@ -30,14 +33,37 @@ export const transferNames={ak:'AK-47',awp:'AWP',deagle:'沙鹰',mixed:'混用'}
 export const transferRecord=(g,gun)=>234+g.level+3*(+g.headOnly+2*Object.keys(transferNames).indexOf(gun));
 import {BALL_BASE,BALL_RECORDS,ballLabel,ballResult,ballPoints,accuracy,pace} from './balls.js';
 export const recordCount=BALL_BASE+BALL_RECORDS;
-export const modeName=g=>g.ballMode?ballLabel(g):g.loopFlash?'连续回拉':g.drill?.single?'单段重练':(g.retrying?'死亡重练':g.burst?'急停连射':g.advanced?'进阶背闪':g.practice?practiceNames[g.practice]+'训练':g.flashMode?(g.flashSide>0?'背闪 · 右区':'背闪 · 左区'):styles[g.behavior])+(g.headOnly?' · 仅爆头':'');
+// Smaller times win in warehouse drills, higher points win for balls.
+export function mergeBest(best,index,value){
+  if(!Number.isInteger(index)||index<0||index>=recordCount||!Number.isFinite(value)||value<=0)return false;
+  if(best[index]&&(index>=BALL_BASE?value<=best[index]:value>=best[index]))return false;
+  best[index]=value;
+  return true;
+}
+export const modeName=g=>g.duelType===1?'残血残局':g.duelType===2?'极限生存':g.ballMode?ballLabel(g):g.loopFlash?'连续回拉':g.drill?.single?'本侧重练':(g.retrying?'死亡重练':g.burst?'急停连射':g.advanced?'进阶背闪':g.practice?practiceNames[g.practice]+'训练':g.flashMode?(g.flashSide>0?'背闪 · 右区':'背闪 · 左区'):styles[g.behavior])+(g.headOnly?' · 仅爆头':'');
 const rate=(a,n)=>n?Math.round(100*a/n)+'%':'—';
 export const gpuLabel=ms=>'GPU '+(Number.isFinite(ms)&&ms>0?ms.toFixed(2)+' ms':'—');
 export function statRows(g){
   const t=g.session,k=g.ended||g.retrying?null:g.stats;
   const sum=key=>t[key]+(k?.[key]||0);
+  if(g.duelType===2)return [
+    ['本轮击杀',g.stats.kills],['难度阶段',1+Math.floor(g.stats.kills/10)],['剩余血量',g.player.hp],
+    ['本轮爆头',g.stats.hs],['命中率',rate(g.stats.hits,g.stats.shots)],['首发命中率',rate(g.stats.openHits,g.stats.first)],
+    ['累计击杀',sum('kills')],['累计命中',sum('hits')],['累计开火',sum('shots')]];
+  if(g.practice>=6)return [
+    ['完成回合',t.rounds],['胜场',t.wins],['最高连胜',t.top],
+    ['本轮击杀',g.stats.kills+' / '+g.bots.length],['本轮爆头',g.stats.hs],['剩余血量',g.player.hp],
+    ['累计击杀',sum('kills')],['命中率',rate(sum('hits'),sum('shots'))],['首发命中率',rate(sum('openHits'),sum('first'))]];
+  if(g.practice===5)return [
+    ['本轮击杀',g.stats.kills],['本轮爆头',g.stats.hs],['每分钟击杀',placementPace(g)],
+    ['命中率',rate(g.stats.hits,g.stats.shots)],['爆头率',rate(g.stats.hs,g.stats.kills)],['首发命中率',rate(g.stats.openHits,g.stats.first)],
+    ['累计击杀',sum('kills')],['累计命中',sum('hits')],['累计开火',sum('shots')]];
+  if(g.run===3&&!g.ballMode&&!g.retrying)return [
+    ['当前波次',g.wave],['本次击杀',g.priorKills+g.stats.kills],['最高击杀',Math.max(t.bestRun,g.priorKills+g.stats.kills)],
+    ['最高波次',Math.max(t.bestWave,g.wave)],['本波击杀',g.stats.kills],['剩余血量',g.player.hp],
+    ['累计击杀',sum('kills')],['命中率',rate(sum('hits'),sum('shots'))],['爆头率',rate(sum('hs'),sum('kills'))]];
   if(g.ballMode)return [['得分',ballPoints(g)],['命中',g.stats.hits],['命中率',accuracy(g)],['点击',g.stats.shots],['每分钟',pace(g)],['最高连中',g.player.balls.longest],['完成回合',t.rounds],['累计命中',sum('hits')],['累计命中率',rate(sum('hits'),sum('shots'))]];
-  if(g.practice===2)return [['完成回合',t.rounds],['完成往返',t.wins],['最高连胜',t.top],['本局清点',g.drill.rounds.length+' / 8'],['击杀',sum('kills')],['爆头率',rate(sum('hs'),sum('kills'))],['开火',sum('shots')],['命中率',rate(sum('hits'),sum('shots'))],['首发命中率',rate(sum('openHits'),sum('first'))]];
+  if(g.practice===2)return [['完成回合',t.rounds],['完成往返',t.wins],['最高连胜',t.top],['本局清点',g.drill.rounds.length+' / '+g.drill.total],['击杀',sum('kills')],['爆头率',rate(sum('hs'),sum('kills'))],['开火',sum('shots')],['命中率',rate(sum('hits'),sum('shots'))],['首发命中率',rate(sum('openHits'),sum('first'))]];
   if(g.loopFlash){
     const n=g.loopResults.filter(d=>d.returnMS!=null);
     return [['完成回合',t.rounds],['全中回合',t.wins],['最高连胜',t.top],['出闪',sum('flashes')],['背闪成功率',rate(sum('dodges'),sum('flashes'))],['挡闪',sum('covered')],['本局回正',n.length+' / 5'],['最快回正',n.length?Math.min(...n.map(d=>d.returnMS))+' ms':'—'],['平均回正',n.length?Math.round(n.reduce((s,d)=>s+d.returnMS,0)/n.length)+' ms':'—']];
@@ -80,6 +106,8 @@ export function pierceTip(hit){
   const path=hit.coverDepth>0?(hit.coverDepth*100).toFixed(1)+' cm':'穿人';
   return path+' · 损失 '+hit.lost+' · 伤害 '+hit.dealt;
 }
+// Keep both renderers bounded during unlimited target practice.
+export const FEED_LIMIT=5;
 export class FrameMeter {
   constructor(){
     this.samples=new Float32Array(4096);this.sortBuffer=new Float32Array(4096);
@@ -259,8 +287,17 @@ export function loopScore(g){
 }
 import {courseReview} from './course.js';
 export function resultTitle(g){
+  if(g.exercise?.done)return '错题全部通过';
+  if(g.duelType===2)return '极限生存  ·  '+g.stats.kills+' 杀';
+  if(g.duelType===1)return g.win?'残局获胜':'残局复盘';
+  if(g.practice>=6)return practiceNames[g.practice]+(g.win?'完成':'复盘');
+  if(g.practice===5&&g.win)return g.goal?'定位挑战完成':'站桩定位结算';
+  if(g.run===3&&!g.retrying){
+    if(g.ballMode)return '无限点球结算';
+    return '第 '+g.wave+' 波'+(g.win?'完成':g.death?'阵亡复盘':'结束');
+  }
   if(g.ballMode)return ballLabel(g)+'完成';
-  if(g.practice===2&&g.drill.fault)return '走位失误';
+  if(g.practice===2&&g.death)return '预瞄阵亡复盘';
   if(g.win)return g.clearTitle;
   if(g.loopFlash)return '回拉复盘';
   if(g.player.hp<=0)return g.duel?.previous?'第二个出口阵亡':g.duel?.next?'第一个出口阵亡':'本回合落败';
@@ -268,9 +305,18 @@ export function resultTitle(g){
   return '弹药耗尽';
 }
 export function resultNotes(g){
-  if(g.ballMode)return [ballResult(g)[1]];
-  if(g.practice===2)return courseReview(g);
+  if(g.practice>=6)return engagementNotes(g);
+  if(g.practice===5)return [progress(g)+'   ·   首发命中 '+rate(g.stats.openHits,g.stats.first)+'   ·   爆头 '+g.stats.hs];
+  if(g.ballMode){
+    const b=g.player.balls,lines=[ballResult(g)[1]];
+    if(g.ballStop&&b.badStop)lines.push('移动中点击 '+b.early+'  /  未完成急停 '+b.noBrake);
+    return lines;
+  }
+  if(g.practice===2)return courseReview(g).concat(g.win&&g.lastLead?[g.lastLead]:[]);
   const lines=g.duel?drillReview(g):stopNotes(g);
+  if(g.woundStart)lines.unshift('开局 '+g.woundStart.hp+' HP  ·  '+g.woundStart.mag+' 发  ·  1 V '+g.woundStart.count);
+  if(g.duelType===2)lines.unshift('第 '+(1+Math.floor(g.stats.kills/10))+' 阶  ·  '+g.stats.hs+' 次爆头');
+  if(g.win&&g.lastLead)lines.push(g.lastLead);
   if(g.practice===3&&g.drill.used)lines.push('转火计分 · '+transferNames[g.transferGun]);
   if(g.flick?.entryMS!=null){
     const f=g.flick;
@@ -289,13 +335,24 @@ export function resultNotes(g){
   }
   return lines;
 }
-export const roundDelay=g=>g.ballMode?5:g.practice===2?8:g.loopFlash?5:g.death?4.6:g.duel?3.3:g.win?2.15:1.79;
+// Keep a readable death review in every preaim variant.
+export const roundDelay=g=>g.practice>=6?(g.run?(g.win?1.2:2.4):5.5):g.run?(g.practice===2&&g.death?8:g.retrying?3:g.run===3?(g.win?1.1:4.6):g.ballMode?1.2:.75):g.ballMode?5:g.practice===2?8:g.loopFlash?5:g.death?4.6:g.duel?3.3:g.win?2.15:1.79;
 export const reviewColors=[0xffffff,0xffbe40,0xffffff,0xffbe40,0x67ebde,0xd6e0eb,0xffcf70,0xc4d2dc];
 export const reviewColor=(r,i)=>r.cut&&i===5?0xb7a7ff:reviewColors[i];
 export function endNote(g,prefs,record){
-  if(g.plan?.done)return '计划完成 · T 自由训练 · Esc 暂停';
-  if(g.practice===2)return (g.canRetrySegment?'B 本段 · ':'')+(g.tape?.ready?'K 回放 · ':'')+'Y 原路重练 · T 换点'+(prefs.autoNext?(g.pinned?' · H 继续':' · H 暂停'):'');
-  if(g.tape?.ready)return 'K 回放 · B 重练 · Y 同点 · T 下一局'+(prefs.autoNext?(g.pinned?' · H 继续':' · H 暂停'):'');
+  if(g.plan?.done)return '计划完成 · '+(g.tape?.ready?'K 回放 · ':'')+'T 自由训练 · Esc 暂停';
+  if(g.exercise)return (g.tape?.ready?'K 回放 · ':'')+(g.exercise.kind==='book'&&!g.exercise.done?'Enter 下一题':'Enter 重练')+' · Esc 暂停';
+  if(g.practice>=6)return (g.tape?.ready?'K 回放 · ':'')+'Y 同组重练 · T 换边'+(autoAdvance(g,prefs)?(g.pinned?' · H 继续':' · H 暂停'):'');
+  if(g.practice===5&&!g.goal)return 'Enter 再练 · Y 同组 · T 换组';
+  if(g.run===3&&g.ballMode)return '本次练习不计入 30 秒纪录 · Enter 再练';
+  if(g.run===3&&!g.retrying&&g.win)return '下一波保留 '+g.player.hp+' HP · Enter 继续 · H '+(g.pinned?'恢复':'暂停');
+  if(g.run===1||g.run===2){
+    const controls=(g.canRetry?'B 重练 · ':'')+(g.tape?.ready?'K 回放 · ':'');
+    const action=g.run===2?'同组再练':'自动换组';
+    return controls+(g.pinned?'已暂停 · H 继续':action+' '+(Math.ceil(Math.max(0,roundDelay(g)-g.after)*10)/10).toFixed(1)+' s · H 暂停')+' · T 换组';
+  }
+  if(g.practice===2)return (g.canRetrySegment?'B 本侧 · ':'')+(g.tape?.ready?'K 回放 · ':'')+'Y 原路重练 · T 换点'+(autoAdvance(g,prefs)?(g.pinned?' · H 继续':' · H 暂停'):'');
+  if(g.tape?.ready)return 'K 回放 · B 重练 · Y 同点 · T 下一局'+(autoAdvance(g,prefs)?(g.pinned?' · H 继续':' · H 暂停'):'');
   const prefix=g.retrying?'B 再练 · 不计战绩 · ':g.canRetry?'B 死亡重练 · ':record?'新纪录 · ':'';
-  return prefix+'Y 同点重练 · T 下一局'+(prefs.autoNext?(g.pinned?' · H 继续计时':' · H 暂停计时'):'');
+  return prefix+'Y 同点重练 · T 下一局'+(autoAdvance(g,prefs)?(g.pinned?' · H 继续计时':' · H 暂停计时'):'');
 }

@@ -1,4 +1,5 @@
-import {X,Z,cover,banks} from './arena.js';
+import {layout} from './course.js';
+import {X,Z,cover,banks,randomStream} from './arena.js';
 
 // Orthographic miniature built from the collision footprints. All preview
 // objects are local to this canvas, independent of the live random streams.
@@ -70,7 +71,7 @@ function render(canvas,state,rotation,plan){
     for(let j=-9;j<=9;j++)line(at([[j,-8.4],[j,-8.4+(j%3?.37:.75)]]),'#adc1db',.12);
     const home=[0,6.75];
     if(state.stop){
-      line(at([[-9,6.75],[9,6.75]]),'#167aff',.17,[.49,.41]);
+      line(at([[-10,5.04],[10,5.04],[10,8.46],[-10,8.46],[-10,5.04]]),'#5296eb',.13,[.49,.41]);
       for(const d of [-1,1]){
         line(at([[d*8,5.94],[d*9.25,6.75],[d*8,7.56]]),'#1474ed',.27);
       }
@@ -96,10 +97,10 @@ function render(canvas,state,rotation,plan){
     return;
   }
   const pieces=horizon();
-  const dots=kind===5?[[5.05*half,-5.78],[6.86*half,-9.12],[9.53*half,-9.1]]
+  const dots=kind===12?[[3,-10]]:kind===11?[[6,1]]:kind===10?[[4.7,5],[10,1]]:kind===9?[[4.8,2.7],[9.8,-4]]:kind===8?[[6.45,2.2],[4.35,-10]]:kind===7?[[4.3,-10]]:kind===6?[[.4,-6.4],[-6.2,2],[7.9,-2],[-5.7,-10.2],[2.9,3.4],[-8.1,-5.5],[4,-11.8],[-2.9,-1.2],[8.6,-10.7],[.1,2.7]].slice(0,count):kind===5?[[5.05*half,-5.78],[6.86*half,-9.12],[9.53*half,-9.1]]
     :kind===4?[[8.7,-7]]:kind===3?[[4.7,-5.4],[9.2,-6.8],[5.25,-10.5],[9.2,-2.5]]
-    :kind===2?[[6.7,8.2],[4.8,4.8],[7,-1],[6.3,-11.5],[-6.9,-9.3],[-5,-4.8],[-5.2,1.4],[-6,10.1]]:kind?[[6.8,-10.97]]:[[-8,-12],[-5.78,-8.65],[0,-11.5],[5.56,-8.65],[8,-12]].filter((p,i)=>count===5||i%2===0||count===4&&i===3);
-  const home=kind===5?[5.8*half,11.25]:kind?[kind<=2?2.57:6.8,10.9728]:[.2,11.1];
+    :state.sample?state.sample:kind?[[6.8,-10.97]]:[[-8,-12],[-5.78,-8.65],[0,-11.5],[5.56,-8.65],[8,-12]].filter((p,i)=>count===5||i%2===0||count===4&&i===3);
+  const home=kind===12?[6.6,5.1]:kind>=8?[9.15,14.8]:kind===7?[6.2,9.4]:kind===6?[0,12.2]:kind===5?[5.8*half,11.25]:kind?[kind===2?1.6:kind===1?2.57:6.8,10.9728]:[.2,11.1];
   for(const i of [-1,1]){
     line(at([[6.82*i,-11.8],[6.82*i,11.8]]),'#ffffffde',.18,[.91,.59]);
     for(const j of [-1,1])line(at([[i*4.7,j*10.9],[i*8.3,j*10.9]]),'#ffffffc9',.11);
@@ -111,6 +112,16 @@ function render(canvas,state,rotation,plan){
   const [hx,hz]=home;
   const light=grad([...pt(hx,hz),...pt(hx,hz-10)],['#217dff70','#3291ff32','#3291ff00']);
   poly(at([[hx,hz],[hx-3.65,hz-10],[hx+3.65,hz-10]]),light);
+  if(kind===6){
+    poly(at([[-2.5,10.8],[2.5,10.8],[2.5,13.6],[-2.5,13.6]]),'#1676ed33','#1676ed',.14);
+    for(const r of [10,15,20,25]){
+      const a=Math.asin(Math.min(.83,10.45/r));
+      line(at(Array.from({length:33},(_,i)=>[r*Math.sin((i/16-1)*a),12.2-r*Math.cos((i/16-1)*a)])),'#5677a571',.1);
+    }
+  }
+  if(kind>=8&&kind!==12)line(at([home,[7.1,14.8]]),'#1586ff',.17,[.36,.22]);
+  if(kind===9)for(const pt of dots)line(at([[7.1,14.8],pt]),'#e846466e',.10,[.42,.34]);
+  if(kind===7||kind===8)line(at([[2.7,-10],[5.8,-10]]),'#e84646ad',.15,[.4,.28]);
   if(kind===3)line(at([home,...dots]),'#187fffad',.13,[.38,.31]);
   if(kind===2){
     line(at([[0,15],[0,-9.45]]),'#2489ff',.14,[.52,.28]);
@@ -121,7 +132,7 @@ function render(canvas,state,rotation,plan){
     line(at([[kind===4?4.9:2.5,z],[kind===4?9.4:6.9,z]]),'#1586ff',.2,[.37,.31]);
   }
   function horizon(){
-    const list=[...cover,...banks].map(b=>({b,d:depth(b.x,b.z)}));return list;
+    const list=(kind===6?banks:[...cover,...banks]).map(b=>({b,d:depth(b.x,b.z)}));return list;
   }
   for(const {b} of pieces){
     const p=at(corners(b));shade('#2b477564',.54,.16,.33);poly(p,'#9eafc6');unshade();
@@ -183,6 +194,7 @@ function render(canvas,state,rotation,plan){
     ctx.restore();
   }
   for(const [x,z] of dots)pieces.push({x,z,d:depth(x,z),palette:half?orange:red});
+  if(kind===11)pieces.push({x:7.02,z:14.6,d:depth(7.02,14.6),palette:blue});
   pieces.push({x:hx,z:hz,d:depth(hx,hz),palette:blue});
   pieces.sort((l,r)=>l.d-r.d);
   for(const q of pieces){
@@ -235,20 +247,24 @@ export function createModel(){
   canvas.ondblclick=()=>reset(false);
   return {
     set(p){
-      const kind=p.flashMode?5:p.practice||0,half=p.flashMode?p.flashSide:0;
-      const balls=p.ballMode,count=balls?p.ballCount:p.count;
+      const kind=p.flashMode?5:p.practice>=5?p.practice+1:p.practice||0,half=p.flashMode?p.flashSide:0;
+      const balls=p.ballMode,count=balls?p.ballCount:kind>=11?1:kind>=8?2:kind===7?1:kind===6?p.placementCount:kind===2?p.preaimCount:p.duelType?3:p.count;
+      const course=kind===2;
       const key=[kind,half,count,balls,p.ballSize,p.ballStop].join('/');
       if(key===last)return;
-      state={kind,half,count,balls,size:p.ballSize,stop:p.ballStop};last=key;
-      document.getElementById('modelOrigin').textContent=balls?(p.ballStop?'横移区':'站位'):'自己';
+      // Use a separate seed. The diagram must never reveal live guards.
+      const demo=randomStream(1007);
+      const sample=course?[1,-1].flatMap(l=>layout(demo,l,l,count).map(q=>[q.x,q.z])):null;
+      state={kind,half,count,balls,sample,size:p.ballSize,stop:p.ballStop};last=key;
+      document.getElementById('modelOrigin').textContent=balls?(p.ballStop?'移动区':'站位'):'自己';
       if(balls){
         document.getElementById('modelRole').textContent='蓝球';
         canvas.setAttribute('aria-label',(p.ballStop?'急停':'静态')+'点球 · '+count+' 个'+['小','中','大'][p.ballSize]+'球示意图');
         request();return;
       }
-      const role=half?'出闪点':kind?'目标':'对手';
+      const role=half?'出闪点':kind&&kind<7?'目标':'对手';
       document.getElementById('modelRole').textContent=role;
-      canvas.setAttribute('aria-label','01 号仓库 · '+(half?(half>0?'右区':'左区')+'三个出闪点':(kind?kind===3?4:1:p.count)+' 名'+role)+'示意图');
+      canvas.setAttribute('aria-label','01 号仓库 · '+(half?(half>0?'右区':'左区')+'三个出闪点':(kind?kind>=6?count:kind===3?4:kind===2?2*count:1:p.count)+' 名'+role)+'示意图');
       request();
     },
     show(b){

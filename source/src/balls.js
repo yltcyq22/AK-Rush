@@ -1,10 +1,10 @@
 import {horizontalScale} from './view.js';
 import {clamp,randomStream,U} from './arena.js';
-import {accelerate,eye,steady,STEP} from './physics.js';
+import {accelerate,eye,steady,speed,STEP} from './physics.js';
 
 // Fixed world coordinates. Turning the camera never moves the other targets.
 export const ROUND_MS=30000, BALL_BASE=258, BALL_RECORDS=18;
-const lane=3.65;
+const halfWidth=8,halfDepth=2.5;
 export const counts=[1,3,5],radii=[.34,.53,.70],sizeNames=['小','中','大'];
 export const ballIndex=o=>BALL_BASE+9*+o.ballStop+counts.indexOf(o.ballCount)*3+o.ballSize;
 export const ballLabel=o=>o.ballStop?'急停点球':'静态点球';
@@ -12,6 +12,7 @@ export const ballPoints=g=>Math.max(0,125*g.stats.hits-25*g.stats.shots);
 export const accuracy=g=>g.stats.shots?Math.round(100*g.stats.hits/g.stats.shots)+'%':'—';
 export const pace=g=>g.clock?Math.round(60*g.stats.hits/g.clock):0;
 export function saveBallScore(g,p){
+  if(g.run===3)return false;
   const i=ballIndex(g),score=ballPoints(g);
   if(score<=(p.best[i]||0))return false;
   p.best[i]=score;return true;
@@ -21,43 +22,65 @@ export function ballOptions(o){
     ballCount:counts.includes(o.ballCount)?o.ballCount:3,ballSize:[0,1,2].includes(o.ballSize)?o.ballSize:1};
 }
 function spawn(b){
-  // Include the just-hit target in the clearance test. The gap also covers
-  // the change of apparent radius at the ends of the lateral lane.
+  // Keep targets separate at oblique angles from either end of the floor.
+  // Static mode retains its original seeded layout and camera bounds.
   const gap=2.7*b.r+.52;
-  for(;;){
-    const x=(b.rng()-.5)*13.8,y=b.center+(b.rng()-.5)*7.3;
-    if(b.ticks===0&&Math.hypot(x,y-b.center)<1.3)continue;
-    if(b.targets.every(q=>(q.x-x)**2+(q.y-y)**2>gap*gap))return {x,y,z:-12};
+  const gapX=b.free?Math.max(gap,4*b.r+.18):gap;
+  for(let attempt=0;;attempt++){
+    const x=(b.rng()-.5)*13.8;
+    const y=b.free?b.r+.18+b.rng()*(5.55-b.r):b.center+(b.rng()-.5)*7.3;
+    if((b.ticks>0||Math.hypot(x,y-b.center)>=1.3)&&b.targets.every(q=>((q.x-x)/gapX)**2+((q.y-y)/gap)**2>1))return {x,y,z:-12};
+    if(attempt===63){
+      // A dense five-ball layout should never stall the render thread.
+      // Choose the widest gap if the initial random candidates all miss.
+      let best=null,clearance=0;
+      for(let i=0;i<20;i++)for(let j=0;j<9;j++){
+        const x=(i/19-.5)*13.8,y=b.free?b.r+.18+j*(5.55-b.r)/8:b.center+(j/8-.5)*7.3;
+        if(!b.ticks&&Math.hypot(x,y-b.center)<1.3)continue;
+        const space=Math.min(...b.targets.map(q=>((q.x-x)/gapX)**2+((q.y-y)/gap)**2));
+        if(space>clearance){best={x,y,z:-12};clearance=space}
+      }
+      return best;
+    }
   }
 }
 export function startBalls(g){
   const p=g.player;
   Object.assign(p,{x:0,z:0,yaw:0,pitch:0,draw:0});
-  const b=p.balls={targets:[],r:radii[g.ballSize],center:eye(p),rng:randomStream(g.roundSeed^0x481d5),
-    ticks:0,streak:0,longest:0,badStop:0,misses:0,last:-1,message:'',hit:false};
+  const b=p.balls={targets:[],free:g.ballStop,ready:null,slowing:false,timed:0,r:radii[g.ballSize],center:eye(p),rng:randomStream(g.roundSeed^0x481d5),
+    ticks:0,streak:0,longest:0,badStop:0,misses:0,early:0,noBrake:0,delaySum:0,last:-1,message:'',hit:false};
   while(b.targets.length<g.ballCount)b.targets.push(spawn(b));
 }
 export function stepBalls(g){
   const p=g.player,b=p.balls;
   if(g.ballStop){
-    // Fixed left/right lane with the same friction, acceleration, speed limit
-    // and reversal detector as the AK. No warehouse walls in this drill.
-    const s=g.input.s;
-    g.trackStop(p,s,0);
-    accelerate(p,s,0,false,STEP);
-    p.x=clamp(p.x+p.vx*U*STEP,-lane,lane);
-    if(Math.abs(p.x)===lane&&p.vx*p.x>0){p.vx=0;g.attempt=null}
-    g.recordStop(p);
+    // Use the same camera-relative wish vector and ground physics as AK
+    // combat. Resolve each floor edge independently to allow sliding.
+    const {s,f,walk}=g.input,c=Math.cos(p.yaw),sn=Math.sin(p.yaw);
+    const dx=c*s+sn*f,dz=sn*s-c*f;
+    const wasMoving=!steady(p),prior=speed(p);
+    accelerate(p,dx,dz,walk,STEP);
+    const slowed=steady(p);
+    p.x=clamp(p.x+p.vx*U*STEP,-halfWidth,halfWidth);
+    p.z=clamp(p.z+p.vz*U*STEP,-halfDepth,halfDepth);
+    if(Math.abs(p.x)===halfWidth&&p.vx*p.x>0)p.vx=0;
+    if(Math.abs(p.z)===halfDepth&&p.vz*p.z>0)p.vz=0;
+    // A wall collision alone doesn't earn a stop. An actual brake stays
+    // valid while the combined ground speed remains inside the AK gate.
+    const pressingEdge=(Math.abs(p.x)===halfWidth&&p.x*dx>0)||(Math.abs(p.z)===halfDepth&&p.z*dz>0);
+    b.edge=!slowed&&steady(p);
+    if(!slowed)b.ready=null;
+    else if(wasMoving){b.ready=b.ticks+1;b.clicked=false}
+    if(pressingEdge&&b.ready==null&&speed(p)===0)b.edge=true;
+    b.slowing=!steady(p)&&speed(p)<prior-1e-8;
   }
   g.clock=++b.ticks/1000;
-  if(b.ticks>=ROUND_MS)g.finish(true);
+  if(g.run!==3&&b.ticks>=ROUND_MS)g.finish(true);
 }
 function stopState(g){
-  const a=g.attempt;
-  if(!a?.opposite||a.scored)return 0;
-  if(!a.reached)return -1;
-  if(!steady(g.player)||g.clock-a.ready>.1+1e-9)return -2;
-  return 1;
+  const p=g.player,b=p.balls;
+  if(!steady(p))return b.slowing?-1:0;
+  return b.ready==null?0:1;
 }
 // A large flick can leave the entire field outside the camera, especially
 // with a single target. Give a direction only while no centre is visible.
@@ -85,26 +108,26 @@ export function ballTip(g){
   if(direction)return direction;
   if(!g.ballStop)return !b.hit&&g.clock-b.last<.26?'脱靶':'';
   const state=stopState(g);
-  if(state===1)return '停稳  ·  点击';
-  if(g.clock-b.last<.32)return b.message;
+  if(state===1)return g.clock-b.last<.24&&b.message==='脱靶'?'脱靶  ·  可继续点击':'停稳  ·  点击';
+  if(b.edge)return '到达边界  ·  反向移动';
   if(state===-1)return '减速中';
-  if(state===-2)return '已超时  ·  重新横移';
-  if(Math.abs(g.player.x)===lane)return g.player.x>0?'按 A 向左移动':'按 D 向右移动';
-  return steady(g.player)?'A / D 横移  ·  反向急停':g.player.vx>0?'按 A 急停':'按 D 急停';
+  if(g.clock-b.last<.32&&!b.hit&&b.message==='移动中  ·  等停稳'&&!steady(g.player))return b.message;
+  return steady(g.player)?'WASD 移动  ·  停稳后点击':'松键或反向急停';
 }
 export function shootBall(g){
   const p=g.player,b=p.balls,k=g.stats;
   k.shots++;
-  let valid=true;
+  const valid=!g.ballStop||stopState(g)===1;
   if(g.ballStop){
-    g.trackStop(p,g.input.s,0);
-    const state=stopState(g);
-    if(g.attempt)g.attempt.scored=true;
-    valid=state===1;
-    if(valid)k.braked++;
-    else{
+    if(valid){
+      k.braked++;
+      if(!b.clicked){
+        b.delaySum+=b.ticks-b.ready;b.timed++;b.clicked=true;
+      }
+    }else{
       b.badStop++;
-      b.message=state===-1?'开火过早':state===-2?'开火过晚':'需要反向急停';
+      if(!steady(p)){b.early++;b.message='移动中  ·  等停稳'}
+      else{b.noBrake++;b.message='先移动再急停'}
     }
   }
   // Project the sphere centre onto the actual camera ray. The hit test
@@ -120,24 +143,43 @@ export function shootBall(g){
     k.hits++;
     b.longest=Math.max(b.longest,++b.streak);
     b.targets[index]=spawn(b);
-    b.message=g.ballStop?'命中  ·  '+Math.round((g.clock-g.attempt.ready)*1000)+' ms':'';
+    b.message='';
   }else{
     b.streak=0;
     if(valid){b.misses++;b.message='脱靶'}
   }
   g.emit('ball',b.hit);
 }
-// Use the live attempt, including its one-click limit, for both HUDs.
+// Both HUDs use the same instantaneous speed check as scoring.
 export function ballStance(g){
   const state=stopState(g);
-  return state===1?'可点击':state===-1?'减速中':state===-2?'已超时':steady(g.player)?'待横移':'移动中';
+  return state===1?'可点击':state===-1?'减速中':g.player.balls.edge?'边界':steady(g.player)?'待移动':'移动中';
 }
 export function ballValues(g,s){
   const hits=g.stats.hits,shots=g.stats.shots,score=ballPoints(g),high=s.best[ballIndex(g)]||0;
+  if(g.run===3){
+    const b=g.player.balls;
+    return {hits,shots,score,high:b.longest,rate:pace(g),accuracy:accuracy(g),
+      time:g.clock,remaining:0,ratio:shots?hits/shots:0,progress:b.longest?b.streak/b.longest:0};
+  }
   const left=ROUND_MS-g.player.balls.ticks;
   return {hits,shots,score,high,rate:pace(g),accuracy:accuracy(g),
     time:Math.ceil(left/100)/10,remaining:left/ROUND_MS,
     ratio:shots?hits/shots:0,progress:high?Math.min(1,score/high):0};
+}
+// Completed rounds only. Keep ball counters distinct from combat and
+// preserve all 18 configurations without retaining individual click data.
+export const ballGroup=o=>o.ballStop?'brakeBall':'staticBall';
+export const ballSpec=o=>o.ballCount+'_'+o.ballSize;
+export function ballRecord(g){
+  const {shots,hits,braked}=g.stats,b=g.player.balls;
+  if(g.run===3||!g.ended||b.ticks!==ROUND_MS||!shots)return null;
+  const m={rounds:1,ballRounds:1,ballPoints:ballPoints(g),ballClicks:shots,ballHits:hits,
+    ballPace:pace(g),ballMisses:b.misses,ballPeak:b.longest};
+  if(g.ballStop)Object.assign(m,{brakeRounds:1,brakeErrors:b.badStop,brakeHits:hits,
+    brakeClicks:shots,brakeValid:braked,brakeDelay:b.delaySum,
+    brakeTimed:b.timed,brakeEarly:b.early,brakeMissing:b.noBrake});
+  return {mode:ballGroup(g)+'_'+ballSpec(g),m};
 }
 export function ballResult(g){
   const b=g.player.balls;

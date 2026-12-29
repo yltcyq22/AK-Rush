@@ -1,17 +1,30 @@
-import {startCourse,updateCourse,courseHint} from './course.js';
-import {dist,canSee,angle,wrap,randomStream,R} from './arena.js';
-import {eye,move,pose,STEP,DEG} from './physics.js';
+import {startEngagement,updateEngagement,engagementHint} from './engagement.js';
+import {startPlacement,updatePlacement} from './placement.js';
+import {startCourse,updateCourse,courseHint,guardSight} from './course.js';
+import {dist,angle,wrap,randomStream,R} from './arena.js';
+import {eye,move,aimError,STEP,DEG} from './physics.js';
 
-export const practiceNames=['残局','急停','预瞄','转火','甩狙'];
+export const practiceNames=['残局','急停','预瞄','转火','甩狙','站桩定位','架点','防补枪','手撕双架','切割枪线','跟进补枪','听声辨位','自定义布点'];
 export const practiceInfo=[
   '',
   '用 A 或 D 从箱边横拉，按反方向键急停。在停稳后 100 ms 内用第一枪命中。每次横拉只有一次机会。',
-  '一侧清四段，到对面换边打回。黄圈站停，绿圈推进。走错即阵亡，Y 原路重练。',
+  '留意箱缝、贴箱位、路中和远端角箱。清完去绿圈换边，阵亡后按 B 重练本侧。',
   '四个目标依次出现。击中当前目标后立即转向下一个，尽量在一组扫射内完成。',
-  '对手从随机方向横拉，开镜后用 AWP 命中躯干或头部。按 Y 重练同一条路线。'
+  '对手从随机方向横拉，开镜后用 AWP 命中躯干或头部。按 Y 重练同一条路线。',
+  '红方原地不还击。击杀后随机补位，其他目标保持不动。',
+  '架住远端箱边。对手随机小拉、大拉、蹲拉或骗枪，结算看预留距离与首枪偏差。',
+  '从角箱横拉，击杀第一人后回掩体。第二人会随机延迟拉出，准备再次接敌。',
+  '从角箱横拉，同时面对内外两条枪线。击杀顺序不限，争取首发命中并快速转火。',
+  '贴角箱逐条清线，先独立击杀一人。两名敌人同时看到你的累计时间不能超过 60 ms。',
+  '等蓝方队友先出角，再跟进击杀。队友阵亡后，尽快完成补枪。',
+  '听左右脚步，预架即将出现的对手。小心急停、静步和假回头。',
+  '按设定的时机逐个清除红方。'
 ];
 export function startPractice(g,rng){
-  const kind=g.practice,side=rng()<.5?-1:1;
+  const kind=g.practice,drawnSide=rng()<.5?-1:1;
+  if(kind===5){startPlacement(g);return}
+  const side=g.sideOverride||drawnSide;
+  if(kind>=6)return startEngagement(g,rng,side);
   const p=g.player;
   const x=kind===1?2.57:6.8;
   Object.assign(p,{x:side*x,z:10.9728,yaw:0,pitch:0});
@@ -34,6 +47,8 @@ export function startPractice(g,rng){
 }
 export function updatePractice(g){
   const d=g.drill,t=g.clock,kind=g.practice;
+  if(kind>=6)return updateEngagement(g);
+  if(kind===5){updatePlacement(g);return}
   if(kind===2){updateCourse(g);if(!g.ended)checkPreaim(g);return}
   if(kind===3){
     if(d.next&&t>=d.next){g.bots[d.active].hidden=false;d.next=0}
@@ -57,22 +72,27 @@ export function updatePractice(g){
 }
 // Record the first visible frame only, even if the player ducks back.
 export function checkPreaim(g){
-  const d=g.drill,p=g.player,b=g.bots[0];
-  if(d.turn||b.hp<=0)return;
-  if(d.seen==null){
-    if(!g.inView(b)||!canSee(p,eye(p),b,eye(b)))return;
-    d.seen=g.clock;d.error=aimError(p,b);
-    d.entryYaw=p.yaw;d.entryPitch=p.pitch;d.adjust=0;
+  const p=g.player;
+  if(!g.drill.left)return;
+  for(const b of g.bots){
+    const q=b.sample;
+    if(b.hidden||!b.hp||q.ms!=null)continue;
+    if(q.seen==null){
+      if(!guardSight(p,b)||!g.inView(b))continue;
+      q.seen=g.clock;q.error=aimError(p,b);
+      q.entryYaw=p.yaw;q.entryPitch=p.pitch;q.fireStart=g.stats.shots;
+    }
+    q.adjust=Math.max(q.adjust,Math.hypot(wrap(p.yaw-q.entryYaw),p.pitch-q.entryPitch)/DEG);
   }
-  d.adjust=Math.max(d.adjust,Math.hypot(wrap(p.yaw-d.entryYaw),p.pitch-d.entryPitch)/DEG);
 }
-export function practiceHit(g,first,ok,recover,hit,time){
+export function practiceHit(g,first,ok,recover,hit,time,contacts){
   const d=g.drill,a=g.attempt;
   if(g.practice===2){
-    if(d.seen==null)return false;
-    if(hit){
-      d.hitMS=Math.round((time-d.seen)*1000);
-      d.direct=g.stats.shots===d.fireStart&&d.adjust<=.25;d.killAt=time;
+    for(const {target:b} of contacts){
+      const q=b.sample;
+      if(q.seen==null||q.ms!=null)continue;
+      q.ms=Math.round((time-q.seen)*1000);
+      q.direct=g.stats.shots===q.fireStart&&q.adjust<=.25;
     }
     return true;
   }
@@ -98,6 +118,13 @@ export function practiceHit(g,first,ok,recover,hit,time){
 export function practiceHint(g){
   const d=g.drill;
   if(g.ended)return '';
+  if(g.duelType===1&&g.freeze)return '残血残局  ·  '+g.count+' 人  ·  仅一份备用弹匣';
+  if(g.practice>=6)return engagementHint(g);
+  if(g.practice===5){
+    if(g.clock<d.messageUntil)return d.message;
+    if(Math.cos(g.player.yaw)<-.52)return '射击背墙  − / +  调整人数  ·  '+g.count+' 人';
+    return g.freeze||g.clock<4?'背墙  − / +  调整人数'+(g.goal?'':'  ·  Enter 结算'):'';
+  }
   if(g.practice===2&&g.noGuide)return '';
   if(g.stopFeedback&&g.clock<g.feedbackUntil&&(!d||g.practice===1)&&!(g.burst&&g.clock<=d.burstUntil))return g.stopFeedback;
   if(!d)return g.retrying&&g.freeze?'死亡重练  ·  不计战绩':g.freeze&&g.checkpoint?'B  重练上次死亡':'';
@@ -109,20 +136,20 @@ export function practiceHint(g){
   return g.freeze||g.bots[0].hidden?'AWP 甩狙  ·  等待横拉':'';
 }
 
-// Measure the camera centre against the posed head, before spread and kick.
-// Use signed offsets on the plane normal to the viewing direction.
-export function aimError(p,b,scoped=p.zoom){
-  const [hx,hy,hz]=pose(b).head,bs=Math.sin(b.yaw),bc=Math.cos(b.yaw);
-  const x=b.x-p.x+bc*hx-bs*hz,z=p.z-b.z-bs*hx-bc*hz,y=b.y+hy-eye(p);
-  const yaw=p.yaw+(scoped?p.rx:p.camX),pitch=p.pitch+(scoped?p.ry:p.camY-p.hurt*.003);
-  const s=Math.sin(yaw),c=Math.cos(yaw),forward=x*s+z*c;
-  return {x:Math.round((z*s-x*c)*1000)/10,y:Math.round((Math.sin(pitch)*forward-Math.cos(pitch)*y)*1000)/10};
-}
+export {aimError};
 // Both sides and the review must agree on when a new exchange begins.
 export const lostContact=(now,last)=>now-last>.28+1e-9;
 export function currentContact(g,b){
   const c=g.contacts[b.id];
   return c&&!lostContact(g.clock,c.last)?c:null;
+}
+// A normal duel can break and start again. Compare this contact only.
+export function contactLead(g,b){
+  const ours=currentContact(g,b)?.first,ai=b.ai;
+  const theirs=ai&&!lostContact(g.clock,ai.seen)?ai.firstSeen:null;
+  if(ours==null||theirs==null)return ours==null?'本次未看见对手':'对手发现时间未知';
+  const diff=Math.round((theirs-ours)*1000);
+  return !diff?'同时发现':(diff>0?'你先看见 ':'对手先发现 ')+Math.abs(diff)+' ms';
 }
 export function describeDeath(g,b,zone){
   const entry=currentContact(g,b),shot=entry?.shot;
@@ -148,7 +175,7 @@ export function describeDeath(g,b,zone){
 
 // Keep approximately 2 s at 10 Hz. Reuse the same buffers and replay PRNG
 // positions. No framebuffer, audio buffers or unbounded shot history is copied.
-const fields=['metrics','strafe','lastTurn','pendingStop','feedbackUntil','stopFeedback','clock','player','bots','duel','lanes','contacts','origin','stats','lastKill','lastShot','lastBrake','attempt','pierce','lastNoise','noiseTime','peekX','peekZ','roundSeed','central','skipStart','startIndex'];
+const fields=['woundStart','metrics','strafe','lastTurn','pendingStop','feedbackUntil','stopFeedback','clock','player','bots','duel','lanes','contacts','origin','stats','lastKill','lastShot','lastBrake','attempt','pierce','lastNoise','noiseTime','peekX','peekZ','roundSeed','central','skipStart','startIndex'];
 const streams=['rng','botRandom','aiRandom','peekRandom'];
 function copy(v,out){
   if(!v||typeof v!=='object')return v;

@@ -27,6 +27,7 @@ final class Runner {
     private var pending=[Input](),batch=[Input]()
     private func drain(){
         inputLock.lock()
+        if pending.isEmpty{inputLock.unlock();return}
         swap(&pending,&batch)
         inputLock.unlock()
         for event in batch {
@@ -130,34 +131,39 @@ final class Runner {
             if let callback=onError{DispatchQueue.main.async{callback()}}
         }
     }
+    // Invoked synchronously by ArenaRenderer just before simulation.
+    private func sampleInputs(_ drawable:CAMetalDrawable?)->Double {
+        drain()
+        let now=CACurrentMediaTime()
+        if now-epoch>0.51{
+            fps=Int((Double(frames)/(now-epoch)).rounded())
+            frames=0;epoch=now
+        }
+        #if VERIFY
+        let sample=probeAt
+        if track{
+            publishTimes.append(now)
+            drawable?.addPresentedHandler{[weak self] frame in
+                let t=frame.presentedTime
+                self?.work.async{ [weak self] in
+                    guard t>0 else{ self?.missingTimes += 1;return }
+                    self?.presentTimes.append(t)
+                    if sample>0 && t>=sample {self?.inputDelays.append((t-sample)*1000)}
+                }
+            }
+        }
+        #endif
+        return now
+    }
     private func draw(_ stamp:Int){
         guard live,stamp==seq else{return}
         autoreleasepool {
             let drawable=offline ? nil:layer.nextDrawable()
             guard let dest=drawable?.texture ?? fallback else{fail();return}
-            drain()
-            let now=CACurrentMediaTime()
-            if now-epoch>0.51{
-                fps=Int((Double(frames)/(now-epoch)).rounded())
-                frames=0;epoch=now
-            }
+            guard let command=renderer.render(to:dest,drawable:drawable,time:sampleInputs(drawable),fps:fps,audio:useAudio) else{fail();return}
             #if VERIFY
             let sample=probeAt
-            if track{
-                probeAt=0
-                publishTimes.append(now)
-                drawable?.addPresentedHandler{[weak self] frame in
-                    let t=frame.presentedTime
-                    self?.work.async{ [weak self] in
-                        guard t>0 else{ self?.missingTimes += 1;return }
-                        self?.presentTimes.append(t)
-                        if sample>0 && t>=sample {self?.inputDelays.append((t-sample)*1000)}
-                    }
-                }
-            }
-            #endif
-            guard let command=renderer.render(to:dest,drawable:drawable,time:now,fps:fps,audio:useAudio) else{fail();return}
-            #if VERIFY
+            probeAt=0
             if track && sample>0{
                 submitDelays.append((CACurrentMediaTime()-sample)*1000)
                 // Query completed GPU work off the render queue. A zero

@@ -45,7 +45,8 @@ export function turnView(p,x,y,settings,scene){
   const k=.022*DEG*settings.sensitivity*mouseGain(p,settings);
   const dx=x*k,dy=y*k;
   if(p.balls){
-    p.yaw=clamp(p.yaw+dx,-.84,.84);p.pitch=clamp(p.pitch-dy,-.48,.48);return;
+    const yaw=p.balls.free?1.12:.84;
+    p.yaw=clamp(p.yaw+dx,-yaw,yaw);p.pitch=clamp(p.pitch-dy,-.48,p.balls.free?.56:.48);return;
   }
   p.yaw=Math.atan2(Math.sin(p.yaw+dx),Math.cos(p.yaw+dx));
   p.pitch=clamp(p.pitch-dy,-1.547,1.547);
@@ -101,6 +102,10 @@ export function reload(p){
   if(p.infinite||p.weapon==='knife'||p.draw>0||p.reload>0||p.reserve<=0||p.mag>=guns[p.weapon].size||p.hp<=0)return false;
   clearScope(p);p.reload=guns[p.weapon].reload;return true;
 }
+export function updateHitFeedback(p,dt){
+  p.hurt=Math.max(0,p.hurt-dt*4.6);
+  p.tag=Math.max(0,p.tag-dt);
+}
 export function updateGun(p,dt){
   if(p.id===0){
     const other=p.holster.awp||p.holster.ak;
@@ -115,9 +120,8 @@ export function updateGun(p,dt){
   if(p.rescope&&p.cool===0&&p.mag>0&&!p.reload){setScope(p,p.rescope);p.rescope=0}
   p.idle+=dt;
   p.kick*=Math.exp(-dt*24);
-  p.hurt=Math.max(0,p.hurt-dt*4.6);
+  updateHitFeedback(p,dt);
   p.flash=Math.max(0,p.flash-dt);
-  p.tag=Math.max(0,p.tag-dt);
   p.land=Math.max(0,p.land-dt);
   p.jumpWait=Math.max(0,p.jumpWait-dt);
   if(p.reload>0){
@@ -205,6 +209,18 @@ function resolve(p,b){
   p.x+=nx*push;p.z+=nz*push;
   const dot=Math.min(0,p.vx*nx+p.vz*nz);p.vx-=dot*nx;p.vz-=dot*nz;
 }
+// Index the static hulls in one-metre cells. Keep the original solver
+// order and include a full player radius at the cell boundaries.
+const lowestTop=Math.min(...hulls.map(b=>b.h))-.00001;
+const cx=Math.ceil(X),cz=Math.ceil(Z),cols=2*cx+1;
+const allHulls=hulls.map((_,i)=>i);
+const nearby=Array.from({length:cols*(2*cz+1)},(_,cell)=>{
+  const x=cell%cols-cx+.5,z=Math.floor(cell/cols)-cz+.5;
+  return allHulls.filter(i=>{
+    const b=hulls[i];
+    return Math.abs(b.x-x)<=b.extX+R+.500001&&Math.abs(b.z-z)<=b.extZ+R+.500001;
+  });
+});
 // The room hulls are static. At a two-wall contact, pushing into the corner
 // repeatedly can present the exact same input at 1000 Hz. Keep only one
 // expensive solution. Never match approximately or skip actor separation.
@@ -216,6 +232,12 @@ function divider(p){
   }
 }
 export function constrain(p){
+  if(p.range){
+    const x=clamp(p.x,-2.5,2.5),z=clamp(p.z,10.8,13.6);
+    if(x!==p.x){p.x=x;p.vx=0}
+    if(z!==p.z){p.z=z;p.vz=0}
+    return;
+  }
   if(p.half)divider(p);
   const px=p.x,pz=p.z,py=p.y,vx=p.vx,vz=p.vz,q=lastCorner;
   if(q&&q.half===p.half&&q.px===px&&q.pz===pz&&q.py===py&&q.vx===vx&&q.vz===vz){
@@ -225,26 +247,31 @@ export function constrain(p){
   if(Math.abs(p.z)>Z-R){p.z=Math.sign(p.z)*(Z-R);if(p.vz*p.z>0)p.vz=0}
   // Solve the two contacts at a narrow throat together. Cancel pressure
   // into the corner, without letting the order of the walls choose a side.
-  let count=0;
-  for(const b of hulls){
-    if(p.y>=b.h-.0001||Math.abs(p.x-b.x)>b.extX+R||Math.abs(p.z-b.z)>b.extZ+R)continue;
-    if(resolve(p,b))count++;
-  }
+  if(!resolveNearby(p))return;
   // A push from the second cheek can make the previously tested first
   // cheek a new contact. Do one check even after a single initial hit.
-  if(count){
-    for(let pass=0;pass<64;pass++){
-      const x=p.x,z=p.z;
-      for(const b of hulls){
-        if(p.y<b.h-.0001&&Math.abs(p.x-b.x)<=b.extX+R&&Math.abs(p.z-b.z)<=b.extZ+R)resolve(p,b);
-      }
-      if(p.half)divider(p);
-      if(Math.abs(p.x-x)+Math.abs(p.z-z)<1e-9){
-        if(pass>8)lastCorner={half:p.half,px,pz,py,vx,vz,x:p.x,z:p.z,outX:p.vx,outZ:p.vz};
-        break;
-      }
+  for(let pass=0;pass<64;pass++){
+    const x=p.x,z=p.z;
+    resolveNearby(p);
+    if(p.half)divider(p);
+    if(Math.abs(p.x-x)+Math.abs(p.z-z)<1e-9){
+      if(pass>8)lastCorner={half:p.half,px,pz,py,vx,vz,x:p.x,z:p.z,outX:p.vx,outZ:p.vz};
+      break;
     }
   }
+}
+function resolveNearby(p){
+  const x=Math.floor(p.x),z=Math.floor(p.z);
+  let candidates=nearby[(z+cz)*cols+x+cx]||allHulls,angled=false;
+  for(let i=0;i<candidates.length;i++){
+    const index=candidates[i],b=hulls[index];
+    if(p.y>=b.h-.0001||Math.abs(p.x-b.x)>b.extX+R||Math.abs(p.z-b.z)>b.extZ+R)continue;
+    if(resolve(p,b))angled=true;
+    // Sliding past the cell's boundary can add a contact later in this
+    // same pass. Continue with the remaining hulls in solver order.
+    if(candidates!==allHulls&&(p.x<x||p.x>=x+1||p.z<z||p.z>=z+1)){candidates=allHulls;i=index}
+  }
+  return angled;
 }
 export function move(p,dx,dz,walk,duck,jump,dt,emit){
   p.duck=clamp(p.duck+(duck?1:-1)*dt*6.3,0,1);
@@ -263,7 +290,9 @@ export function move(p,dx,dz,walk,duck,jump,dt,emit){
   p.y+=(p.vy-400*dt)*dt*U;
   p.vy-=800*dt;
   let floor=0;
-  for(const b of hulls)if(prevY>=b.h-.00001&&circleBox(p.x,p.z,R-.001,b))floor=Math.max(floor,b.h);
+  if(prevY>=lowestTop)for(const b of hulls){
+    if(prevY>=b.h-.00001&&circleBox(p.x,p.z,R-.001,b))floor=Math.max(floor,b.h);
+  }
   const wasAir=!p.ground;
   if(p.y<=floor){
     if(!p.ground&&p.vy<-80){p.land=.185;emit?.('land',p)}
@@ -303,16 +332,19 @@ export function move(p,dx,dz,walk,duck,jump,dt,emit){
   }
   if(overLimit(v,p))p.moveHeat=.46;else p.moveHeat=Math.max(0,p.moveHeat-dt);
 }
-export function separate(actors){
-  for(let i=0;i<actors.length;i++)for(let j=i+1;j<actors.length;j++){
+export function separate(actors,playerOnly=false){
+  const limit=playerOnly?1:actors.length;
+  for(let i=0;i<limit;i++)for(let j=i+1;j<actors.length;j++){
     const a=actors[i],b=actors[j];
     if(a.hidden||b.hidden||a.hp<=0||b.hp<=0||Math.abs(a.y-b.y)>1.5)continue;
-    const dx=b.x-a.x,dz=b.z-a.z,d=hypot(dx,dz);
+    const dx=b.x-a.x,dz=b.z-a.z;
+    if(Math.abs(dx)>2*R||Math.abs(dz)>2*R)continue;
+    const d=hypot(dx,dz);
     if(d>R*2)continue;
     // A bot crossing the rear row yields to a guard still waiting for
     // the lane to open. Otherwise share the separation symmetrically.
     const k=(2*R-d)/(d||1);
-    const wa=a.ai?.lane!=null?0:b.ai?.lane!=null?1:.5;
+    const wa=a.fixed||a.ai?.lane!=null?0:b.fixed||b.ai?.lane!=null?1:.5;
     a.x-=dx*k*wa;a.z-=dz*k*wa;b.x+=dx*k*(1-wa);b.z+=dz*k*(1-wa);
     constrain(a);constrain(b);
   }
@@ -355,12 +387,17 @@ export function sight(p,f){
   const scale=f/Math.max(.2,z*Math.cos(cam)+y*Math.sin(cam));
   return [scale*x,scale*(z*Math.sin(cam)-y*Math.cos(cam))];
 }
-export function fire(p,rng,dt=0){
+export function fire(p,rng,dt=0,testControl=null){
   if(p.weapon==='knife'||p.draw>0||p.mag<=0||p.cool>1e-7||p.reload>0||p.hp<=0)return null;
   const a=rng()*Math.PI*2,r=rng()*spread(p),b=rng()*Math.PI*2,s=rng()*.0006;
   const yaw=p.yaw+p.rx+Math.cos(a)*r+Math.cos(b)*s;
   const pitch=p.pitch+p.ry+Math.sin(a)*r+Math.sin(b)*s;
   const ray={x:p.x,y:eye(p),z:p.z,dx:Math.sin(yaw)*Math.cos(pitch),dy:Math.sin(pitch),dz:-Math.cos(yaw)*Math.cos(pitch)};
+  // A control hit uses the same physical ray but consumes no shot state.
+  if(testControl){
+    const control=testControl(ray);
+    if(control){ray.control=control;return ray}
+  }
   if(!p.infinite)p.mag--;
   // Decay the recoil phase only during a pause in fire. Reversing strafe
   // with the trigger down must never restart the sequence.
@@ -440,6 +477,15 @@ function capsule(ox,oy,oz,dx,dy,dz,a,b,r){
   }
   return Math.min(sphere(ox,oy,oz,dx,dy,dz,...a,r),sphere(ox,oy,oz,dx,dy,dz,...b,r));
 }
+// Measure the camera centre against the posed head, before spread and kick.
+// Use signed offsets on the plane normal to the viewing direction.
+export function aimError(p,b,scoped=p.zoom){
+  const [hx,hy,hz]=pose(b).head,bs=Math.sin(b.yaw),bc=Math.cos(b.yaw);
+  const x=b.x-p.x+bc*hx-bs*hz,z=p.z-b.z-bs*hx-bc*hz,y=b.y+hy-eye(p);
+  const yaw=p.yaw+(scoped?p.rx:p.camX),pitch=p.pitch+(scoped?p.ry:p.camY-p.hurt*.003);
+  const s=Math.sin(yaw),c=Math.cos(yaw),forward=x*s+z*c;
+  return {x:Math.round((z*s-x*c)*1000)/10,y:Math.round((Math.sin(pitch)*forward-Math.cos(pitch)*y)*1000)/10};
+}
 export function hitBody(ray,p,maxT=Infinity,minT=0,measure=false){
   const {dx,dy,dz}=ray,xx=ray.x-p.x,zz=ray.z-p.z;
   if(Math.abs(dx*zz-dz*xx)>.82||xx*xx+zz*zz>(maxT+1)*(maxT+1))return null;
@@ -480,9 +526,9 @@ export function hitBody(ray,p,maxT=Infinity,minT=0,measure=false){
   }
   return {t,zone,depth};
 }
-export function trace(ray,targets){
+export function trace(ray,targets,openFloor=false){
   const {x,y,z,dx,dy,dz}=ray;
-  let hit=rayWorld(x,y,z,dx,dy,dz);
+  let hit=rayWorld(x,y,z,dx,dy,dz,null,openFloor);
   for(const p of targets){
     if(p.hidden||p.hp<=0)continue;
     const h=hitBody(ray,p,hit.t);
@@ -491,10 +537,10 @@ export function trace(ray,targets){
   return hit;
 }
 
-export function traceBullet(ray,targets,weapon,playerShot=true){
+export function traceBullet(ray,targets,weapon,playerShot=true,openFloor=false){
   const {x,y,z,dx,dy,dz}=ray,profile=ballistics[weapon];
   const layers=[],marks=[],contacts=[];
-  const wall=rayWorld(x,y,z,dx,dy,dz,layers);
+  const wall=rayWorld(x,y,z,dx,dy,dz,layers,openFloor);
   const boxes=layers.length;
   for(const target of targets){
     if(target.hidden||target.hp<=0)continue;
@@ -541,7 +587,7 @@ export function traceBullet(ray,targets,weapon,playerShot=true){
         at.directDamage=damage(layer.zone,hypot(x-target.x,z-target.z),playerShot,weapon);
         at.lost=Math.max(0,at.directDamage-at.penetratedDamage);
       }
-      if(playerShot||target.id===0)contacts.push(at);
+      if(playerShot||target.id===0||target.friend)contacts.push(at);
       if(!playerShot||passes>=MAX_PASSES){end=at;break}
       raw=through(profile,raw,layer.depth,'flesh');
       if(!raw){end=at;break}

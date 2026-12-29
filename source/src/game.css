@@ -133,6 +133,7 @@ input[type=checkbox]:checked{background:var(--gold)}input[type=checkbox]:checked
 .low #med,.low #count b,.low .track{color:#ff6c4c}.low .ammoTrack b{background:currentColor}
 #boltTrack{position:absolute;right:0;top:100%;margin-top:.075em;height:clamp(2px,.32vh,5px);background:#101923a6}
 #boltBar{background:#83e4d8}
+#hud:not(.balls) :is(#keyW,#keyS){display:none}
 .stop{position:absolute;bottom:var(--bottom);left:50%;transform:translateX(-50%);display:flex;align-items:center;flex-direction:column;--speed:var(--good);font-size:clamp(12px,1.55vh,19px)}
 .speedPanel,.velocityLabel{display:flex;align-items:center}.speedPanel{gap:.85em}.speedPanel kbd{border-color:#ffffff94;color:#e6e6e7;opacity:.8;font-size:.93em;background:#1018238f;text-shadow:none;font-weight:700;width:2.07em;height:2.07em}.speedPanel kbd.on{color:#1c2329;background:#fff;opacity:1}
 .velocity{width:10em;position:relative}.velocityLabel{gap:.31em;line-height:1;margin-bottom:.48em;font-family:Figures,Arial}
@@ -419,3 +420,6 @@ body:has(#hud.balls) #fpsValue,#hud.balls #inputTime{color:#506379;text-shadow:n
  #hud.balls #resultStats{gap:6px;font-size:12px}
  #hud.balls #resultStats b{font-size:16px}
 }
+
+#placementScore{background:#111e2de6;border-bottom:2px solid #439dff;color:#f7fbff;padding:7px 16px;border-radius:5px;font-weight:670;font-size:clamp(13px,1.85vh,19px);white-space:pre;font-variant-numeric:tabular-nums}
+.minimal #placementScore{display:none}

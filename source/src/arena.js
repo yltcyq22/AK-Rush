@@ -243,7 +243,7 @@ export function impactMaterial(b,x,y,z){
 }
 // When collecting bullet crossings, clip only against permanent walls here.
 // Visibility, movement and melee continue to stop at the first solid face.
-export function rayWorld(x,y,z,dx,dy,dz,crossings=null){
+export function rayWorld(x,y,z,dx,dy,dz,crossings=null,openFloor=false){
   let t=Infinity,object=null;
   for(const p of shell){
     const out=p.x*dx+p.y*dy+p.z*dz;
@@ -252,7 +252,7 @@ export function rayWorld(x,y,z,dx,dy,dz,crossings=null){
     if(h<t){t=h;object=p}
   }
   const span=crossings?{}:null;
-  for(const b of hulls){
+  for(const b of (openFloor?banks:hulls)){
     if(crossings){
       const h=slab(x,y,z,dx,dy,dz,b,Infinity,0,span);
       if(h<t&&span.exit-h>1e-7)crossings.push({t:h,exit:span.exit,object:b});

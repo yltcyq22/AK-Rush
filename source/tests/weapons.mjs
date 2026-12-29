@@ -47,7 +47,7 @@ for(const left of [false,true])for(const aspect of [16/9,1.6])for(const mode of 
  const g=setup(),p=g.player,scene=new FlatScene(),first=SLOTS-TRAILS;
  const paint=(dt=.005)=>scene.update(p,g.bots,aspect,dt,.01,left,false,mode);
  p.x=6.55;p.yaw=.09;p.pitch=-.025;
- paint();const muzzle=vec3.transformMat4(vec3.create(),[0,.012,-.586],scene.m[101]);
+ paint();const muzzle=vec3.transformMat4(vec3.create(),[0,.012,-.586],scene.m[121]);
  const ray=fire(p,()=>0),hit=trace(ray,[]);
  scene.shot(p,hit,ray,true,left);
  const tr=scene.trails.pool[0];
@@ -83,8 +83,8 @@ for(const left of [false,true])for(const aspect of [16/9,1.6])for(const mode of 
  scene.shot(q,trace(incoming,[p]),incoming);
  paint();assert(scene.data.every(Number.isFinite));assert.equal(scene.trails.other,1);
  p.weapon='knife';paint();
- assert(!scene.m[101].some(Boolean)&&scene.m[106].some(Boolean));
+ assert(!scene.m[121].some(Boolean)&&scene.m[126].some(Boolean));
  p.weapon='ak';paint();
- assert(scene.m[101].some(Boolean)&&!scene.m[106].some(Boolean));
+ assert(scene.m[121].some(Boolean)&&!scene.m[126].some(Boolean));
 }
 console.log('PASS near/far projection, tracking every bullet, both hands, view modes, tracer expiry and weapon mesh visibility');

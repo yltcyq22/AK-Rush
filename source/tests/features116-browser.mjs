@@ -1,3 +1,4 @@
+import {loseDuel} from './preaim-fixture.mjs';
 import {visit} from './visit.mjs';
 import assert from 'node:assert/strict';
 const {browser,page,shot}=await visit(1280,720);
@@ -32,30 +33,47 @@ try{
   assert.match(await page.innerText('#logCells'),/回拉完成率\s*100/);await page.click('#closeLog');
   await page.click('[data-drill="2"]');await page.click('[data-kind="2"]');
   assert.match(await page.innerText('#practiceKinds'),/预瞄/);assert(!/压枪/.test(await page.innerText('#practiceKinds')));
+  assert(await page.isVisible('#difficulty'));
+  assert.equal(await page.innerText('#versusCount'),'4');
+  for(const count of [4,5,6]){
+    await page.click('#preaimCount button[value="'+count+'"]');
+    assert.deepEqual(await page.evaluate(()=>[D.game.count,D.game.bots.length,D.game.guards.flat().length]),[count,count,count*2]);
+  }
+  for(const [width,height] of [[1280,720],[1024,600],[800,450],[390,844]]){
+    await page.setViewportSize({width,height});await page.waitForTimeout(110);
+    const start=await page.locator('#start').boundingBox();assert(start&&start.y+start.height<=height,'start clipped '+width);
+    if(width===800)await capture('small122');
+  }
+  await page.setViewportSize({width:1280,height:720});
+  for(const level of [0,1,2]){
+    await page.click('[data-level="'+level+'"]');
+    assert.equal(await page.evaluate(()=>D.game.level),level);
+  }
+  await capture('preaimMenu120');
   await launch();
   await page.evaluate(()=>{
-    D.freeze();const g=D.game;g.freeze=0;
+    D.freeze();const g=D.game;g.reset();g.freeze=0;
     const p=g.player,b=g.bots[0],d=g.drill;
-    Object.assign(b,{x:d.side*6.5,z:6});
-    g.input.s=d.side;while(!d.cleared&&g.clock<1.5)g.step();
-    g.input.s=0;for(let j=0;j<400;j++)g.step();
-    p.yaw=Math.atan2(b.x-p.x,p.z-b.z);p.pitch=0;g.rng=()=>0;g.triggerDown();g.input.shoot=false;
-    for(let j=0;j<160;j++)g.step();
-    p.yaw=0;D.ui.render();D.paint();
-  });
-  assert(await page.isVisible('#routeCard'));assert.match(await page.innerText('#drillHint'),/黄圈/);
-  await capture('walk116');
-  await page.evaluate(()=>{
-    const g=D.game;g.input.f=1;
-    for(let j=0;j<2400&&!g.ended;j++)g.step();
+    Object.assign(p,{x:d.side*6.35,z:10.97,yaw:0,pitch:0});
+    Object.assign(b,{x:d.side*6.35,z:6});
+    for(const [i,q] of g.bots.entries())if(i)Object.assign(q,{x:d.side*(4+i*1.06),z:1});
+    const saved=g.bots.slice(1).map(q=>[q.x,q.z]);
+    g.rng=()=>0;g.triggerDown();g.input.shoot=false;g.step();
+    if(d.left!==5||g.stats.kills!==1||b.hp!==0||JSON.stringify(saved)!==JSON.stringify(g.bots.slice(1).map(q=>[q.x,q.z])))throw Error('guard replaced');
     D.ui.render();D.paint();
   });
-  assert.match(await page.innerText('#duelResult'),/下次/);await capture('coach116');
+  assert(await page.isVisible('#routeCard'));assert.match(await page.innerText('#drillHint'),/剩余 5/);
+  assert.match(await page.innerText('#levelLabel'),/挑战/);
+  await capture('walk116');
+  await page.evaluate(loseDuel);await paint();
+  assert.match(await page.innerText('#duelResult'),/VEGA.*[\s\S]*对手剩余.*[\s\S]*下次/);await capture('coach116');
   await page.keyboard.press('k');await paint();
+  assert.match(await page.innerText('#replayView'),/对手视角.*VEGA/);
+  await page.keyboard.press('j');await paint();
   assert.match(await page.innerText('#replayView'),/我的视角/);
   await page.keyboard.press('y');await paint();assert(!await page.isVisible('#replayBar'));
   await reload();await page.click('#openLog');await page.selectOption('#reportMode','preaim');
-  assert.match(await page.innerText('#logCells'),/漏停占比\s*100/);await page.click('#closeLog');
+  assert.match(await page.innerText('#logCells'),/多线暴露占比\s*100/);await page.click('#closeLog');
   await page.click('[data-drill="0"]');await launch();
   await page.evaluate(()=>{
     D.freeze();const g=D.game;g.freeze=0;g.think=()=>{};
@@ -77,5 +95,5 @@ try{
   assert.match(await page.innerText('#replayView'),/我的视角.*0\.25x/);
   await page.keyboard.press('b');await paint();assert(!await page.isVisible('#replayBar'));
   assert.deepEqual(await page.evaluate(()=>[D.game.retrying,D.game.session.rounds]),[true,1]);
-  assert.deepEqual(errors,[]);console.log('PASS 10.16 browser, five returns, archive, route, wrong walk, replay K J L Y B');
+  assert.deepEqual(errors,[]);console.log('PASS 10.16 browser, five returns, archive, six guards, crossfire, replay K J L Y B');
 }finally{await browser.close()}

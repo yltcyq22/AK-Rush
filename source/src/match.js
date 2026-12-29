@@ -1,13 +1,18 @@
+import {advanceExercise,finishExercise,validLayout} from './scenarios.js';
+import {specialStart,replenish,cleanSlice} from './tactics.js';
+import {sampleVision,engagementShot,engagementDown} from './engagement.js';
+import {placementCount,placementGoal,placementDown,panelHit,resizePlacement} from './placement.js';
+import {seriesMode} from './series.js';
 import {ballIndex,ballOptions,startBalls,shootBall,stepBalls} from './balls.js';
 import {nextBlock} from './plan.js';
 import {randomStream,angle,wrap,dist,hypot,clamp,canSee,isFree,pathFree,entries,searchSpots,findPath,spawn,starts,opponents,MAX,R,U,FIRST_EDGE,FIRST_FACE,OUTER} from './arena.js';
 import {beginBrake,initRound,sideStep,resolveStop,scoreBrake,intended,trackFlick,flickShot} from './analysis.js';
-import {courseFire,resumeSegment} from './course.js';
+import {guardSight,courseFire,guardDown,courseDamage,reviewCourseDeath} from './course.js';
 import {ReplayTape} from './replay.js';
-import {History,lostContact,checkPreaim,startPractice,updatePractice,practiceHit,requestTrade,describeDeath,aimError,practiceNames} from './practice.js';
+import {History,contactLead,lostContact,checkPreaim,startPractice,updatePractice,practiceHit,requestTrade,describeDeath,aimError,practiceNames} from './practice.js';
 import {SprayReview,transferRecord} from './training.js';
 import {checkLock,flashOpacity,makeDrill,drillStart,updateDrill,patrols} from './flash.js';
-import {zoomScale,focusStep,setScope,person,STEP,fire,reload,move,brake,updateGun,speed,separate,steady,speedLimit,overLimit,eye,trace,traceBullet,damage,guns,DEFAULT_RECOIL,equip,SLASH} from './physics.js';
+import {zoomScale,focusStep,setScope,person,STEP,fire,reload,move,brake,updateGun,updateHitFeedback,speed,separate,steady,speedLimit,overLimit,eye,trace,traceBullet,damage,guns,DEFAULT_RECOIL,equip,SLASH} from './physics.js';
 export const FREEZE_TICKS=Math.round(3/STEP);
 export const difficulties=[
   {name:'热身',delay:.72,pace:1.2,base:.61,slope:.019,burst:2,head:.075,tracking:.29,move:.63},
@@ -32,37 +37,49 @@ function escapePoint(b,p,t){
 }
 function pickSide(rng){return rng()>.5?1:-1}
 function gaussian(rng){return Math.sqrt(-2*Math.log(1-rng()))*Math.cos(rng()*Math.PI*2)}
+function botState(b,i,route,lane,wait,initial,level,rng){
+  const ai={slot:i,route,lane,wait,midPeek:i===2,holdTo:0,wake:i===2?initial:initial*difficulties[level].pace,plan:[],replan:0,search:i,fail:0,anchor:{x:b.x,z:b.z},check:.51,contact:false,seen:-100,remember:null,look:0,ready:initial+.8,shots:0,aimX:0,aimY:0,aimZ:0,nextAim:0,side:pickSide(rng),dirX:0,dirZ:0,duck:false,alert:false,pushed:0,goal:null};
+  ai.check=ai.wake+.51;
+  return ai;
+}
 export class Match {
   constructor(emit=()=>{},seed=Date.now()){
     this.practice=0;this.tape=new ReplayTape();this.history=new History();this.emit=emit;this.seeds=randomStream(seed);this.behavior=0;this.headOnly=false;this.level=1;this.count=5;this.primary='ak';this.recoil=DEFAULT_RECOIL;this.resetSession();this.reset();
   }
   configure(options){
-    this.noGuide=!!options.noGuide;this.allAngles=!!options.allAngles;
+    this.noGuide=!!options.noGuide;
     const balls=ballOptions(options),aim=balls.ballMode;
     const ballChange=aim!==!!this.ballMode||aim&&ballIndex(this)!==ballIndex(balls);
     Object.assign(this,balls);
     const drill=!aim&&!!options.flashMode;
-    const practice=!aim&&!drill&&[1,2,3,4].includes(options.practice)?options.practice:0;
+    const practice=!aim&&!drill&&([1,2,3,4,5,6,7,8,9,10,11].includes(options.practice)||options.practice===12&&validLayout(options.layout))?options.practice:0;
+    const special=!aim&&!practice&&!drill&&[1,2].includes(options.duelType)?options.duelType:0;
+    this.layout=practice===12?options.layout:null;
     const loop=drill&&!!options.loopFlash,advanced=drill&&!loop&&!!options.advancedFlash,burst=practice===1&&!!options.stopBurst;
     const prep=[0,1,2,3].includes(options.prep)?options.prep:3;
     const primary=aim||burst?'ak':practice===4?'awp':options.primary==='awp'?'awp':'ak';
     const side=options.flashSide===-1?-1:1,random=!!options.flashRandom;
-    const count=aim||loop?0:practice?(practice===3?4:1):drill?1:[3,4,5].includes(options.count)?options.count:5;
+    const guards=[4,5,6].includes(options.preaimCount)?options.preaimCount:4;
+    const goal=practice===5?placementGoal(options.placementGoal):0;
+    const count=aim||loop?0:special===2?3:practice===12?this.layout.length:practice===10||practice===11?1:practice>=7?2:practice===5?placementCount(options.placementCount):practice===2?guards:practice===3?4:practice||drill?1:[3,4,5].includes(options.count)?options.count:5;
     const level=[0,1,2].includes(options.level)?options.level:1;
-    const behavior=drill||practice?0:[1,2].includes(options.behavior)?options.behavior:0;
-    const headOnly=!aim&&!!options.headOnly;
-    const changed=ballChange||!!this.loopFlash!==loop||!!this.advanced!==advanced||!!this.burst!==burst||this.practice!==practice||!!this.flashMode!==drill||(drill&&(side!==this.flashSide||random!==this.flashRandom))||this.headOnly!==headOnly||this.behavior!==behavior||(!drill&&this.count!==count)||this.primary!==primary||this.level!==level;
+    const behavior=drill||practice||special?0:[1,2].includes(options.behavior)?options.behavior:0;
+    const headOnly=!special&&!aim&&!!options.headOnly;
+    const run=special===2||practice===12?0:seriesMode(options);
+    const changed=this.duelType!==special||this.goal!==goal||this.run!==run||ballChange||!!this.loopFlash!==loop||!!this.advanced!==advanced||!!this.burst!==burst||this.practice!==practice||!!this.flashMode!==drill||(drill&&(side!==this.flashSide||random!==this.flashRandom))||this.headOnly!==headOnly||this.behavior!==behavior||(!drill&&special!==1&&this.count!==count)||this.primary!==primary||this.level!==level;
     if(aim){this.aspect=null;this.viewMode=options.viewMode===0?0:1}
-    this.practice=practice;this.flashMode=drill;this.flashSide=side;this.flashRandom=random;
+    this.goal=goal;this.run=run;this.practice=practice;this.flashMode=drill;this.flashSide=side;this.flashRandom=random;
     this.headOnly=headOnly;this.behavior=behavior;
     this.loopFlash=loop;this.advanced=advanced;this.burst=burst;
-    if(!this.advanced||changed)this.count=count;
+    this.duelType=special;
+    if(!this.advanced&&special!==1||changed)this.count=count;
     this.prep=prep;this.primary=primary;this.level=level;
     this.splitTiming=!!options.frameGraph;
     this.setInfinite(!!options.infinite);
     return changed;
   }
   setInfinite(enabled){
+    if(this.duelType===1)enabled=false;
     this.infinite=enabled;
     const p=this.player;
     if(!p||p.infinite===enabled)return;
@@ -88,7 +105,7 @@ export class Match {
     if(this.duel?.previous)return Math.max(0,this.clock-this.duel.previous.pop);
     return this.duel?.pop!=null?Math.max(0,this.clock-this.duel.pop):this.clock;
   }
-  get clearTitle(){return this.practice===2?(this.drill?.single?'本段完成':'往返清点完成'):this.loopFlash?'连续回拉完成':this.burst?'急停连射完成':this.practice===4?(this.flick?.scoped?'开镜命中':'盲狙命中'):this.duel&&!this.duel.real?'识破干扰':this.practice?practiceNames[this.practice]+'完成':this.duel?'背闪击杀':['三','四','五'][this.count-3]+'杀清场'}
+  get clearTitle(){return this.duelType===1?'残局获胜':this.practice===2?(this.drill?.single?'本侧完成':'往返清点完成'):this.loopFlash?'连续回拉完成':this.burst?'急停连射完成':this.practice===4?(this.flick?.scoped?'开镜命中':'盲狙命中'):this.duel&&!this.duel.real?'识破干扰':this.practice?practiceNames[this.practice]+'完成':this.duel?'背闪击杀':['三','四','五'][this.count-3]+'杀清场'}
   setRecoil(value){
     const next=Number.isFinite(value)?clamp(value,.25,1):DEFAULT_RECOIL;
     this.recoil=next;
@@ -101,17 +118,28 @@ export class Match {
     for(const k of ['rx','ry','camX','camY','kick','startX','startY','goalX','goalY'])p[k]*=ratio;
     p.recoil=next;
   }
-  get ranked(){return !this.ballMode&&!this.retrying&&!this.loopFlash&&!this.advanced&&this.practice!==2}
+  get ranked(){return !this.duelType&&!this.exercise&&this.practice<5&&this.run!==3&&!this.ballMode&&!this.retrying&&!this.loopFlash&&!this.advanced&&this.practice!==2}
+  settlePlacement(){
+    if(this.practice!==5||this.goal||this.ended||this.freeze)return false;
+    this.finish(true);return true;
+  }
+  settleBalls(){
+    if(this.run!==3||!this.ballMode||this.ended||this.freeze)return false;
+    this.finish(true);return true;
+  }
   get prepTicks(){return (this.prep??3)*1000}
-  get canRetrySegment(){return !!(this.practice===2&&this.ended&&(this.drill?.fault||this.drill?.single))}
+  get canRetrySegment(){return !!(this.practice===2&&this.ended&&(!this.win||this.drill?.single))}
   get canRetry(){return this.canRetrySegment||!!this.checkpoint&&(this.ended||this.freeze>0)}
   rewind(){
     if(!this.canRetry)return false;
     if(this.canRetrySegment){
-      const {entry,spots,home}=this.drill;
-      this.segment={entry,spots,home};this.reset(true);return true;
+      const {leg,spots,home}=this.drill;
+      this.segment={leg,spots,home};this.reset(true);return true;
     }
     this.tape.reset();this.history.restore(this,this.checkpoint);
+    // Restore the fight, but keep any live preferences changed since the
+    // snapshot. The setters leave unchanged magazines and timers intact.
+    this.setInfinite(this.infinite);this.setRecoil(this.recoil);
     this.preserveWeaponTimers=true;
     this.retrying=true;this.ended=this.win=this.pinned=false;this.after=0;
     this.review=new SprayReview();this.summary=this.death=null;
@@ -119,22 +147,52 @@ export class Match {
     this.emit('reset');return true;
   }
   resetSession(){
-    this.plan=this.planBase=null;
-    this.checkpoint=null;
-    this.session={...makeStats(),rounds:0,wins:0,streak:0,top:0,best:Infinity};
+    this.exercise=null;this.plan=this.planBase=null;
+    // A fresh session can start with a manual reroll from the native
+    // pause menu. Don't bank the abandoned session's stats as wave one.
+    this.stats=makeStats();
+    this.checkpoint=this.previousRound=null;
+    this.session={...makeStats(),bestWave:0,bestRun:0,rounds:0,wins:0,streak:0,top:0,best:Infinity};
   }
   reset(repeat=false){
+    advanceExercise(this,repeat);
     if(this.plan&&this.plan.left<=0&&!this.segment&&(repeat!==true||this.plan.done)){
       nextBlock(this);repeat=false;
     }
+    // Carry over only after a completed, successful wave. T, Y and B,
+    // menu changes and an abandoned run always break the chain.
+    // Partial endless attempts are still part of this session. Save once
+    // before a manual reroll, never on retry or after finish() counted it.
+    if(this.run===3&&!this.ended&&!this.retrying&&(repeat===true||repeat==='manual')){
+      for(const k in this.stats)this.session[k]+=this.stats[k];
+    }
+    const next=this.ended&&(repeat==='auto'||repeat===false)&&this.session.rounds>0;
+    const carry=next&&this.run===3&&!this.ballMode&&this.win&&!this.retrying;
+    const health=carry?this.player.hp:100;
+    this.priorKills=carry?this.priorKills+this.stats.kills:0;
+    this.wave=carry?this.wave+1:1;
+    const rapid=next&&this.run>0&&!(this.run===3&&this.ballMode);
+    if(rapid&&this.run===2)repeat=true;
+    if(this.run===3&&!this.ballMode&&!this.segment){
+      this.session.bestWave=Math.max(this.session.bestWave,this.wave);
+    }
+    // Switch the actual lane, not just the random seed. A repeat keeps
+    // both the seed and the original lane even after a return-side retry.
+    const lastSide=this.drill?.home??this.drill?.side;
+    const rotate=(this.practice===1||this.practice===2||this.practice>=6)&&lastSide&&
+      (repeat==='manual'||rapid&&this.run!==2);
+    const previousSide=this.sideOverride;
+    if(repeat!==true)this.sideOverride=rotate?-lastSide:0;
     // Do not let shots, time spent in a duel or retries reroll the next start.
-    if(repeat!=='auto')this.checkpoint=null;
+    // Book entries can change the mode, bot identities and even team
+    // size. A checkpoint from a different question cannot be restored.
+    if(repeat!=='auto'||this.exercise?.kind==='book')this.checkpoint=null;
     this.preserveWeaponTimers=false;
-    initRound(this);this.tape.reset();this.history.start();this.retrying=false;this.drill=null;
+    this.field=this.ally=null;initRound(this);this.lastLead=null;this.tape.reset();this.history.start();this.retrying=false;this.drill=null;this.guards=null;
     const replay=this.freeze>0&&repeat===true&&this.previousRound;
-    this.previousRound=repeat==='auto'?{seed:this.roundSeed,central:this.central,skip:this.skipStart}:null;
+    this.previousRound=repeat==='auto'?{seed:this.roundSeed,central:this.central,skip:this.skipStart,side:previousSide}:null;
     if(replay){
-      this.roundSeed=replay.seed;this.central=replay.central;this.skipStart=replay.skip;
+      this.roundSeed=replay.seed;this.central=replay.central;this.skipStart=replay.skip;this.sideOverride=replay.side;
     }else if(repeat!==true||this.roundSeed==null){
       this.roundSeed=(this.seeds()*4294967296)>>>0;
       // A manual T always changes marks, even before completing round one.
@@ -142,6 +200,8 @@ export class Match {
       this.skipStart=repeat==='manual'?(this.startIndex??-1):-1;
       this.central=repeat!=='manual'&&!this.session.rounds;
     }
+    if(this.exercise)Object.assign(this,this.exercise.current.start);
+    else if(this.plan?.slots[this.plan.i][2])this.sideOverride=this.plan.slots[this.plan.i][2];
     const rng=randomStream(this.roundSeed);
     this.rng=randomStream(this.roundSeed^0x719ac3);
     this.peekRandom=randomStream(this.roundSeed^0x173211);
@@ -151,7 +211,7 @@ export class Match {
     this.lastKill=0;this.pierce=null;this.lastBrake=null;
     this.loopResults=[];this.duel=null;this.death=null;this.contacts=[];this.patrol=this.flashMode?patrols[+(this.flashSide>0)]:searchSpots;
     this.home=this.flashMode?{x:5.48*this.flashSide,z:10.9}:spawn;
-    this.freeze=this.prepTicks;this.freezeMax=this.freeze;
+    this.freeze=rapid?0:this.prepTicks;this.freezeMax=this.freeze;
     this.clock=0;this.ended=false;this.win=false;this.after=0;this.stats=makeStats();
     this.lastShot=null;this.attempt=null;this.lastEnemy=null;this.lastNoise=null;this.noiseTime=-10;
     const skip=this.skipStart;
@@ -161,10 +221,11 @@ export class Match {
     this.startIndex=mark;
     const start=starts[mark];
     this.player=person(0,'YOU',start.x,start.z,start.yaw,this.primary);this.player.pitch=start.pitch;this.player.recoil=this.recoil;
-    this.player.infinite=!!this.infinite;
+    this.player.infinite=!!this.infinite;this.player.hp=health;
     this.lanes=[Infinity,Infinity];this.origin={x:start.x,z:start.z};
     this.peekX=start.x;this.peekZ=start.z;
     const side=pickSide(rng);
+    specialStart(this,rng);
     // Both outside guards and the centre always play. Rotate the fourth
     // position between sides. HUD IDs remain consecutive for every count.
     if(this.flashMode){
@@ -175,7 +236,7 @@ export class Match {
     if(this.ballMode){
       startBalls(this);this.bots=[];this.actors=[this.player];this.input=emptyInput();this.emit('reset');return;
     }
-    const slots=this.practice?(this.practice===3?[0,1,3,4]:[2]):this.flashMode?Array(this.count).fill(this.flashSide===1?4:0):this.count===5?[0,1,2,3,4]:this.count===3?[0,2,4]:side>0?[0,2,3,4]:[0,1,2,4];
+    const slots=this.duelType===1?(this.count===1?[side>0?4:0]:this.count===2?[0,4]:[0,2,4]):this.practice===2||this.practice>=5?[]:this.practice?(this.practice===3?[0,1,3,4]:[2]):this.flashMode?Array(this.count).fill(this.flashSide===1?4:0):this.count===5?[0,1,2,3,4]:this.count===3?[0,2,4]:side>0?[0,2,3,4]:[0,1,2,4];
     this.bots=slots.map((i,index)=>{
       // Still draw the random mark. Keep guards, route jitter and timing RNG
       // independent of whether this particular sightline needs extra cover.
@@ -203,8 +264,7 @@ export class Match {
       const lane=reinforcement?(x<0?0:1):null;
       // Preserve the reaction window for both the inner and outer marks.
       const wait=reinforcement?.16+rng()*.11+(Math.abs(x)-2.5)/5.46:0;
-      b.ai={slot:i,route,lane,wait,midPeek:i===2,holdTo:0,wake:i===2?initial:initial*difficulties[this.level].pace,plan:[],replan:0,search:i,fail:0,anchor:{x:b.x,z:b.z},check:.51,contact:false,seen:-100,remember:null,look:0,ready:initial+.8,shots:0,aimX:0,aimY:0,aimZ:0,nextAim:0,side:pickSide(rng),dirX:0,dirZ:0,duck:false,alert:false,pushed:0,goal:null};
-      b.ai.check=b.ai.wake+.51;
+      b.ai=botState(b,i,route,lane,wait,initial,this.level,rng);
       if(this.duel){
         const d=index?this.duel.next:this.duel;
         Object.assign(b,{...d.spawn,half:d.side,hidden:true});
@@ -213,11 +273,15 @@ export class Match {
       return b;
     });
     if(this.practice)startPractice(this,rng);
-    if(this.segment){
-      const {entry,spots,home}=this.segment;this.segment=null;
-      Object.assign(this.drill,{spots,home});resumeSegment(this,entry);
-    }
-    this.actors=[this.player,...this.bots];this.input=emptyInput();this.emit('reset');
+    this.field=this.ally?[...this.bots,this.ally]:null;
+    this.actors=[this.player,...(this.field||this.bots)];this.input=emptyInput();this.emit('reset');
+  }
+  makeGuard(q,side,leg,i){
+    const name=['NOVA','KILO','ECHO','ONIX','RIFT','VEGA','LUX','AXIS','ION','VOLT'][i];
+    const b=person(i+1,name,q.x,q.z,angle(q,{x:side*1.6,z:leg*10.9728}));
+    b.half=side;b.fixed=true;b.sample={seen:null,ms:null,direct:false,adjust:0,error:null};
+    b.ai=botState(b,0,[],null,0,0,this.level,this.aiRandom);
+    return b;
   }
   browseReview(delta){
     if(!this.ended||!this.summary||this.summary.total<=1)return;
@@ -242,21 +306,30 @@ export class Match {
   finish(win){
     if(this.ended)return;
     resolveStop(this,true);
+    if(win&&this.practice===9)win=cleanSlice(this.drill);
+    if(win&&this.practice===10)win=!!(this.drill.allyAt!=null&&!this.drill.early&&this.drill.join!=null);
     if(this.duel&&!this.loopFlash){
       const d=this.duel;
       if(win&&d.pop!=null)d.killMS=Math.round((this.clock-d.pop)*1000);
       win=!!(win&&(!d.real||d.dodged)&&(!d.previous||d.previous.dodged));
     }
+    if(this.death&&this.practice===2)reviewCourseDeath(this);
     this.summary=this.review.result();this.win=win;this.ended=true;this.after=0;
+    finishExercise(this,win);
     if(!this.retrying&&!this.death)this.checkpoint=null;
-    if(this.practice===2&&this.drill.fault)this.tape.seal(this);
-    if(this.death&&!this.retrying){this.checkpoint=this.history.before(this.clock);this.tape.seal(this)}
+    if(this.death&&(this.practice===2||this.practice>=6)){
+      this.tape.seal(this);
+    }else if(this.death&&!this.retrying){this.checkpoint=this.history.before(this.clock);this.tape.seal(this)}
     if(this.plan&&!this.retrying){
       this.plan.rounds++;if(win)this.plan.wins++;
       if(!this.plan.left&&this.plan.i===this.plan.slots.length-1){this.plan.done=true;this.pinned=true}
     }
     if(this.retrying){this.emit('end',win);return}
     const s=this.session;s.rounds++;
+    if(this.run===3&&!this.ballMode){
+      s.bestWave=Math.max(s.bestWave,this.wave);
+      s.bestRun=Math.max(s.bestRun,this.priorKills+this.stats.kills);
+    }
     if(this.practice===4&&win){
       const k=this.flick.scoped?'scopedBest':'blindBest';
       s[k]=Math.min(s[k]??Infinity,this.scoredSeconds);
@@ -315,6 +388,7 @@ export class Match {
     const a=this.attempt;
     if(!a)return;
     if(!a.reached&&steady(p)&&(a.limit==null||speed(p)<=a.limit+1e-8)){
+      if(a.opposite)this.tape.markEvent(at,p,null,true);
       a.reached=true;a.ready=at;a.elapsed=Math.round((a.ready-a.start)*1000);a.until=a.ready+.51;
       if(a.early){
         // Resolve early clicks against when the stop actually happened, including
@@ -371,7 +445,7 @@ export class Match {
       this.emit('hit',p,foe,'knife',40);
       if(foe.hp===0){
         requestTrade(this,foe);this.stats.kills++;this.recordKill();this.emit('kill',p,foe,'knife');this.nextExit();
-        if(this.stats.kills>=this.bots.length)this.finish(true);
+        if(this.duelType!==2&&this.stats.kills>=this.bots.length)this.finish(true);
       }
       return;
     }
@@ -379,6 +453,7 @@ export class Match {
   triggerDown(){
     const p=this.player;
     if(this.ended||p.hp<=0)return;
+    if(this.practice===2&&(this.drill.turn||!this.drill.left))return;
     if(this.ballMode){
       if(!this.input.shoot&&!this.freeze)shootBall(this);
       this.input.shoot=true;return;
@@ -397,7 +472,26 @@ export class Match {
     }
     this.shoot(p);
   }
+  stepTargets(dt){
+    // In the range, targets never fire, move, reload or play a death
+    // animation. Advance only their short-lived damage feedback.
+    if(!(this.drill.feedbackLeft>0))return;
+    this.drill.feedbackLeft-=dt;
+    for(const b of this.bots)if(b.tag>0||b.hurt>0)updateHitFeedback(b,dt);
+  }
   recordKill(){
+    if(this.duelType===2){
+      const p=this.player;
+      p.hp=Math.min(100,p.hp+12);
+      if(!p.infinite&&this.stats.kills%3===0){
+        const gun=p.weapon===p.primary?p:p.holster[p.primary];
+        if(gun)gun.reserve=Math.min(3,gun.reserve+1);
+      }
+    }
+    if(this.run===3&&!this.retrying){
+      this.player.hp=Math.min(100,this.player.hp+25);
+      this.session.bestRun=Math.max(this.session.bestRun,this.priorKills+this.stats.kills);
+    }
     this.stats.killTime+=this.scoredSeconds-this.lastKill;
     this.lastKill=this.scoredSeconds;
   }
@@ -411,27 +505,48 @@ export class Match {
     const scoped=isUser&&p.weapon==='awp'&&p.zoom;
     const limit=scoped?speedLimit(p):null;
     if(isUser&&this.practice===2){
+      if(this.drill.turn||!this.drill.left||p.reload>0)return;
       checkPreaim(this);
-      if(!courseFire(this))return;
     }
     if(isUser&&this.duel)checkLock(this);
     const aim=scoped?{zoom:p.zoom,yaw:p.yaw+p.rx,pitch:p.pitch+p.ry}:null;
     // The final input packet can move an opponent into the scope. Sample
     // that cone before the AWP cycles, even between simulation ticks.
-    if(isUser&&!this.practice)for(const b of this.bots){
-      if(!b.hidden&&b.hp>0&&canSee(p,eye(p),b,eye(b)))this.observe(b);
+    if(isUser&&(!this.practice||this.practice===2||this.practice>=6))for(const b of this.bots){
+      if(this.practice>=6)sampleVision(this,b);
+      if(!b.hidden&&b.hp>0&&(b.fixed?guardSight(p,b):canSee(p,eye(p),b,eye(b))))this.observe(b);
     }
     if(isUser&&this.flick)trackFlick(this,this.clock,true);
-    const ray=fire(p,isUser?this.rng:this.botRandom,dt);
+    const range=isUser&&this.practice===5;
+    const seed=range?this.rng.state?.():null;
+    const ray=fire(p,isUser?this.rng:this.botRandom,dt,range?panelHit:null);
     if(!ray)return;
-    const {contacts:all,end,marks}=traceBullet(ray,isUser?this.bots:this.actors.filter(other=>other!==p),p.weapon,isUser);
+    if(ray.control){
+      const control=ray.control;
+      // Keep the next training shot reproducible, even at a +/- limit.
+      if(seed!=null)this.rng=randomStream(seed);
+      this.input.shoot=this.input.tap=false;this.input.pressedAt=null;
+      p.flash=.042;
+      const changed=resizePlacement(this,control.delta);
+      p.panelPulse=control.delta;p.panelTime=.19;
+      this.drill.message=changed?'同屏目标  '+this.count+' 人':control.delta>0?'最多 10 人':'最少 1 人';
+      this.drill.messageUntil=this.clock+1.15;
+      this.emit('shot',p,{...control,end:control,marks:[]},ray,0);
+      return;
+    }
+    // A held trigger can reach this path while reloading. Only a real
+    // shot may contribute a movement fault to the death review.
+    if(isUser&&this.practice===2)courseFire(this);
+    const {contacts:all,end,marks}=traceBullet(ray,isUser?this.bots:this.actors.filter(other=>other!==p),p.weapon,isUser,this.practice===5);
     let contacts=this.headOnly?all.filter(h=>h.zone==='head'):all;
     const shotTime=this.clock+(afterStep?STEP:0),landed=contacts.length>0;
+    if(!this.practice||this.practice===2||this.practice>=6)this.tape.markEvent(this.clock,p,isUser?null:end);
+    if(isUser&&this.practice>=6)engagementShot(this,contacts,shotTime,scoped);
     if(isUser&&this.practice===3){
       const used=this.drill.used;
       this.drill.used=used&&used!==p.weapon?'mixed':p.weapon;
     }
-    if(isUser&&this.practice&&!practiceHit(this,first,ok,recover,landed,shotTime))contacts=[];
+    if(isUser&&this.practice&&!practiceHit(this,first,ok,recover,landed,shotTime,contacts))contacts=[];
     if(isUser&&this.flick)flickShot(this,scoped,landed);
     const s=this.stats;
     if(isUser){
@@ -445,7 +560,7 @@ export class Match {
       const time=shotTime;
       const offset=stop?.reached?Math.round((time-stop.ready)*1000):null;
       this.lastShot={time,offset,aim,recover,remaining,v:speed(p),ok,ground:p.ground,crouched:p.duck===1,opposite:!!stop?.opposite,ms:stop?.elapsed||0,moved:p.moveHeat>0,bullet:p.seq};
-      const b=this.practice?null:intended(this,all,p.yaw+p.rx,p.pitch+p.ry);
+      const b=this.practice&&this.practice!==2&&this.practice<6?null:intended(this,all,p.yaw+p.rx,p.pitch+p.ry);
       if(b){
         const entry=this.contacts[b.id];
         if(entry&&entry.fire==null&&entry.last===this.clock){
@@ -456,6 +571,18 @@ export class Match {
           entry.prefire=down!=null&&down<entry.first;
           entry.sameTick=!entry.prefire&&entry.fire===entry.first;
           const m=this.metrics;
+          if(!entry.prefire){
+            const range=dist(p,b)<15?'near':'far';
+            m[range]=(m[range]||0)+1;
+            if(contacts.some(h=>h.target===b))m[range+'Hits']=(m[range+'Hits']||0)+1;
+            // Compare actual turn to the current target bearing. A target
+            // crossing the reticle by itself is not a mouse overshoot.
+            const turn=wrap(p.yaw-entry.yaw),need=wrap(angle(p,b)-entry.yaw);
+            if(Math.abs(turn)>.026&&turn*need>0&&Math.abs(need)>.026){
+              const key=Math.abs(entry.error.x)<=14?'onAim':turn*entry.error.x>0?'overAim':'underAim';
+              m.aimTurns=(m.aimTurns||0)+1;m[key]=(m[key]||0)+1;
+            }
+          }
           if(entry.prefire)m.prefires=(m.prefires||0)+1;
           else if(entry.sameTick)m.sameTick=(m.sameTick||0)+1;
           else{
@@ -472,7 +599,7 @@ export class Match {
           // and the head-only rule. Never change the actual bullet.
           if(stop.side){
             const yaw=p.yaw+p.rx,pitch=p.pitch+p.ry,v=Math.cos(pitch);
-            const center=trace({x:ray.x,y:ray.y,z:ray.z,dx:Math.sin(yaw)*v,dy:Math.sin(pitch),dz:-Math.cos(yaw)*v},this.bots);
+            const center=trace({x:ray.x,y:ray.y,z:ray.z,dx:Math.sin(yaw)*v,dy:Math.sin(pitch),dz:-Math.cos(yaw)*v},this.bots,this.practice===5);
             stop.centered=!!center.target&&(!this.headOnly||center.zone==='head');
           }
           s.moving++;
@@ -482,7 +609,7 @@ export class Match {
           else{stop.hit=landed;this.pendingStop=stop}
         }
       }
-      if(this.practice!==2)this.review.add(p,ray,contacts.length>0,contacts[0]?.target.id||0);
+      if(this.practice!==2&&this.practice<5)this.review.add(p,ray,contacts.length>0,contacts[0]?.target.id||0);
       // Two accurate shots may straddle a fresh strafe and brake. Report that
       // first settled shot once even when the AK burst has not reset.
       if(newStop||first||prior?.ok!==ok||prior?.ground!==p.ground||prior?.recover!==recover)this.emit('accuracy',this.lastShot);
@@ -493,6 +620,7 @@ export class Match {
       const foe=hit.target;
       const dealt=hit.dealt=this.burst?1:hit.penetratedDamage??damage(hit.zone,dist(p,foe),isUser,p.weapon);
       foe.hp=Math.max(0,foe.hp-dealt);foe.hurt=1;foe.tag=.24;
+      if(range)this.drill.feedbackLeft=foe.tag;
       if(isUser){
         s.dmg+=dealt;
         if(hit.passes){
@@ -501,14 +629,21 @@ export class Match {
         }
         foe.ai.wake=0;foe.ai.lane=null;
         if(foe.hp<=0){
+          if(this.practice===2||!this.practice&&!this.flashMode)this.lastLead=foe.name+'  ·  '+contactLead(this,foe);
+          if(this.practice===2)guardDown(this,foe);
+          if(this.practice===5)placementDown(this,foe);
+          if(this.practice>=6)engagementDown(this,foe,shotTime);
           s.kills++;this.recordKill();if(hit.zone==='head')s.hs++;
           requestTrade(this,foe);
           if(this.practice===3&&s.kills<this.count){
             this.drill.active=s.kills;this.drill.next=this.clock+[.085,.06,.035][this.level];
           }
         }
+      }else if(foe.friend){
+        if(!foe.hp)this.drill.allyDown=shotTime;
       }else{
         s.taken+=dealt;this.lastEnemy=p;
+        if(this.practice===2)courseDamage(this,p,hit,dealt);
         if(!foe.hp){
           this.death=describeDeath(this,p,hit.zone);
         }
@@ -518,14 +653,14 @@ export class Match {
     this.emit('shot',p,{...firstHit,end,marks},ray,firstHit.dealt||0);
     for(const hit of contacts){
       const {target,zone,dealt,passes}=hit;
-      this.emit('hit',p,target,zone,dealt,passes,hit);
+      if(!target.friend)this.emit('hit',p,target,zone,dealt,passes,hit);
       if(target.hp<=0)this.emit('kill',p,target,zone,passes);
     }
     if(isUser&&this.duel?.next&&this.stats.kills)this.nextExit();
-    if(this.practice!==2&&contacts.length&&(isUser?s.kills>=this.bots.length:this.player.hp<=0))this.finish(isUser);
+    if(contacts.length&&(isUser?(this.practice===5?this.goal>0&&s.kills>=this.goal:this.duelType!==2&&this.practice!==2&&s.kills>=this.bots.length):this.player.hp<=0))this.finish(isUser);
     // Resolve the final shot (including collateral kills) before testing
     // exhaustion. A knife is still a valid fallback outside head-only mode.
-    if(isUser&&!this.ended&&!p.infinite&&!p.mag&&!p.reserve&&(this.headOnly||this.practice)&&!(this.practice===2&&s.kills===8)){
+    if(isUser&&!this.ended&&!p.infinite&&!p.mag&&!p.reserve&&(this.headOnly||this.practice)&&!(this.practice===2&&!this.drill.left&&(this.drill.single||this.drill.leg===-1))){
       if(this.burst||this.practice===4){this.finish(false);return}
       const spare=p.holster[p.weapon==='deagle'?p.primary:'deagle'];
       if(!spare?.mag&&!spare?.reserve){
@@ -554,12 +689,13 @@ export class Match {
       if(this.tape.playing){this.tape.advance(this,dt);return}
       if(this.pinned)return;
       this.after+=dt;
-      for(const p of this.actors){if(p.hp<=0)p.dead+=dt;updateGun(p,dt)}
+      if(this.practice===5){updateGun(this.player,dt);this.stepTargets(dt)}
+      else for(const p of this.actors){if(p.hp<=0)p.dead+=dt;updateGun(p,dt)}
       return;
     }
     if(this.ballMode){stepBalls(this);return}
     if(this.plan&&this.plan.left>0&&!this.retrying)this.plan.left--;
-    if((!this.practice&&!this.retrying||this.practice===2)&&!this.loopFlash){
+    if((!this.practice&&!this.retrying||this.practice===2||this.practice>=6)&&!this.loopFlash){
       if(!this.practice&&this.clock+1e-9>=this.history.at)this.history.take(this);
       if(this.clock+1e-9>=this.tape.next)this.tape.take(this);
     }
@@ -574,7 +710,7 @@ export class Match {
     this.trackStop(p,dx,dz);
     move(p,dx,dz,i.walk,i.duck,i.jump,dt,this.movementEvent);
     this.recordStop(p);
-    if(!this.practice||this.practice===1){sideStep(this,p);if(this.pendingStop)resolveStop(this)}
+    if(!this.practice||this.practice===1||this.practice>=5){sideStep(this,p);if(this.pendingStop)resolveStop(this)}
     if(this.practice){
       updatePractice(this);if(this.ended)return;
       if(this.flick){
@@ -614,15 +750,17 @@ export class Match {
     i.jump=false;i.reload=false;i.tap=false;
     if(!this.ended){
       const stamp=this.splitTiming?this.stamp?.():0;
-      for(const b of this.bots){
+      if(this.practice===5)this.stepTargets(dt);
+      else for(const b of this.bots){
         const cool=b.cool;
         updateGun(b,dt);
-        if(b.hp<=0){b.dead+=dt;continue}
-        if(!this.practice)this.think(b,cool);
+        if(b.hp<=0){b.dead+=dt;if(this.duelType===2&&b.dead>=.65)replenish(this,b);continue}
+        if(!this.practice||this.practice===2||this.practice>=6&&!b.peeking)this.think(b,cool);
         if(this.ended)break;
       }
       if(stamp)this.aiCost=(this.aiCost||0)+this.stamp()-stamp;
-      separate(this.actors);
+      // Only the player moves between fixed guards on a pre-aim route.
+      if(this.practice!==5)separate(this.actors,this.practice===2||this.practice>=6);
       if(p.weapon!=='knife'&&!p.mag&&!p.reserve&&p.idle>1.48&&!this.ended){
         const side=p.weapon!=='deagle',next=p.holster[side?'deagle':p.primary];
         this.weaponKey(next&&(next.mag||next.reserve)?(side?'Digit2':'Digit1'):'Digit3');
@@ -631,9 +769,9 @@ export class Match {
     if(!this.ended)this.clock+=dt;
   }
   // Use the active projection, including 4:3 stretch and either AWP zoom.
-  inView(b){
+  inView(b,ox=0,oz=0){
     const p=this.player;
-    const x=b.x-p.x,z=p.z-b.z,y=eye(b)-eye(p);
+    const x=b.x+ox-p.x,z=p.z-(b.z+oz),y=eye(b)-eye(p);
     const yaw=p.yaw+(p.zoom?p.rx:p.camX),pitch=p.pitch+(p.zoom?p.ry:p.camY-p.hurt*.003);
     const s=Math.sin(yaw),c=Math.cos(yaw),lateral=x*c-z*s,forward=x*s+z*c;
     const u=Math.sin(pitch),v=Math.cos(pitch),depth=forward*v+y*u;
@@ -646,6 +784,7 @@ export class Match {
     return Math.abs(dx)<=(this.halfWidth||1)&&Math.abs(dy)<=(this.halfHeight||.75);
   }
   trackLook(){
+    if(this.practice>=6)for(const b of this.bots)sampleVision(this,b);
     if(this.practice===2&&!this.freeze&&!this.ended)checkPreaim(this);
     if(this.flick&&!this.freeze&&!this.ended)trackFlick(this,this.clock);
   }
@@ -653,12 +792,15 @@ export class Match {
     const t=this.clock;
     if((this.duel?.blind&&flashOpacity(this.duel,t)>=.95)||!this.inView(b))return;
     let sight=this.contacts[b.id];
-    if(!sight||lostContact(t,sight.last))sight=this.contacts[b.id]={initial:sight?.initial??t,first:t,fire:null};
+    if(!sight||lostContact(t,sight.last))sight=this.contacts[b.id]={initial:sight?.initial??t,first:t,fire:null,yaw:this.player.yaw};
     sight.last=t;
   }
   think(b,oldCool){
-    const a=b.ai,p=this.player,t=this.clock,rng=this.aiRandom,k=difficulties[this.level];
-    const hold=this.behavior===2,push=this.behavior===1;
+    const a=b.ai,t=this.clock,rng=this.aiRandom;
+    const p=this.ally?.hp&&!this.drill.early&&this.drill.allyVisible?this.ally:this.player;
+    if(this.ally&&a.target!==p.id){a.target=p.id;a.contact=false;a.seen=-100;a.nextAim=0}
+    const tier=this.duelType===2?Math.floor(this.stats.kills/10):0,k=difficulties[Math.min(2,this.level+tier)];
+    const hold=this.behavior===2||this.practice===2||this.practice>=6,push=this.behavior===1;
     if(b.hidden)return;
     if(this.duel?.phase==='peek'){
       const duel=this.duel;
@@ -694,9 +836,9 @@ export class Match {
     const d=dist(p,b), dt=STEP;
     // Floor-level obstacles are solid from the ground up, so a blocked
     // eye ray also blocks the lower chest. Keep both probes at elevation.
-    const inSight=canSee(b,eye(b),p,eye(p))||
+    const inSight=p===this.ally||(b.fixed?guardSight(p,b):canSee(b,eye(b),p,eye(p)))||
       ((p.y>0||b.y>0)&&canSee(b,eye(b),p,eye(p)-.31));
-    if(inSight)this.observe(b);
+    if(inSight&&p===this.player)this.observe(b);
     const visible=inSight&&(Math.abs(wrap(angle(b,p)-b.yaw))<1.71||d<2.25||b.hurt>.2||t-this.noiseTime<.26);
     const adaptive=!push&&!hold&&!this.duel&&!a.midPeek;
     if(adaptive&&visible&&b.hp<=40&&!a.withdrew&&d>4){
@@ -736,7 +878,7 @@ export class Match {
             a.repeat=!!(e&&t-e.time<5&&dist(e,p)<1.05);
             a.entry={x:p.x,z:p.z,y:eye(p),time:t};
           }
-          a.ready=t+k.delay*(.85+rng()*.5)*(a.repeat?.87:1)+.06;
+          a.ready=t+k.delay*(.55+.45/(1+tier*.32))*(.85+rng()*.5)*(a.repeat?.87:1)+.06;
           a.shots=0;a.duck=false;a.side=pickSide(rng);a.nextAim=0;
           a.pushed=rng()<.28?.30:.08;
           a.width=this.peekRandom()<.5?.115:.26;
@@ -796,7 +938,7 @@ export class Match {
       }
       if(adaptive&&a.rushAt<=t&&t<a.rushUntil&&d>8&&!a.shots&&!b.reload&&isFree(b.x+s*.46,b.z-c*.46,R+.025)){
         dx=s;dz=-c;
-      }else if(hold){dx=dz=0}
+      }else if(hold){dx=dz=0;duck=!!b.lowHold}
       else if(!a.midPeek&&(wait>(a.width??.115)||a.feint>t||b.reload>0)){
         const advance=this.duel?(d<6?-.62:0):push&&d>7?.86:d>17?a.pushed*.42:d<9?-.78:0;
         dx=a.side*c+advance*s;dz=a.side*s-advance*c;
@@ -813,7 +955,8 @@ export class Match {
         [dx,dz]=brake(b);
         duck=a.duck&&canSee(b,b.y+1.15,p,eye(p));
       }
-    }else if(hold){a.contact=false;a.shots=0;return}
+     }else if(hold){if(this.practice===12&&t-this.noiseTime<.26)b.yaw+=clamp(wrap(angle(b,p)-b.yaw),-.00696,.00696);
+      a.contact=false;a.shots=0;return}
     else{
       if(a.contact){
         a.contact=false;a.shots=0;a.plan=[];a.replan=0;a.duck=false;

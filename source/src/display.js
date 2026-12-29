@@ -1,4 +1,4 @@
-import {vertices,SLOTS,FlatScene,HORIZON} from './flat.js';
+import {vertices,indexScene,SLOTS,FlatScene,HORIZON} from './flat.js';
 import {person} from './physics.js';
 function shader(gl,type,source){
   const s=gl.createShader(type);
@@ -29,8 +29,8 @@ export class Display{
         gl_Position=m[int(idx)]*vec4(xyz,1.);
         rgb=color;
         if(color.g<0.0){
-          vec2 own=m[20][0].xy;
-          rgb=idx>=own.x && idx<own.y ? vec3(color.b,-color.g*1.95,color.r) : abs(color);
+          vec4 own=m[20][0];
+          rgb=idx>=own.x && idx<own.y || idx>=own.z && idx<own.w ? vec3(color.b,-color.g*1.95,color.r) : abs(color);
         }
       }`);
     const fs=shader(gl,gl.FRAGMENT_SHADER,`#version 300 es
@@ -41,11 +41,14 @@ export class Display{
     gl.attachShader(program,vs);gl.attachShader(program,fs);gl.linkProgram(program);
     if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));
     gl.deleteShader(vs);gl.deleteShader(fs);gl.useProgram(program);
-    const mesh=vertices(true);this.count=mesh.length/7;this.leanCount=mesh.leanCount;this.batches=mesh.batches;
+    const {mesh,indices,batches,leanCount}=indexScene(vertices(true));
+    this.count=indices.length;this.leanCount=leanCount;this.batches=batches;
     this.renderer.info.programs=[program];this.renderer.info.render.triangles=this.count/3;
     this.vao=gl.createVertexArray();gl.bindVertexArray(this.vao);
     const buffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,mesh,gl.STATIC_DRAW);
     for(let i=0;i<3;i++){gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,i===2?1:3,gl.FLOAT,false,28,i*12)}
+    const elements=gl.createBuffer();gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,elements);
+    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,indices,gl.STATIC_DRAW);
     const ix=gl.getUniformBlockIndex(program,'Matrices');
     gl.uniformBlockBinding(program,ix,0);
     this.bones=gl.createBuffer();
@@ -146,7 +149,7 @@ export class Display{
   render(g,mode,dt,t,prefs){
     const menu=mode==='menu';
     const replay=!menu&&g.tape?.frame();
-    const p=menu?this.still:replay?.camera||g.player,bots=menu?(prefs.flashMode||prefs.practice?this.solo:this.previewGroups[(prefs.count||5)-3]):replay?.others||g.bots;
+    const p=menu?this.still:replay?.camera||g.player,bots=menu?(prefs.flashMode||prefs.practice?this.solo:this.previewGroups[(prefs.count||5)-3]):replay?.others||g.field||g.bots;
     if(menu){
       p.weapon=g.primary||'ak';
       p.x=-6.42+.051*Math.sin(t*.207);p.z=15.05+Math.cos(t*.19)*.097;
@@ -164,11 +167,11 @@ export class Display{
     const timed=this.sampleGPU(prefs.frameGraph&&!menu&&!g.ended,t);
     const target=this.target;
     if(target)gl.bindFramebuffer(gl.FRAMEBUFFER,target.frame);
-    gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.bufferSubData(gl.UNIFORM_BUFFER,0,data);
+    gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.bufferSubData(gl.UNIFORM_BUFFER,0,data,0,this.fx.uploadFloats);
     const calls=this.batches[this.fx.mask];
     let count=0;
     for(let j=0;j<calls[0];j++){
-      const n=calls[2*j+2];gl.drawArrays(gl.TRIANGLES,calls[2*j+1],n);count+=n;
+      const n=calls[2*j+2];gl.drawElements(gl.TRIANGLES,n,gl.UNSIGNED_INT,calls[2*j+1]*4);count+=n;
     }
     this.renderer.info.render.triangles=count/3;
     if(target){

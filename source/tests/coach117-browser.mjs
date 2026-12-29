@@ -1,3 +1,4 @@
+import {loseDuel} from './preaim-fixture.mjs';
 import {visit} from './visit.mjs';
 import assert from 'node:assert/strict';
 const {page,browser,shot}=await visit(1280,720);
@@ -17,7 +18,9 @@ try{
   assert(!await page.isVisible('#routeCard')&&!await page.isVisible('#timer'));
   await page.keyboard.down('Tab');await page.waitForSelector('#stats');await page.keyboard.up('Tab');
   await capture('minimal');
-  await page.keyboard.down('w');await page.waitForSelector('#end');await page.keyboard.up('w');
+  await page.evaluate(()=>{D.freeze();const g=D.game;g.reset();g.input.jump=true;g.step()});
+  await page.evaluate(loseDuel);await page.evaluate(()=>{D.ui.render();D.paint();D.thaw()});
+  await page.waitForSelector('#end');
   assert(await page.isVisible('#routeCard'));await capture('fault');
   await page.keyboard.press('k');await page.waitForFunction(()=>D.game.tape.paused);
   await capture('cue');
@@ -42,8 +45,9 @@ try{
   await capture('weak');
   await page.click('#sessions button:first-child');await locked();await page.waitForSelector('#planClock');
   await capture('running');assert(await page.evaluate(()=>D.game.plan.i===0&&D.game.practice===2));
-  await page.evaluate(()=>{D.game.plan.left=2});
-  await page.keyboard.down('w');await page.waitForSelector('#end');await page.keyboard.up('w');
+  await page.evaluate(()=>{D.freeze();const g=D.game;g.plan.left=2;g.freeze=0;g.input.jump=true;g.step()});
+  await page.evaluate(loseDuel);await page.evaluate(()=>{D.ui.render();D.paint();D.thaw()});
+  await page.waitForSelector('#end');
   await page.keyboard.press('t');await page.waitForFunction(()=>D.game.plan.i===1);
   await page.keyboard.press('p');await page.click('#toMenu');assert(await page.evaluate(()=>!D.game.plan&&D.game.practice===2));
   assert.deepEqual(errors,[]);console.log('PASS 10.17 browser plan cold start, compact HUD, no-guide, fault, K B Y Tab, week, recommendation, timed transition, restore');

@@ -30,7 +30,7 @@ for(let j=0;j<5*360;j++){
   n=g.tick(j/360,1920,1080,360);
   peak=Math.max(n,peak);g.clearSounds();
 }
-console.log('Triangle count',g.mesh.length/21,'HUD vertices',peak,'Matrices',g.mats.length/16,'SFX samples',audio.byteLength,'Shot',probe);
+console.log('Triangle count',g.indices.length/3,'Unique vertices',g.mesh.length/7,'HUD vertices',peak,'Matrices',g.mats.length/16,'SFX samples',audio.byteLength,'Shot',probe);
 if(!probe?.ok||probe.ms!==75)throw Error('timing regression');
 if(!g.ui.every(isFinite)||!g.mats.every(isFinite)||!n)throw Error('frame format');
 

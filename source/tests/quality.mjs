@@ -6,7 +6,7 @@ import {angle,isFree,R,canSee,wrap} from '../src/arena.js';
 import {speed,steady,spread,DEG} from '../src/physics.js';
 import {FrameMeter,resultNotes} from '../src/training.js';
 import {requestTrade,aimError} from '../src/practice.js';
-import {FlatScene,vertices} from '../src/flat.js';
+import {FlatScene,vertices,indexScene} from '../src/flat.js';
 import {calibration} from '../src/profiles.js';
 const near=(a,b,e=1e-7)=>assert(Math.abs(a-b)<e,[a,b].join(' vs '));
 const tick=(g,n)=>{while(n-->0)g.step()};
@@ -69,7 +69,7 @@ for(let kind=1;kind<=4;kind++){
     }else if(kind===2){
       assert.equal(p.half,g.drill.side);
       const route=JSON.stringify(g.drill.spots);g.input.jump=true;tick(g,1);
-      assert.equal(p.hp,0);assert.equal(g.drill.fault.code,'jump');
+      assert.equal(p.hp,100);assert(!g.ended&&!g.drill.fault);assert(!p.ground&&!g.drill.note);
       g.reset(true);assert.equal(JSON.stringify(g.drill.spots),route);
       continue;
     }else if(kind===4){
@@ -155,12 +155,12 @@ for(const compensate of [false,true]){
   Object.assign(g.bots[0],{x:6,z:-4,hidden:false});Object.assign(g.bots[1],{x:6,z:13,hidden:false});
   scene.update(p,g.bots,16/9,.01,0,false,false,1);assert.equal(scene.mask,1);
   for(const [mask,c] of mesh.batches.entries()){
-    let end=0,total=0;const cap=mask&32?mesh.leanCount:mesh.length/7;
+    let end=0,total=0;const cap=mask&64?mesh.leanCount:mesh.length/7;
     assert(c[0]>0&&c[0]<=15);
     for(let i=0;i<c[0];i++){const a=c[i*2+1],len=c[i*2+2];assert(a>=end&&len>0&&len%3===0&&a%3===0);end=a+len;total+=len}
-    assert(end<=cap);assert.equal(total===cap,(mask&31)===31);
+    assert(end<=cap);assert.equal(total===cap,(mask&63)===63);
   }
-  console.log('PASS low frames, hitches and all 64 draw masks');
+  console.log('PASS low frames, hitches and all 128 draw masks');
 }
 const ctx=vm.createContext({});vm.runInContext(readFileSync('mac/core.js','utf8'),ctx);
 const c=ctx.core,o={sensitivity:1.2,scope1:1,scope2:1,cross:5,color:0,volume:0,primary:'awp',infinite:true,frameGraph:true};
@@ -191,3 +191,28 @@ for(const ms of [0,1,50,99,100]){
 }
 near(calibration(1600,1.25).cm,20.78181818);
 console.log('PASS same-frame scope, flick, fire and reversal, 100 ms focus, DPI calibration');
+
+// Exact expansion protects seams, placement and the sign bit of team colors.
+// Check each range against its real upload, including all ball counts.
+{
+  const original=vertices(true),{mesh,indices,batches}=indexScene(original);
+  const src=new Uint32Array(original.buffer),dst=new Uint32Array(mesh.buffer);
+  assert(indices.length===original.length/7&&mesh.length<original.length);
+  for(let i=0;i<indices.length;i++)for(let k=0;k<7;k++)
+    assert.equal(dst[indices[i]*7+k],src[i*7+k]);
+  const scene=new FlatScene();
+  for(const [mask,calls] of batches.entries()){
+    scene.setLean(!!((mask>=133?mask-133:mask)&64));scene.mask=mask;
+    assert(calls[0]<=15);
+    const slots=scene.uploadFloats/16;
+    for(let i=0;i<calls[0];i++){
+      const first=calls[2*i+1],end=first+calls[2*i+2];assert(end<=indices.length);
+      for(let j=first;j<end;j++){
+        const offset=indices[j]*7;
+        assert(mesh[offset+6]<slots);
+        if(mesh[offset+4]<0)assert(slots>20);
+      }
+    }
+  }
+  console.log('PASS 10.23.3 bit-exact geometry and matrix bounds',indices.length,mesh.length/7,batches.length);
+}

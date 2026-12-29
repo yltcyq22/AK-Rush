@@ -30,7 +30,7 @@ final class ArenaRenderer {
     private let depth:MTLDepthStencilState
     private let uiDepth:MTLDepthStencilState
     private let mesh:MTLBuffer
-    private let vertices:Int
+    private let indices:MTLBuffer
     private let letters:MTLTexture
     private var zSurface:MTLTexture?
     private var worldBuffers=[MTLBuffer]()
@@ -77,15 +77,17 @@ final class ArenaRenderer {
         guard let noop=d.makeDepthStencilState(descriptor:ds) else{throw ArenaError.broken("HUD")}
         uiDepth=noop
         let glyphFile=try Data(contentsOf:root.appendingPathComponent("text.coverage"))
-        let fmt=MTLTextureDescriptor.texture2DDescriptor(pixelFormat:.r8Unorm,width:1024,height:2048,mipmapped:false)
+        let fmt=MTLTextureDescriptor.texture2DDescriptor(pixelFormat:.r8Unorm,width:1024,height:4096,mipmapped:false)
         fmt.storageMode = .shared
         fmt.usage = [.shaderRead]
-        guard glyphFile.count==1024*2048,let tex=d.makeTexture(descriptor:fmt) else{throw ArenaError.broken("Text renderer")}
-        glyphFile.withUnsafeBytes { tex.replace(region:MTLRegionMake2D(0,0,1024,2048),mipmapLevel:0,withBytes:$0.baseAddress!,bytesPerRow:1024) }
+        guard glyphFile.count==1024*4096,let tex=d.makeTexture(descriptor:fmt) else{throw ArenaError.broken("Text renderer")}
+        glyphFile.withUnsafeBytes { tex.replace(region:MTLRegionMake2D(0,0,1024,4096),mipmapLevel:0,withBytes:$0.baseAddress!,bytesPerRow:1024) }
         letters=tex
         guard let geo=d.makeBuffer(length:model.meshBytes,options:.storageModeShared),
               model.copy(model.mesh,to:geo.contents(),n:model.meshBytes) else{throw ArenaError.broken("Mesh")}
-        mesh=geo;vertices=model.meshBytes/28
+        guard let elements=d.makeBuffer(length:model.indexBytes,options:.storageModeShared),
+              model.copy(model.indices,to:elements.contents(),n:model.indexBytes) else{throw ArenaError.broken("Indices")}
+        mesh=geo;indices=elements
         for _ in 0..<3{
             guard let w=d.makeBuffer(length:model.matrixBytes,options:.storageModeShared),
                   let u=d.makeBuffer(length:model.uiCapacity,options:.storageModeShared) else{throw ArenaError.broken("Frame storage")}
@@ -104,7 +106,7 @@ final class ArenaRenderer {
         fmt.usage = [.renderTarget]
         return device.makeTexture(descriptor:fmt)
     }
-    func render(to target:MTLTexture,drawable:CAMetalDrawable?,time:Double,fps:Int,audio:Bool)->MTLCommandBuffer? {
+    func render(to target:MTLTexture,drawable:CAMetalDrawable?,time:@autoclosure ()->Double,fps:Int,audio:Bool)->MTLCommandBuffer? {
         let w=target.width,h=target.height
         if w != zSurface?.width || h != zSurface?.height || configuredFor != requestedSamples{
             // The render pass resolves directly into the drawable. Keep transient
@@ -134,7 +136,9 @@ final class ArenaRenderer {
         guard gate.wait(timeout:.now()+0.07) == .success else{return nil}
         let transforms=worldBuffers[index],ui=hudBuffers[index]
         index=(index+1)%worldBuffers.count
-        let count=core.step(now:time,width:w,height:h,fps:fps,transforms:transforms,overlay:ui,audio:audio,gpuMS:core.frameGraph ? gpu.read() : 0)
+        // A busy GPU can hold the semaphore for a whole frame. Request the
+        // latest input and timestamp only after a frame slot becomes available.
+        let count=core.step(now:time(),width:w,height:h,fps:fps,transforms:transforms,overlay:ui,audio:audio,gpuMS:core.frameGraph ? gpu.read() : 0)
         let color=pass.colorAttachments[0]!
         color.texture=msColor ?? target
         if activeSamples>1{color.resolveTexture=target}
@@ -148,8 +152,8 @@ final class ArenaRenderer {
         enc.setVertexBuffer(transforms,offset:0,index:1)
         for i in 0..<Int(core.draws[0]) {
             let first=Int(core.draws[2*i+1]),number=Int(core.draws[2*i+2])
-            if number>0 && first+number<=min(vertices,core.drawVertices){
-                enc.drawPrimitives(type:.triangle,vertexStart:first,vertexCount:number)
+            if number>0 && first+number<=core.drawIndices{
+                enc.drawIndexedPrimitives(type:.triangle,indexCount:number,indexType:.uint32,indexBuffer:indices,indexBufferOffset:first*4)
             }
         }
         enc.setRenderPipelineState(pipeline.hud)

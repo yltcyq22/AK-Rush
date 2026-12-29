@@ -1,7 +1,12 @@
+import {resumePlacement} from './placement.js';
+import {autoAdvance,keepReview} from './series.js';
+import {bindLab} from './lab.js';
+import {startExercise} from './scenarios.js';
+import {weaknesses,smartPlan,samples,priorities} from './learning.js';
 import {beginPlan,schedule,describePlan,recommend,weakLabel} from './plan.js';
 import {recent,saveRound} from './diary.js';
 import {roundData} from './analysis.js';
-import {FrameMeter,InputMeter} from './training.js';
+import {FrameMeter,InputMeter,mergeBest} from './training.js';
 const meter=new FrameMeter(),timing=new InputMeter();
 let sampleAt=0,sampleWait=0;
 import recordings from './recordings.js';
@@ -10,7 +15,7 @@ import {Display} from './display.js';
 import {Match,emptyInput} from './match.js';
 import {Sound} from './audio.js';
 import {UI,load,save,$,see,notice,delay,winHost} from './interface.js';
-import {clamp,wrap} from './arena.js';
+import {clamp} from './arena.js';
 import {STEP,turnView} from './physics.js';
 
 const canvas=$('game'),prefs=load(),sound=new Sound(recordings),held=new Set();
@@ -20,7 +25,15 @@ const host=location.protocol==='file:'&&window.webkit?.messageHandlers?.akRush;
 let hostLocked=false,hostFull=false,metalPlaying=false;
 let pointerSource='system',rawPackets=false;
 const embedded=window!==window.top&&window.origin==='null';
-let firstMotion=false,edgeX=0,edgeY=0,freeHint=0;
+// Training selections stay tentative until mouse capture is accepted.
+let pendingTraining=null;
+function commitTraining(){
+  const selection=pendingTraining;
+  pendingTraining=null;
+  if(selection?.task)startExercise(game,prefs,selection.task);
+  else if(selection?.slots)beginPlan(game,prefs,selection.slots);
+}
+let firstMotion=false,freeHint=0,clutch=false,pendingRestart=false;
 const live=()=>mode==='active'||mode==='locked';
 const owned=()=>hostLocked||document.pointerLockElement===canvas||document.webkitPointerLockElement===canvas;
 function setMode(next){
@@ -41,12 +54,15 @@ let cpuCost=0,inputCost=0;
 game.configure(prefs);game.reset();
 function clearInput(){
   sampleAt=0;timing.reset();see('inputTime',false);
-  game.input=emptyInput();held.clear();dragging=false;edgeX=edgeY=0;
+  game.tape.drag(false);game.input=emptyInput();held.clear();dragging=false;clutch=false;
+  document.body.classList.remove('clutch');
   ui?.tab(false);
 }
 function startRound(repeat=false){
   const keysStillDown=running?[...held]:[];
+  const keepStats=repeat==='auto'&&ui.openTab;
   sound.stop();clearInput();game.reset(repeat);
+  if(keepStats)ui.tab(true);
   for(const k of keysStillDown)held.add(k);
   readKeys();
   if(!game.ballMode)sound.play('rack',.19,1.078);
@@ -59,7 +75,7 @@ function advance(now){
   const start=prefs.frameGraph?performance.now():0;
   while(budget+1e-10>=STEP){
     game.step();budget-=STEP;
-    if(game.ended&&!game.pinned&&prefs.autoNext&&game.after>=delay(game)){
+    if(game.ended&&!game.pinned&&!game.tape.playing&&autoAdvance(game,prefs)&&game.after>=delay(game)){
       startRound('auto');
     }
   }
@@ -75,80 +91,123 @@ function clearLock(){
 function pause(){
   if(metalPlaying){host.postMessage("pause");return}
   if(!ready||(!live()&&!asking))return;
-  epoch++;asking=false;running=false;free=false;clearInput();
+  if(asking&&mode==='menu'){
+    epoch++;asking=false;pendingTraining=null;pendingRestart=false;clearLock();sound.pause();return;
+  }
+  epoch++;asking=false;pendingRestart=false;running=false;free=false;clearInput();
   sound.pause();setMode('paused');clearLock();
 }
 function menu(){
-  epoch++;asking=false;running=false;free=false;clearInput();clearLock();
+  pendingTraining=null;epoch++;asking=false;pendingRestart=false;running=false;free=false;clearInput();clearLock();
   sound.pause();game.resetSession();game.configure(prefs);game.reset();setMode('menu');ui.refresh();
 }
 function resume(useFree=false){
   if(!ready)return;
-  if(useFree)ui.inputSource(prefs.rawInput?'fallback':'system');
+  if(useFree)ui.inputSource('unlocked');
   else if(!host)ui.inputSource(pointerSource);
   asking=false;
-  if(mode==='menu'||game.ended){startRound()}else clearInput();
+  if(mode==='menu')commitTraining();
+  if(mode==='paused')resumePlacement(game,prefs.placementCount);
+  if(pendingRestart&&mode==='paused')startRound('manual');
+  else if(mode==='menu'||game.ended&&!keepReview(game))startRound();
+  else clearInput();
+  pendingRestart=false;
   firstMotion=useFree;free=useFree;simTime=performance.now();budget=0;running=true;
   setMode(useFree?'active':'locked');document.activeElement?.blur?.();
 }
-async function requestControl(restart=false){
-  if(!ready||asking||!$('prefs').hidden)return;
+// A raw request can fail even on a browser with ordinary pointer lock.
+// Never start an unlocked round just because a request failed or was slow.
+function lockHelp(reason){
+  asking=false;ui.inputSource('unlocked',false);
+  const missing=reason==='missing';
+  const message=missing?'当前窗口不支持鼠标锁定。请用 Chrome 或 Edge 直接打开 HTML 文件。':
+    embedded?'预览窗口没有锁定鼠标。请用 Chrome 或 Edge 打开独立 HTML 文件，或选择窗口试玩。':
+    reason==='SecurityError'?'浏览器可能刚释放了鼠标。请稍等片刻再点重新锁定。':
+    !prefs.rawInput?'浏览器未能锁定鼠标。请点重新锁定，成功后就能连续转动视角。':
+    '请点重新锁定。如果浏览器不支持原始输入，可用系统输入锁定鼠标，视角仍能连续转动。';
+  $('lockReason').textContent=message;
+  see('retryLock',!missing);
+  see('plainLock',!missing&&prefs.rawInput);
+  if(!$('lockHelp').open)$('lockHelp').showModal();
+}
+async function captureMouse(lock,raw,serial){
+  let read=false;
+  pointerSource=raw?'unknown':prefs.rawInput?'compat':'standard';
+  const result=raw?lock.call(canvas,{get unadjustedMovement(){read=true;return true}}):lock.call(canvas);
+  if(typeof result?.then==='function'){
+    await result;
+    // Some engines accept but ignore the dictionary. Do not claim raw
+    // input unless the engine read the option and confirmed the request.
+    if(read&&serial===epoch){
+      pointerSource='raw';
+      if(owned())ui.inputSource(pointerSource);
+    }
+  }
+  if(!owned()&&serial===epoch&&asking){
+    // Older implementations report failures exclusively as DOM events.
+    // A resolved promise alone is not proof that this canvas owns the lock.
+    await new Promise((resolve,reject)=>{
+      function finish(){
+        clearTimeout(timer);
+        for(const name of events)document.removeEventListener(name,finish);
+        owned()?resolve():reject(new Error('Pointer lock failed'));
+      }
+      const events=['pointerlockchange','pointerlockerror','webkitpointerlockchange','webkitpointerlockerror'];
+      const timer=setTimeout(finish,1200);
+      for(const name of events)document.addEventListener(name,finish);
+    });
+  }
+}
+async function requestControl(restart=false,standardOnly=false,selection=null){
+  if(!ready||asking||!$('prefs').hidden||$('lockHelp').open)return;
   if(live()&&owned()){if(restart)startRound('manual');return}
-  if(restart&&mode==='paused'&&!(host&&window.akMetal))startRound('manual');
+  pendingTraining=mode==='menu'?selection:null;
+  pendingRestart=restart&&mode==='paused'&&!(host&&window.akMetal);
   const serial=++epoch;
   rawPackets=false;
   asking=true;
   if(host&&window.akMetal){
-    host.postMessage({action:'metal',customShots:sound.clipPayload()||null,options:JSON.stringify({...prefs,slots:mode==='menu'?game.plan?.slots:null,manualStart:restart,customAWP:!!sound.custom.awp,customAK:!!sound.custom.rifle}),reset:restart||mode==='menu'||game.ended||!!game.nativeRestart,fresh:mode==='menu'||!!game.nativeRestart});
-    setTimeout(()=>{if(asking&&epoch===serial){asking=false;host.postMessage('release');notice('请点按游戏窗口后重试')}},2500);
+    host.postMessage({action:'metal',customShots:sound.clipPayload()||null,options:JSON.stringify({...prefs,task:pendingTraining?.task??null,slots:pendingTraining?.slots??null,manualStart:restart,customAWP:!!sound.custom.awp,customAK:!!sound.custom.rifle}),reset:restart||mode==='menu'||(game.ended&&!keepReview(game))||!!game.nativeRestart,fresh:mode==='menu'||!!game.nativeRestart});
+    setTimeout(()=>{if(asking&&epoch===serial){asking=false;pendingTraining=null;host.postMessage('release');notice('请点按游戏窗口后重试')}},2500);
     return;
   }
-  sound.unlock();
   if(host){
+    sound.unlock();
     host.postMessage({action:'capture',rawInput:prefs.rawInput});
-    setTimeout(()=>{if(asking&&epoch===serial){asking=false;host.postMessage('release');notice('请点按游戏窗口后重试')}},950);
+    setTimeout(()=>{if(asking&&epoch===serial){asking=false;pendingTraining=null;host.postMessage('release');notice('请点按游戏窗口后重试')}},950);
     return;
   }
   const lock=canvas.requestPointerLock||canvas.webkitRequestPointerLock;
-  if(!lock||embedded){resume(true);return}
-  const tryLock=async raw=>{
-    // Older engines can silently ignore the options dictionary. Require
-    // both a read of the option and a resolved lock promise to confirm it.
-    let read=false;
-    pointerSource=raw?'unknown':prefs.rawInput?'fallback':'system';
-    const result=raw?lock.call(canvas,{get unadjustedMovement(){read=true;return true}}):lock.call(canvas);
-    if(result&&typeof result.then==='function'){
-      await result;
-      if(read&&serial===epoch){
-        pointerSource='raw';
-        if(owned())ui.inputSource(pointerSource);
-      }
-    }
-  };
+  if(!lock){lockHelp('missing');return}
+  const raw=prefs.rawInput&&!standardOnly;
+  // Issue the request inside the user's gesture, before decoding any sound.
+  const first=captureMouse(lock,raw,serial);
+  sound.unlock();
+  const timeout=setTimeout(()=>{
+    if(serial!==epoch||!asking)return;
+    if(owned()){resume();return}
+    epoch++;lockHelp('timeout');
+  },4000);
   try{
-    try{await tryLock(prefs.rawInput)}catch(e){
-      if(serial!==epoch)return;
-      if(!prefs.rawInput)throw e;
-      if(!owned())await tryLock(false);
+    try{await first}catch(error){
+      if(serial!==epoch||!asking)return;
+      if(!raw)throw error;
+      if(!owned())await captureMouse(lock,false,serial);
     }
-    if(serial!==epoch)return;
-    if(owned()&&asking)resume(false);
-    else if(asking)setTimeout(()=>{if(serial===epoch&&asking)resume(!owned())},480);
-  }catch(e){
-    if(serial!==epoch)return;
-    if(owned()){if(asking)resume(false);return}
-    if(mode==='paused'&&e?.name==='SecurityError'){
-      asking=false;notice('浏览器刚释放鼠标，请稍后再点继续');return;
-    }
-    resume(true);
-  }
+    if(serial!==epoch||!asking)return;
+    if(owned())resume();
+    else lockHelp('unlocked');
+  }catch(error){
+    if(serial!==epoch||!asking)return;
+    if(owned())resume();
+    else lockHelp(error?.name);
+  }finally{clearTimeout(timeout)}
 }
 function syncLock(){
   if(!ready)return;
   if(owned()){
     if(asking)resume(false);
-    else if(free&&live()){free=false;ui.inputSource(pointerSource);setMode('locked')}
-    else if(!live())clearLock();
+    else if(mode!=='locked')clearLock();
   }else if(mode==='locked'&&running)pause();
 }
 async function full(){
@@ -190,8 +249,18 @@ function accountInput(fn){
   };
 }
 function keyDown(e){
-  if(!ready||e.metaKey||e.altKey)return;
+  if(!ready||$('lockHelp').open)return;
+  if(e.metaKey||e.altKey){
+    // A browser shortcut may consume the matching key-up on macOS.
+    if(live()&&!e.repeat&&(e.code==='MetaLeft'||e.code==='MetaRight')){
+      advanceInput(e);
+      for(const k of ['KeyW','KeyA','KeyS','KeyD','KeyC'])held.delete(k);
+      readKeys();ui.tab(false);
+    }
+    return;
+  }
   const k=e.code==='Numpad2'?'Digit2':e.code==='Numpad3'?'Digit3':e.code==='Numpad1'?'Digit1':e.code;
+  if(!$('lab').hidden){if(k==='Escape')$('closeLab').click();return}
   if(!$('plans').hidden){if(k==='Escape')$('closePlan').click();return}
   if(!$('archive').hidden){if(k==='Escape'){e.preventDefault();$('closeLog').click()}return}
   if(!$('prefs').hidden){
@@ -202,9 +271,13 @@ function keyDown(e){
   // F has no action. Block browser Find when pressing F while crouched.
   if(k==='KeyF'){if(live())e.preventDefault();return}
   if(!live()){
+    if(e.target?.matches?.('select,input,textarea'))return;
     if(k==='Enter'&&(!e.target?.matches?.('button:focus-visible')||e.target?.id==='start')&&!e.repeat){e.preventDefault();requestControl();return}
     if(mode==='paused'&&k==='KeyT'&&!e.repeat){e.preventDefault();requestControl(true)}
     return;
+  }
+  if(free&&k==='KeyG'){
+    e.preventDefault();clutch=true;document.body.classList.add('clutch');return;
   }
   if(!keys.has(k))return;
   e.preventDefault();if(e.repeat)return;
@@ -223,6 +296,7 @@ function keyDown(e){
     if(prefs.review)game.browseReview(k==='ArrowRight'?1:-1);
     return;
   }
+  if(k==='Enter'&&(game.settlePlacement()||game.settleBalls()))return;
   if(k==='KeyH'&&game.ended){game.pinned=!game.pinned;return}
   if(k==='KeyT'||(k==='Enter'&&game.ended)){startRound(k==='KeyT'?'manual':false);return}
   if(k==='Tab'){ui.tab(true);return}
@@ -233,6 +307,7 @@ function keyDown(e){
   if(k==='KeyR')game.input.reload=true;
 }
 function keyUp(e){
+  if(e.code==='KeyG'&&clutch){clutch=false;document.body.classList.remove('clutch');return}
   if(!ready||!live())return;
   if(e.code==='KeyF'){e.preventDefault();return}
   if(keys.has(e.code))e.preventDefault();
@@ -242,7 +317,7 @@ function keyUp(e){
 }
 function press(e){
   if(!live()||!ready||!running)return;
-  if(e.target!==canvas&&!owned())return;
+  if(clutch||(e.target!==canvas&&!owned()))return;
   e.preventDefault();
   // Ctrl changes stance only. A secondary click can never own the trigger.
   if(game.tape.playing){if(e.button===0)game.tape.drag(true);return}
@@ -250,7 +325,7 @@ function press(e){
     if(game.player.weapon==='awp'){
       advanceInput(e);game.scope();
     }else if(free){
-      edgeX=edgeY=0;dragging=true;
+      dragging=true;
     }
     return;
   }
@@ -265,25 +340,20 @@ function release(e){
   if(e.button===2){dragging=false;return}
   if(e.button!==0)return;
   advanceInput(e);
-  game.tape.drag(false);game.input.shoot=false;edgeX=edgeY=0;
+  game.tape.drag(false);game.input.shoot=false;
 }
 function look(e,now){
   if(running&&game.tape.playing){game.tape.scrub(e.movementX||0);return}
-  if(!running||game.ended||!live()||free&&dragging)return;
-  if(free){
-    if(firstMotion){firstMotion=false;return}
-    const edge=(q,size)=>clamp((q-size+26)/26,0,1)-clamp((26-q)/26,0,1);
-    edgeX=edge(e.clientX,innerWidth);edgeY=edge(e.clientY,innerHeight);
-  }
+  if(!running||game.ended||!live()||(free&&(dragging||clutch)))return;
+  if(free&&firstMotion){firstMotion=false;return}
   const x=e.movementX||0,y=e.movementY||0;
   if(!x&&!y)return;
   advanceInput(e,true,now);
   turnView(game.player,x,y,prefs,display);
-  if(game.flick||game.practice===2)game.trackLook();
+  if(game.flick||game.practice===2||game.practice>=6)game.trackLook();
 }
-// Prefer one stream for the lifetime of this lock, even across round resets.
-// A delayed compatibility event can carry a different timestamp. A zero
-// first packet is common and must not suppress mousemove-only devices.
+// Raw samples precede their compatibility mousemove. Consume that copy
+// once, so switching to a mousemove-only input path cannot freeze aim.
 function rawMotion(e){
   if(hostLocked||pointerSource!=='raw'||!running||!owned()||e.pointerType!=='mouse'||game.ended)return;
   const samples=e.getCoalescedEvents?.();
@@ -315,10 +385,7 @@ function frame(time){
     nextPaint=refresh||now-nextPaint>=interval?now+interval:nextPaint+interval;
   }
   const dt=clamp((now-prev)/1000,0,.1);prev=now;
-  if(free&&running){
-    if(!game.ballMode&&!game.ended&&!game.input.shoot){game.player.yaw=wrap(game.player.yaw+edgeX*dt*1.94);game.player.pitch=clamp(game.player.pitch-edgeY*dt*1.38,-1.547,1.547)}
-    if(now>freeHint)see('fallback',false);
-  }
+  if(free&&running&&freeHint&&now>freeHint){freeHint=0;see('fallback',false)}
   setViewport(game,display.aspect,prefs.viewMode);
   advance(now);
   // The light menu owns its preview. Let the WebGL pipeline warm up, then idle.
@@ -344,29 +411,40 @@ function frame(time){
 }
 function bindPlans(){
   const panel=$('plans'),check=$('adaptive');
-  let weak;
+  let weak,smart=false,ranked=[];
   const show=on=>{
     panel.hidden=!on;$('front').inert=on;
     if(!on){$('openPlan').focus();return}
-    const rows=recent();weak=recommend(rows);
+    const rows=recent();weak=recommend(rows);ranked=priorities(weaknesses());smart=ranked.length>0;
     check.disabled=!weak;check.checked=!!weak;
     $('weakDesc').textContent='最近 '+rows.length+' / 20 局 · '+weakLabel(weak);
     draw();$('closePlan').focus();
   };
   function draw(){
+    $('advice').hidden=!smart;check.closest('label').hidden=smart;
+    for(const id of ['regularPlan','smartPlan']){
+      const on=(id==='smartPlan')===smart;
+      $(id).classList.toggle('on',on);$(id).setAttribute('aria-pressed',String(on));
+    }
+    if(smart){
+      const title=ranked.length?'最近 '+samples().length+' 局 · 成功次数 / 尝试次数':'先测基础';
+      $('advice').textContent=title+'\n'+(ranked.slice(0,3).map(q=>q.label+' '+q.success+'/'+q.n).join('　')||'每项至少 3 次样本。先练急停、预瞄和对枪，再按表现安排。');
+    }
     $('sessions').replaceChildren(...[5,15,30].map((minutes,i)=>{
-      const slots=schedule(minutes,check.checked?weak:null);
+      const slots=smart?smartPlan(minutes,ranked):schedule(minutes,check.checked?weak:null);
       const b=document.createElement('button');
       b.innerHTML='<b>'+minutes+' <small>分钟</small></b><span>'+['热身','基础','强化'][i]+'<small>'+describePlan(slots)+'</small></span><svg class="ic"><use href="#next"/></svg>';
-      b.onclick=()=>{show(false);beginPlan(game,prefs,slots);requestControl()};
+      b.onclick=()=>{show(false);requestControl(false,false,{slots})};
       return b;
     }));
   }
+  $('regularPlan').onclick=()=>{smart=false;draw()};
+  $('smartPlan').onclick=()=>{smart=true;draw()};
   $('openPlan').onclick=()=>show(true);$('closePlan').onclick=()=>show(false);
   panel.onclick=e=>{if(e.target===panel)show(false)};check.onchange=draw;
 }
 function input(){
-  bindPlans();
+  bindPlans();bindLab(prefs,task=>requestControl(false,false,{task}));
   if(winHost)winHost.onWindow(data=>{
     if(data==='pause'){pause();return}
     if(data==='full'||data==='window'){
@@ -381,15 +459,23 @@ function input(){
           break;
         case 'metal':
           if(!asking){host.postMessage('release');return}
+          if(mode==='menu')commitTraining();
           asking=false;metalPlaying=true;hostLocked=true;running=false;game.nativeRestart=false;
           setMode('locked');document.activeElement?.blur?.();break;
-        case 'saveRound':saveRound(a);break;
+        case 'saveRound':
+          if(a?.best&&mergeBest(prefs.best,a.best[0],a.best[1]))save(prefs);
+          saveRound(a);break;
         case 'metalPause':{
           metalPlaying=false;hostLocked=false;asking=false;running=false;epoch++;
           if(a?.player){
             const {best,...g}=a;
-            if(Array.isArray(best)){prefs.best=best;save(prefs)}
-            Object.assign(game,g);game.actors=[game.player,...game.bots];
+            if(Array.isArray(best)){
+              best.forEach((v,i)=>mergeBest(prefs.best,i,v));
+              save(prefs);
+            }
+            Object.assign(game,g);game.field=game.ally?[...game.bots,game.ally]:null;
+            game.actors=[game.player,...(game.field||game.bots)];
+            game.lastEnemy=game.bots.find(b=>b.id===g.killerId)??null;
             if(game.session.best==null)game.session.best=Infinity;
           }
           display.reset();clearInput();setMode('paused');break;
@@ -411,6 +497,12 @@ function input(){
   }
   if(!host&&!winHost&&!document.fullscreenEnabled&&!document.webkitFullscreenEnabled)see('fullBtn',false);
   if(embedded)document.body.classList.add('embedded');
+  const help=$('lockHelp');
+  help.oncancel=()=>{pendingTraining=null;pendingRestart=false};
+  $('closeLock').onclick=()=>{pendingTraining=null;pendingRestart=false;help.close()};
+  $('retryLock').onclick=()=>{help.close();requestControl(pendingRestart,false,pendingTraining)};
+  $('plainLock').onclick=()=>{help.close();requestControl(pendingRestart,true,pendingTraining)};
+  $('windowPlay').onclick=()=>{help.close();sound.unlock();resume(true)};
   $('start').onclick=()=>requestControl();
   $('restart').onclick=()=>requestControl(true);
   $('toMenu').onclick=menu;
@@ -421,10 +513,17 @@ function input(){
   document.addEventListener('webkitfullscreenchange',fullscreenChanged);
   if('onpointerrawupdate' in window)document.addEventListener('pointerrawupdate',accountInput(rawMotion),{passive:true});
   document.addEventListener('mousemove',accountInput(e=>{
-    if(!hostLocked&&(game.tape.playing||!rawPackets||!owned()))look(e);
+    if(hostLocked)return;
+    // Opposing raw deltas can coalesce into a zero mousemove. Consume
+    // its matching packet too, so the next ordinary motion is not lost.
+    if(rawPackets){
+      rawPackets=false;
+      if(owned()&&!game.tape.playing)return;
+    }
+    look(e);
   }),{passive:true});
   window.addEventListener('wheel',accountInput(wheel),{passive:false});
-  canvas.addEventListener('mouseleave',()=>{edgeX=edgeY=0;if(free){firstMotion=true;game.input.shoot=false}});
+  canvas.addEventListener('mouseleave',()=>{if(free){firstMotion=true;dragging=false;game.input.shoot=false}});
   window.addEventListener('mousedown',accountInput(press));
   window.addEventListener('mouseup',accountInput(release));
   window.addEventListener('keydown',accountInput(keyDown));

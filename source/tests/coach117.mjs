@@ -1,3 +1,4 @@
+import {loseDuel} from './preaim-fixture.mjs';
 import assert from 'node:assert/strict';
 import {Match} from '../src/match.js';
 import {schedule,beginPlan,recommend} from '../src/plan.js';
@@ -12,49 +13,42 @@ const start=(seed=0,opts={})=>{
   const g=new Match(undefined,seed);g.configure({practice:2,prep:0,infinite:true,...opts});g.reset();return g;
 };
 const tick=(g,n)=>{while(n--)g.step()};
-let rear=0;
+let safe=0;
 for(let i=0;i<500;i++){
   const g=start(131*i),d=g.drill;
   assert(d.spots[0].z<=g.player.z-.98);assert(d.spots[4].z>=-g.player.z+.98);
   const free=start(131*i,{allAngles:true});
-  rear+=+(free.drill.spots[0].z>free.player.z);
+  // A legacy profile cannot re-enable the retired rear spawns.
+  assert.deepEqual(free.drill.spots,d.spots);
+  for(const [j,q] of d.spots.entries()){
+    assert(q.z*(j<4?1:-1)<g.player.z-1.4);safe++;
+  }
 }
-assert(rear>100);console.log('PASS 500 starts per leg, behind spawn 0, all angles',rear);
-for(const held of [0,23,79,80]){
-  const g=start(77,{noGuide:true}),d=g.drill,p=g.player,b=g.bots[0];
-  assert.equal(courseHint(g),'');assert(statRows(g).length);
-  Object.assign(p,d.exit);b.hp=0;updateCourse(g);assert.equal(d.index,1);
-  const entry={...d.entry};Object.assign(p,d.stop);
-  tick(g,held);assert.equal(d.checked,held===80);
-  p.z=3.25;tick(g,1);
-  if(held===80){assert(d.cleared&&!g.ended);continue}
-  assert.equal(d.fault.held,held);assert.equal(d.fault.missing,80-held);
-  assert(courseReview(g).join('').includes('还差 '+(80-held)));
-  assert.equal(roundData(g).m.skipFail,1);
-  assert(g.rewind());assert.equal(g.drill.index,1);assert.deepEqual(g.drill.entry,entry);
-  assert.equal(g.drill.single,true);assert.equal(g.drill.rounds.length,0);
-  Object.assign(g.player,g.drill.stop);tick(g,80);g.bots[0].hp=0;Object.assign(g.player,g.drill.exit);tick(g,1);
-  assert(g.ended&&g.win&&g.session.rounds===1);assert.equal(roundData(g),null);
-  assert(g.rewind());g.reset(true);assert.deepEqual(g.drill.spots,d.spots);assert(!g.retrying&&g.drill.index===0);
+assert.equal(safe,4000);console.log('PASS 500 starts per leg, behind spawn 0, legacy profiles');
+for(const preaimCount of [4,5,6]){
+ const g=start(77,{noGuide:true,preaimCount}),d=g.drill;
+ assert.equal(courseHint(g),'');assert(statRows(g).length);
+ Object.assign(g.player,d.exit);updateCourse(g);
+ assert(!d.turn&&d.left===preaimCount);
+ for(const b of g.bots)b.hp=0;
+ d.left=0;updateCourse(g);assert(d.turn);
+ Object.assign(g.player,d.exit);updateCourse(g);assert.equal(d.leg,-1);
+ assert(g.bots.every(b=>b.hp===100&&b.mag===30));
+ loseDuel(g);assert(g.rewind());assert(g.drill.single&&g.drill.leg===-1&&g.player.half===-d.home);
+ assert.equal(g.drill.total,preaimCount);assert.equal(g.drill.rounds.length,0);
+ for(const b of g.bots)b.hp=0;
+ g.drill.left=0;Object.assign(g.player,g.drill.exit);tick(g,1);
+ assert(g.ended&&g.win&&g.session.rounds===1);assert.equal(roundData(g),null);
+ assert(g.rewind());g.reset(true);assert.deepEqual(g.drill.spots,d.spots);assert(!g.retrying&&g.drill.leg===1);
 }
-for(const seed of [0,348]){
- const g=start(seed),d=g.drill;
- for(let i=0;i<8;i++){
-   assert.equal(d.index,i);d.cleared=true;g.bots[0].hp=0;Object.assign(g.player,d.exit);updateCourse(g);
-   if(d.turn){Object.assign(g.player,d.exit);updateCourse(g)}
-   if(i===6)break;
- }
- const x=d.entry.x;g.input.jump=true;g.step();
- assert(g.rewind());assert.equal(g.drill.index,7);assert.equal(g.player.x,x);
- assert.equal(g.player.half,-d.home);assert.equal(g.drill.leg,-1);
-}
-console.log('PASS 0,23,79,80 ms, eighth segment B, one stage only, no extra credit, Y all eight, Tab');
+console.log('PASS free clear, locked crossing, return B, no extra credit, Y both sides, Tab');
 {
- const g=start(524);tick(g,2850);g.input.f=1;tick(g,650);const t=g.tape;
+ const g=start(524);g.bots[0].ai.wake=3;tick(g,2850);g.input.f=1;tick(g,650);
+ g.bots[0].ai.wake=0;loseDuel(g);const t=g.tape;
  assert(g.ended&&t.ready);t.key(g,'KeyK');tick(g,4200);assert(t.paused&&t.playing);
- const end=t.at;t.key(g,'ArrowLeft');assert(t.at<end);const pos=t.frame().camera.z;
- t.key(g,'ArrowRight');assert(t.frame().camera.z<pos);
- t.drag(true);t.scrub(-900);assert.equal(t.at,0);assert(t.frame().camera.z>pos);
+ const end=t.at;t.key(g,'ArrowLeft');assert(t.at<end);const pos=t.at;
+ t.key(g,'ArrowRight');assert(t.at>pos);
+ t.drag(true);t.scrub(-900);assert.equal(t.at,0);assert(t.frame().camera.hp>0);
  t.drag(false);t.key(g,'Space');tick(g,30);assert(t.at>0);t.key(g,'Space');
  const frozen=t.at;tick(g,250);assert.equal(t.at,frozen);t.key(g,'KeyK');assert(!g.pinned);
 }
@@ -63,7 +57,7 @@ console.log('PASS 0,23,79,80 ms, eighth segment B, one stage only, no extra cred
  for(const [n,letter] of [[0,'S'],[4,'A'],[8,'B'],[16,'C']]){
    p.yaw=angle(p,d.spot)+n*DEG;gradeReturn(d,p,d.spot);assert.equal(d.grade,letter);
  }
- g.drill.error={x:-4,y:6};g.finish(false);const m=roundData(g).m;
+ g.bots[0].sample.error={x:-4,y:6};g.finish(false);const m=roundData(g).m;
  assert.equal(m.aimLeft,1);assert.equal(m.biasX,-4);assert.equal(m.aimHigh,1);assert.equal(m.biasY,6);
 }
 console.log('PASS replay rewind across buffer wrap, pause, step, scrub, grades and signed biases');

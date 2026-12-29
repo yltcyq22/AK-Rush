@@ -13,7 +13,12 @@ try{
   assert(await page.isDisabled('#tracers'));
   await page.click('#apply');await page.reload();await ready();
   assert.deepEqual(await page.evaluate(()=>[D.game.behavior,D.game.headOnly,D.display.fx.leanMode]),[2,true,true]);
-  assert(await page.evaluate(()=>D.display.renderer.info.render.triangles===D.display.leanCount/3&&D.display.leanCount<D.display.count));
+  assert(await page.evaluate(()=>{
+    const d=D.display,calls=d.batches[d.fx.mask];let n=0;
+    for(let i=0;i<calls[0];i++)n+=calls[2*i+2];
+    // The ordinary menu has five actors. Its sixth preaim slot is culled.
+    return d.fx.mask===(64|31)&&n>0&&d.renderer.info.render.triangles===n/3&&n<d.leanCount&&d.leanCount<d.count;
+  }));
   await page.click('#settingsBtn');await page.click('#restore');
   assert.deepEqual(await page.evaluate(()=>[D.game.behavior,D.game.headOnly,D.display.fx.leanMode]),[0,false,false]);
   await page.screenshot({path:'shots/settings109.png'});

@@ -1,7 +1,8 @@
+import {loseDuel} from './preaim-fixture.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {Match} from '../src/match.js';
-import {updateCourse} from '../src/course.js';
+import {updateCourse,guardDown} from '../src/course.js';
 import {roundData} from '../src/analysis.js';
 import {describeDeath} from '../src/practice.js';
 import {canSee} from '../src/arena.js';
@@ -105,13 +106,13 @@ test('the 280 ms contact boundary is consistent in observation and review',()=>{
 test('the actual round summary retains the completed route and excludes B retries',()=>{
   const g=new Match(undefined,77);g.configure({practice:2,prep:0});g.reset();
   const d=g.drill;
-  for(let i=0;i<7;i++){
-    d.cleared=true;g.bots[0].hp=0;Object.assign(g.player,d.exit);updateCourse(g);
-    if(d.turn){Object.assign(g.player,d.exit);updateCourse(g)}
-  }
-  assert.equal(d.area,'己方出生区');g.input.jump=true;g.step();
+  for(const b of g.bots){b.hp=0;guardDown(g,b)}
+  Object.assign(g.player,d.exit);updateCourse(g);
+  Object.assign(g.player,d.exit);updateCourse(g);
+  for(const b of g.bots.slice(0,3)){b.hp=0;guardDown(g,b)}
+  g.input.jump=true;g.step();assert(!g.ended);loseDuel(g);
   const record=roundData(g);
-  assert.equal(record.m.wins,0);assert.deepEqual(actions(record).preaim,[7,8,'path']);
+  assert.equal(record.m.wins,0);assert.deepEqual(actions(record).preaim,[7,8,'fight',8,4]);
   assert(g.rewind());g.input.jump=true;g.step();assert.equal(roundData(g),null);
 });
 test('only opponents present at the cue affect the reference, even if they die later',()=>{

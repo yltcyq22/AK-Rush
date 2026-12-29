@@ -1,3 +1,4 @@
+import {loseDuel} from './preaim-fixture.mjs';
 import {visit} from './visit.mjs';
 import assert from 'node:assert/strict';
 const {page,browser,shot}=await visit(1280,720);
@@ -42,6 +43,7 @@ try{
     const g=D.game;g.resetSession();g.configure({practice:2,primary:'awp',prep:3});g.reset();
     g.freeze=0;g.input.jump=true;g.step();
   });
+  await page.evaluate(loseDuel);
   await press('b');await press('3');await tick(1000);await press('1');await tick(1900);
   await press('v');await tick(100);
   assert.deepEqual(await page.evaluate(()=>[D.game.retrying,D.user.draw,D.user.zoom,D.user.focus,D.game.stats.shots]),[true,0,1,0,0]);
@@ -64,7 +66,7 @@ try{
   await page.evaluate(()=>{
     const g=D.game;g.resetSession();g.configure({practice:2,prep:0,infinite:false});
     for(let j=0;j<3;j++){
-      g.reset();const p=g.player;p.pitch=1.3;
+      g.reset();g.bots[0].ai.wake=Infinity;const p=g.player;p.pitch=1.3;
       for(let i=0;i<42000&&!g.ended;i++){
         if(p.weapon==='ak')g.input.shoot=true;
         else{g.input.shoot=false;if(!p.reload&&!p.draw&&!p.cool)g.triggerDown()}

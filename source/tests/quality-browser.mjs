@@ -1,3 +1,4 @@
+import {loseDuel} from './preaim-fixture.mjs';
 import {visit} from './visit.mjs';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
@@ -19,9 +20,9 @@ try{
   await ready();await page.click('[data-count="4"]');await mode(2);
   for(let n=1;n<=4;n++){
     await kind(n);
-    assert.deepEqual(await page.evaluate(()=>[D.game.practice,D.game.primary,D.game.count]),[n,n===4?'awp':'ak',n===3?4:1]);
+    assert.deepEqual(await page.evaluate(()=>[D.game.practice,D.game.primary,D.game.count]),[n,n===4?'awp':'ak',n===3||n===2?4:1]);
     assert(await page.isVisible('#practiceOpts'));assert(!await page.isVisible('#opponents'));
-    assert.equal(await page.isVisible('#difficulty'),n>=3);
+    assert.equal(await page.isVisible('#difficulty'),n>=2);
     assert.equal(await page.isDisabled('[data-primary="ak"]'),n===4);
     assert.equal(await page.isDisabled('[data-primary="awp"]'),false);
   }
@@ -60,14 +61,20 @@ try{
   await page.waitForFunction(()=>document.querySelector('#frameDetail').textContent.includes('0.1%'));
   await page.waitForTimeout(1600);await shot('graph113');
   const preaim=await page.evaluate(()=>{
-    D.freeze();const g=D.game;g.reset();g.freeze=0;
-    const b=g.bots[0],p=g.player;
-    Object.assign(b,{x:g.drill.side*7.6,z:5.8});
+    D.freeze();const g=D.game;g.reset();g.freeze=0;g.level=2;
+    // Use the real roster. Moving a guard directly into the starting
+    // sightline can cause a legitimate AK hit during the first strafe.
+    const p=g.player;
     g.input.s=g.drill.side;for(let i=0;i<315;i++)g.step();
-    g.triggerDown();D.ui.render();D.paint();
-    return [p.hp,g.drill.fault?.code,document.querySelector('#result').textContent];
+    g.triggerDown();g.input.shoot=false;D.ui.render();D.paint();
+    return [p.hp,g.drill.note?.code,g.stats.shots,g.ended];
   });
-  assert.deepEqual(preaim,[0,'moving','走位失误']);await fits('.resultBox');await shot('preaim116');
+  assert.deepEqual(preaim,[100,'moving',1,false]);
+  assert(!await page.isVisible('#end'));
+  await page.evaluate(loseDuel);await page.evaluate(()=>{D.ui.render();D.paint()});
+  assert.match(await page.innerText('#duelResult'),/移动中开枪/);
+  assert.equal(await page.innerText('#result'),'预瞄阵亡复盘');
+  await fits('.resultBox');await shot('preaim116');
   await page.reload();await ready();await mode(0);await launch();
   const review=await page.evaluate(()=>{
     D.freeze();const g=D.game;g.freeze=0;g.think=()=>{};

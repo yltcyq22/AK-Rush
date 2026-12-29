@@ -28,6 +28,7 @@ function bindSegments(slide){
     // The rail is inside the first button's visual layer in CSS. No extra
     // button or index in the keyboard navigation or game selection loops.
     group.classList.add('segmented');
+    if(group.id==='practiceKinds')continue; // the grid uses per-button highlights
     group.style.setProperty('--n',btns.length);
     let active=-1,animation;
     const sync=()=>{
@@ -130,7 +131,7 @@ export function initFront(){
       $('variant').setAttribute('aria-label',p.flashMode?'进阶背闪':'急停连射');
       const key=next+'/'+p.practice+'/'+p.flashSide;
       if(key!==prev&&prev&&!reduced.matches&&!$('front').hidden){
-        for(const id of ['briefing','ballOpts','practiceOpts','drillOpts','opponents']){
+        for(const id of ['briefing','ballOpts','placementOpts','practiceOpts','drillOpts','opponents']){
           const el=$(id);if(el.hidden)continue;
           el.animate([{opacity:.44,translate:'0 4px'},{opacity:1,translate:'0 0'}],{duration:225,easing:'cubic-bezier(.2,.72,.28,1)'});
         }

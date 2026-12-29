@@ -1,3 +1,4 @@
+import {loseDuel} from './preaim-fixture.mjs';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
@@ -73,7 +74,7 @@ for(const side of [-1,1]){
   assert.equal(g.metrics.chain,1);assert.equal(g.metrics.late,1);assert.equal(g.metrics.stops,2);
 }
 {
-  const g=start(2);g.input.jump=true;tick(g,2);assert(g.ended&&!g.win);
+  const g=start(2);g.input.jump=true;tick(g,2);assert(!g.ended);loseDuel(g);assert(g.ended&&!g.win);
   assert.equal(roundData(g).mode,'preaim');assert.equal(roundData(g),null);
 }
 console.log('PASS brake bins and burst, preaim archived once');

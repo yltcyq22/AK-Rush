@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {Match} from '../src/match.js';
 import {ballIndex,ballPoints,saveBallScore,ballTip,findBalls,counts,BALL_BASE,BALL_RECORDS,ballOptions} from '../src/balls.js';
-import {turnView,steady} from '../src/physics.js';
+import {turnView,steady,speed} from '../src/physics.js';
 import {roundData} from '../src/analysis.js';
 import {FlatScene,vertices} from '../src/flat.js';
 import {beginPlan} from '../src/plan.js';
@@ -18,8 +18,8 @@ function open(extra={}){
 }
 function aim(g,i=0){
   const p=g.player,b=p.balls,q=b.targets[i];
-  p.yaw=Math.atan2(q.x-p.x,-q.z);
-  p.pitch=Math.atan2(q.y-b.center,Math.hypot(q.x-p.x,q.z));
+  p.yaw=Math.atan2(q.x-p.x,p.z-q.z);
+  p.pitch=Math.atan2(q.y-b.center,Math.hypot(q.x-p.x,q.z-p.z));
 }
 function click(g){g.triggerDown();g.input.shoot=false}
 const keys=new Set(),mesh=vertices(true),scene=new FlatScene();
@@ -71,6 +71,8 @@ for(const mode of [0,1])for(const ratio of [.995,1.005]){
   turnView(p,99999,-20000,{sensitivity:1.2},scene);
   assert(p.yaw<=.84&&p.pitch<=.48);
   run(g,28999);assert(!g.ended);g.step();assert(g.ended&&g.clock===30);
+  const record=roundData(g);
+  assert.equal(record.mode,'staticBall_3_1');assert.equal(record.m.ballPoints,75);
   assert.equal(roundData(g),null);assert(saveBallScore(g,prefs));assert(!saveBallScore(g,prefs));
   click(g);run(g,3);assert.equal(g.stats.shots,2);assert.equal(g.session.rounds,1);
   g.reset('auto');g.reset(true);assert.equal(g.freeze,3000);
@@ -81,20 +83,51 @@ function reverse(side){
   return g;
 }
 for(const side of [-1,1]){
-  for(const delay of [0,100,101]){
-    const g=reverse(side);
-    for(let i=0;i<120&&!g.attempt?.reached;i++)g.step();
-    assert.equal(g.attempt.elapsed,75);g.input.s=0;run(g,delay);
-    if(delay<=100)assert.match(ballTip(g),/点击/);
-    aim(g);click(g);assert.equal(g.stats.hits,+(delay<=100));
-    aim(g);click(g);assert.equal(g.stats.hits,+(delay<=100));
-    assert.equal(g.player.balls.badStop,delay<=100?1:2);
+  for(const delay of [0,100,101,640,2000]){
+    const g=reverse(side),b=g.player.balls;
+    for(let i=0;i<120&&b.ready==null;i++)g.step();
+    assert.equal(b.ready-580,75);g.input.s=0;run(g,delay);
+    assert.match(ballTip(g),/点击/);
+    aim(g);click(g);aim(g);click(g);
+    assert.equal(g.stats.hits,2);assert.equal(b.badStop,0);
+    assert.equal(b.timed,1);assert.equal(b.delaySum,delay);
+    g.input.s=side;run(g,120);aim(g);click(g);
+    assert.equal(g.stats.hits,2);assert.equal(b.badStop,1);
   }
-  const g=reverse(side);run(g,55);aim(g);click(g);run(g,30);aim(g);click(g);
-  assert.equal(g.stats.hits,0);
-  const h=reverse(side);h.input.s=0;run(h,215);aim(h);click(h);assert.equal(h.stats.hits,0);
-  h.input.s=side;run(h,1200);aim(h);click(h);assert.equal(h.stats.hits,0);
+  const g=reverse(side);run(g,55);aim(g);click(g);run(g,30);
+  assert.match(ballTip(g),/停稳.*点击/);assert.doesNotMatch(ballTip(g),/移动中/);
+  aim(g);click(g);
+  assert.equal(g.stats.hits,1);assert.equal(g.player.balls.early,1);
+  const h=reverse(side);h.input.s=0;run(h,260);aim(h);click(h);assert.equal(h.stats.hits,1);
+  // The edge is not a brake. Sliding along it must keep the other axis free.
+  const w=open({ballStop:true});w.input.s=side;run(w,2400);assert.equal(w.player.x,8*side);
+  aim(w);assert.match(ballTip(w),/边界/);click(w);assert.equal(w.stats.hits,0);
+  w.player.yaw=0;w.input.f=1;run(w,390);assert(w.player.z<-.5&&w.player.x===8*side);
 }
+for(const viewMode of [0,1])for(const side of [-1,1])for(const forward of [-1,1]){
+  const g=open({ballStop:true,viewMode}),p=g.player,b=p.balls;
+  g.input.f=forward;run(g,360);
+  assert(p.z*forward<-.8);assert(!steady(p));aim(g);click(g);assert.equal(g.stats.hits,0);
+  p.yaw=0;g.input.f=-forward;run(g,75);g.input.f=0;run(g,550);
+  aim(g);click(g);assert.equal(g.stats.hits,1);
+  p.yaw=side*.43;g.input.s=side;g.input.f=forward;run(g,230);
+  assert(!steady(p)&&speed(p)<=215.0001);
+  g.input.s=-side;g.input.f=-forward;run(g,55);
+  g.input.s=g.input.f=0;run(g,350);aim(g);click(g);
+  assert.equal(g.stats.hits,2);assert.equal(b.early,1);
+  p.yaw=0;g.input.f=forward;run(g,1800);
+  assert.equal(p.z,-forward*2.5);assert.equal(b.ready,null);
+}
+for(const side of [-1,1])for(const forward of [-1,1]){
+  const g=open({ballStop:true,ballCount:5,ballSize:2}),p=g.player,b=p.balls;
+  p.x=8*side;p.z=2.5*forward;b.ready=0;
+  for(let i=0;i<200;i++){
+    const target=b.targets[i%5];assert(target.y>b.r);
+    aim(g,i%5);assert(Math.abs(p.yaw)<1.12&&Math.abs(p.pitch)<.56);
+    click(g);assert.equal(g.stats.hits,i+1);
+  }
+}
+console.log('PASS 10.21 free floor, both axes, diagonal brakes, corners, continued clicks, zero to 2000ms');
 {
   const g=open({ballCount:1}),p=g.player;
   p.balls.targets[0].x=-6.8;p.yaw=.7;
@@ -103,4 +136,63 @@ for(const side of [-1,1]){
   assert(!g.ballMode&&g.practice===1);g.plan.left=0;g.reset('manual');
   assert(g.ballMode&&g.player.balls.targets.length===1);
 }
-console.log('PASS 10.18 balls: 18 records, 2250 replacements, rays, hold, timer, brake at 0/100/101 ms, plan and replay');
+console.log('PASS 10.18 balls: 18 records, 2250 replacements, rays, hold, timer, stop scoring, plan and replay');
+
+import {saveRound,readDays,recent,summarize} from '../src/diary.js';
+import {mergeBest,resultNotes} from '../src/training.js';
+{
+  const best=[];
+  for(const [i,first,second] of [[2,4.125,3.9],[262,75,100]]){
+    assert(mergeBest(best,i,first));assert(mergeBest(best,i,second));
+    for(const wrong of [first,second,0,NaN,Infinity,-1])assert(!mergeBest(best,i,wrong));
+    assert.equal(best[i],second);
+  }
+  assert(!mergeBest(best,recordCount,99));
+  const idle=open();run(idle,30000);assert.equal(roundData(idle),null);
+  const g=open({ballStop:true});
+  aim(g);click(g);assert.equal(g.player.balls.noBrake,1);
+  g.input.s=1;run(g,165);g.input.s=-1;run(g,5);
+  assert.equal(ballTip(g),'减速中');
+  aim(g);click(g);assert.equal(g.player.balls.early,1);
+  run(g,60);aim(g);click(g);assert.equal(g.stats.hits,1);
+  run(g,30000);
+  assert.match(resultNotes(g)[1],/移动中点击 1.*未完成急停 1/);
+  const r=roundData(g);assert.equal(r.m.brakeClicks,3);assert.equal(r.m.brakeValid,1);
+  const h=reverse(-1);run(h,75);h.input.s=0;run(h,101);aim(h);click(h);
+  assert.equal(h.stats.hits,1);assert.equal(h.player.balls.badStop,0);
+}
+{
+  // Simulate local midnight without touching the machine clock or any user data.
+  const data=new Map(),before=new Date(2026,11,31,23,59),now=new Date(2027,0,1,0,1);
+  Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{
+    get length(){return data.size},key:i=>[...data.keys()][i],
+    getItem:k=>data.get(k)??null,setItem:(k,v)=>data.set(k,v)
+  }});
+  for(let i=0;i<20;i++)assert(saveRound({mode:'duel',m:{rounds:1,wins:i%2,first:1,openHits:i%2}},before));
+  const history=recent();assert.equal(history.length,20);
+  for(const ballCount of counts)for(const ballSize of [0,1,2])for(const ballStop of [false,true]){
+    const g=open({ballStop,ballCount,ballSize});
+    if(ballStop){
+      g.input.s=1;run(g,400);g.input.s=-1;
+      for(let j=0;j<100&&g.player.balls.ready==null;j++)g.step();
+      assert.equal(g.player.balls.ready-400,66);
+      g.input.s=0;run(g,25);
+    }
+    aim(g);click(g);aim(g);click(g);run(g,30000);
+    const record=roundData(g);
+    assert(saveRound(record,now));assert.equal(roundData(g),null);
+    const one=summarize(readDays(),7,record.mode,now).curr;
+    assert.equal(one.rounds,1);assert.equal(one.ballPeak,2);
+    if(ballStop){assert.equal(one.brakeDelay,25);assert.equal(one.brakeTimed,1)}
+  }
+  assert.deepEqual(recent(),history);
+  const days=readDays();assert.deepEqual(days.map(([k])=>k),['2026-12-31','2027-01-01']);
+  const all=summarize(days,7,'',now).curr;
+  assert.equal(all.ballRounds,18);assert.equal(all.combatRounds,20);
+  assert.equal(all.wins,10);assert.equal(all.first,20);assert.equal(all.ballPeak,2);
+  assert.equal(summarize(days,0,'staticBall',now).curr.ballHits,18);
+  assert.equal(summarize(days,0,'brakeBall',now).curr.ballHits,18);
+  assert.equal(summarize(days,0,'duel',now).curr.ballRounds,undefined);
+  delete globalThis.localStorage;
+}
+console.log('PASS 10.19 per-spec archive, midnight, empty rounds, record merge, timing errors and recommendation isolation');

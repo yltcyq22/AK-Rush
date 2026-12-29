@@ -9,8 +9,8 @@ vertex World sceneVS(uint id [[vertex_id]], device const MeshVertex *mesh [[buff
     p.z=(p.z+p.w)*0.5f;
     float3 c=float3(v.rgb);
     if(c.g<0.0f){
-        float2 own=matrices[20][0].xy;
-        c=v.slot>=own.x && v.slot<own.y ? float3(c.b,-c.g*1.95f,c.r) : abs(c);
+        float4 own=matrices[20][0];
+        c=v.slot>=own.x && v.slot<own.y || v.slot>=own.z && v.slot<own.w ? float3(c.b,-c.g*1.95f,c.r) : abs(c);
     }
     return World{p,half3(c)};
 }

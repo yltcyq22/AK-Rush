@@ -1,90 +1,185 @@
+import {loseDuel} from './preaim-fixture.mjs';
 import assert from 'node:assert/strict';
 import {Match} from '../src/match.js';
 import {R,dist,isFree,angle,canSee} from '../src/arena.js';
 import {eye,speed,DEG} from '../src/physics.js';
 import {resultNotes} from '../src/training.js';
 import {roundData} from '../src/analysis.js';
-import {routeTarget,courseHint} from '../src/course.js';
-function start(seed=0,primary='ak'){
+import {routeTarget,courseHint,updateCourse} from '../src/course.js';
+function start(seed=0,primary='ak',preaimCount=4,allAngles=false){
   const g=new Match(undefined,seed);
-  g.configure({practice:2,primary,prep:0,infinite:true});g.reset();return g;
+  g.configure({practice:2,primary,prep:0,infinite:true,preaimCount,allAngles});g.reset();return g;
 }
 function tick(g,n){while(n-->0&&!g.ended)g.step()}
 function shoot(g){g.triggerDown();g.input.shoot=false}
 const sides=new Set(),locations=new Set();
-let road=0,inside=0,rear=0;
-for(let i=0;i<500;i++){
-  const g=start(131*i),d=g.drill;
-  sides.add(d.side);assert.equal(g.player.half,d.side);assert.equal(d.spots.length,8);
-  for(const [n,q] of d.spots.entries()){
-    assert(q.x*d.side*(n<4?1:-1)>=R);assert(isFree(q.x,q.z,R));
-    locations.add([q.x,q.z].join('/'));
+let road=0,inside=0,rear=0,n=0;
+for(let i=0;i<600;i++){
+  const count=4+i%3,g=start(131*i,'ak',count,i%2===1),d=g.drill;
+  sides.add(d.side);assert.equal(g.player.half,d.side);assert.equal(d.spots.length,2*count);
+  assert.equal(g.bots.length,count);assert.equal(g.guards.flat().length,2*count);
+  for(const [index,q] of d.spots.entries()){
+    const leg=index<count?1:-1,side=d.side*leg;
+    const origin={x:side*Math.abs(g.player.x),z:leg*g.player.z};
+    assert(q.x*side>=R);assert(isFree(q.x,q.z,R));assert(dist(q,origin)>=7);
+    assert(d.spots.every((m,j)=>j===index||Math.sign(m.x)!==side||dist(q,m)>=1.85));
+    for(let j=0;j<16;j++){
+      const a=j*Math.PI/8,entry={x:origin.x+.95*Math.cos(a),z:origin.z+.95*Math.sin(a)};
+      assert(!canSee(q,1.63,entry,1.63));
+    }
+    locations.add([q.x,q.z].join('/'));n++;
     if(Math.abs(q.x)>5&&Math.abs(q.x)<8&&Math.abs(q.z)<5)road++;
-    if(Math.abs(q.x)<2)inside++;
+    if(Math.abs(q.x)<3.4&&Math.abs(q.z)<4.8)inside++;
     if(Math.abs(q.x)>11&&Math.abs(q.z)>12)rear++;
   }
+  if(i<12){tick(g,3000);assert.equal(g.player.hp,100);assert(g.bots.every(b=>b.mag===30))}
   g.reset(true);assert.deepEqual(g.drill.spots,d.spots);
 }
-assert.equal(sides.size,2);assert(locations.size>3900&&road&&rear&&inside);
-console.log('PASS 10.16 preaim floor sampling',locations.size,'unique, road',road,'centre',inside,'far corners',rear);
-function simulate(seed,primary,fault=''){
-  const g=start(seed,primary),p=g.player,d=g.drill;
-  let n=-1,turned=false,wasStopped=false,wait=0;
-  g.rng=()=>0;
-  for(let j=0;j<54000&&!g.ended;j++){
-    const b=g.bots[0],i=g.input;
-    if(n!==d.index&&!d.turn){
-      n=d.index;wasStopped=false;wait=0;
-      // Use a repeatable line of sight. All travel, shots and stopping
-      // are simulated by ordinary input, never teleport the player.
-      b.x=d.side*6.35;b.z=d.leg*[5.5,1,-4.7,-13.2][d.zone];
+assert.equal(sides.size,2);assert(locations.size>.97*n&&road&&rear&&inside);
+console.log('PASS 10.22 protected rosters',n,'road',road,'gaps',inside,'corners',rear);
+// Walk through both halves under normal input. Place the guards in a
+// repeatable firing lane with their trigger disabled to isolate progression.
+function simulate(seed,primary,count){
+  const g=start(seed,primary,count),p=g.player,d=g.drill;
+  p.hp=71;g.rng=()=>0;
+  const planned=g.guards[1],order=[];
+  for(const [leg,list] of [[1,g.guards[0]],[-1,g.guards[1]]]){
+    for(const [i,b] of list.entries()){
+      b.ai.wake=Infinity;b.x=d.home*leg*(4.43+i*1.13);b.z=leg*2.5;
     }
-    if(d.turn){turned=true;assert(!p.half);assert(p.z<=-9.45)}
-    else assert(p.half===d.side&&p.x*d.side>=R-1e-6);
-    let q=routeTarget(d);
-    if(d.stop&&fault==='skip')q=d.exit;
-    const near=dist(p,q)<.47;
-    i.f=i.s=0;i.duck=false;
-    if(!d.turn&&b.hp>0){
-      i.duck=false;
+  }
+  let turned=false;
+  for(let j=0;j<70000&&!g.ended;j++){
+    const i=g.input;i.s=i.f=0;
+    const q=routeTarget(d);
+    if(d.turn)turned=true;
+    if(d.leg===-1)assert.equal(g.bots,planned);
+    if(d.left>0&&Math.abs(p.x)>5.6){
+      const b=g.bots.filter(b=>b.hp).at(-1);
       p.yaw=angle(p,b);p.pitch=Math.atan2(eye(b)-eye(p),dist(b,p));
-      if(speed(p)<1&&p.cool<=0){
-        assert(canSee(p,eye(p),b,eye(b)));
-        if(primary==='awp'&&!p.zoom){g.scope();wait=110}
-        if(wait>0)wait--;else shoot(g);
+      if(speed(p)<1&&p.cool<=0&&p.idle>.52){
+        if(primary==='awp'&&!p.zoom)g.scope();
+        else if(!p.focus){shoot(g);if(!b.hp)order.push(b.id)}
       }
-    }else if(!d.turn&&d.stop&&!d.checked&&near&&fault!=='skip'){
-      wasStopped=true;
     }else{
-      if(!d.turn&&d.crouch&&d.checked&&fault!=='stand')i.duck=true;
-      if(!d.turn&&d.stop&&d.checked)assert(wasStopped);
       const dx=q.x-p.x,dz=q.z-p.z;
-      if(Math.abs(dx)>Math.abs(dz)){p.yaw=0;i.s=Math.sign(dx)}
+      if(d.left||Math.abs(dx)>Math.abs(dz)){p.yaw=0;i.s=d.left?d.side:Math.sign(dx)}
       else {p.yaw=dz<0?0:Math.PI;i.f=1}
-      if(fault==='duck'&&!n)i.duck=true;
     }
     g.step();
   }
-  if(fault){
-    assert(g.ended&&p.hp===0&&!g.win);assert.equal(d.fault.code,fault);assert.match(resultNotes(g).join(' '),/下次/);
-    assert(g.tape.ready);g.tape.key(g,'KeyK');assert.equal(g.tape.frame().camera.id,0);
-    g.tape.key(g,'KeyK');assert(!g.tape.playing);
-    const m=roundData(g).m;assert.equal(m.walkFail,1);assert.equal(m.gates,d.rounds.length);return;
+  assert(g.win&&turned,JSON.stringify([d.leg,d.left,p.x,p.z,g.stats,order]));
+  assert.equal(g.player.hp,71);assert.equal(g.stats.kills,count*2);
+  assert.deepEqual(order,Array.from({length:2*count},(_,i)=>count-i%count));
+  const row=roundData(g);
+  assert.equal(row.m.preSeen,2*count);assert.equal(row.m.preHits,2*count);
+  assert.deepEqual(actions(row).preaim.slice(0,4),[count*2,count*2,'',count*2]);
+  assert.equal(roundData(g),null);
+}
+for(const seed of [0,348])for(const weapon of ['ak','awp'])for(const count of [4,5,6])simulate(seed,weapon,count);
+console.log('PASS 10.22 two legs, AK and AWP, 4-6 simultaneous guards, reverse kill order');
+for(const count of [4,5,6]){
+  const g=start(44,'ak',count),d=g.drill,p=g.player;
+  const marks=g.bots.map(b=>[b.x,b.z]);
+  g.input.jump=true;tick(g,2);assert(!d.note&&p.hp===100);
+  g.input.jump=false;tick(g,800);g.input.s=d.side;tick(g,910);g.input.s=0;
+  tick(g,15000);
+  assert.deepEqual(g.bots.map(b=>[b.x,b.z]),marks);assert(g.ended&&g.death&&g.stats.taken>=100);
+  assert.equal(g.death.enemy,g.lastEnemy.name);assert(g.tape.ready);
+  assert(resultNotes(g).join('').includes(g.lastEnemy.name));
+  g.tape.key(g,'KeyK');assert.equal(g.tape.frame().camera.id,g.lastEnemy.id);
+  g.tape.key(g,'KeyJ');assert.equal(g.tape.frame().camera.id,0);
+  assert.equal(g.tape.frame().others.length,count);
+  assert(g.rewind()&&g.retrying&&g.drill.single);assert(g.bots.every(b=>b.hp===100));
+  assert.deepEqual(g.drill.spots,d.spots);
+}
+console.log('PASS 10.22 fixed guards, fatal shooter replay, covered jump, side retry');
+
+// Under identical sight lines and random streams, the live guard and
+// an ordinary flank guard must take exactly the same shots and steps.
+import {randomStream} from '../src/arena.js';
+import {actions} from '../src/diary.js';
+import {recommend} from '../src/plan.js';
+function encounter(level,practice){
+  const events=[];
+  const g=new Match((key,b,target,zone,amount)=>{
+    if(key==='shot'&&b.id)events.push([g.clock,b.x,b.z,b.mag,g.player.hp]);
+    if(key==='hit'&&b.id)assert([20,25,87].includes(amount));
+  },0);
+  g.configure({practice,level,count:3,prep:0,behavior:2});g.reset();
+  const p=g.player,b=g.bots[0];
+  for(const other of g.bots.slice(1))other.hidden=true;
+  const x=6.35;
+  Object.assign(p,{x,z:10,yaw:0,pitch:0});Object.assign(b,{x,z:5,yaw:Math.PI,pitch:0});
+  if(practice)p.half=b.half=1;
+  b.ai.wake=0;
+  g.aiRandom=randomStream(51);g.peekRandom=randomStream(22);g.botRandom=randomStream(151);
+  tick(g,20000);
+  assert(g.death&&g.ended&&!g.win&&p.hp===0&&g.tape.ready&&events.length>1);
+  if(practice){
+    assert(!g.drill.fault);assert(g.canRetrySegment);
+    const row=roundData(g);
+    assert(!row.m.walkFail&&row.m.duelFail===1);
+    const report=actions(row);
+    assert.equal(report.preaim[2],'fight');
+    assert.match(recommend([report,report,report]).focus,/对枪落败/);
+    assert(g.rewind()&&g.retrying&&g.drill.single);
+    assert.equal(g.player.hp,100);assert.equal(g.bots[0].hp,100);
   }
-  assert(g.win,JSON.stringify([seed,n,p.x,p.z,d.fault,courseHint(g),speed(p),bState(g)]));
-  assert(turned);assert.equal(d.rounds.length,8);assert.equal(g.stats.kills,8);
-  assert.equal(g.stats.shots,8);assert.equal(g.session.rounds,1);
-  const row=roundData(g);assert.equal(row.mode,'preaim');assert.equal(row.m.gates,8);
-  assert.equal(row.m.preSeen,8);assert.equal(row.m.preHits,8);assert.equal(roundData(g),null);
+  return events;
 }
-function bState(g){const b=g.bots[0];return [b.hp,b.x,b.z]}
-for(const seed of [0,348])for(const weapon of ['ak','awp'])simulate(seed,weapon);
-for(const fault of ['skip','stand','duck'])simulate(0,'ak',fault);
-for(const seed of [0,348]){
-  const g=start(seed),p=g.player;
-  g.input.s=-g.drill.side;tick(g,1800);assert(p.x*g.drill.side>=R-1e-6);
-  g.input.jump=true;tick(g,2);assert.equal(g.drill.fault.code,'jump');
-  g.reset(true);g.input.s=g.drill.side;tick(g,315);shoot(g);
-  assert.equal(g.drill.fault.code,'moving');assert.equal(g.stats.shots,0);
+const firstShots=[0,1,2].map(level=>{
+  const course=encounter(level,2);
+  assert.deepEqual(course,encounter(level,0));
+  return Math.round(course[0][0]*1000);
+});
+assert(firstShots[0]>firstShots[1]&&firstShots[1]>firstShots[2]);
+console.log('PASS 10.22 identical guard shots, movement and damage vs holding duel, first shot ms',firstShots);
+{
+  const g=start(0),p=g.player,b=g.bots[0],d=g.drill;
+  p.half=b.half=1;Object.assign(p,{x:6.35,z:10,yaw:0,pitch:0,hp:63});
+  Object.assign(b,{x:6.35,z:5,yaw:Math.PI});
+  g.rng=()=>0;
+  // Isolate damage and the first visible hit from target movement.
+  g.think=()=>{};
+  for(let i=0;i<4;i++){
+    tick(g,i?405:50);p.yaw=-p.rx;p.pitch=Math.atan2(1.28-eye(p),5)-p.ry;
+    shoot(g);
+    assert.equal(b.hp,Math.max(0,100-27*(i+1)));
+    assert.equal(b.sample.ms,50);
+  }
+  assert(!g.ended&&d.left===3&&g.stats.kills===1);
+  Object.assign(p,d.exit);g.step();
+  assert.equal(d.leg,1);assert.equal(p.hp,63);
+  assert.equal(b.hp,0);assert.equal(b.mag,30);assert(!b.reload&&!b.ai.midPeek);
+  assert(!d.fault&&!d.note);assert.equal(d.rounds[0].ms,50);
 }
-console.log('PASS 10.16 two complete legs with AK and AWP in both directions, divider, eight stops, errors and review');
+console.log('PASS four body hits, first hit retained, health carried, no respawn');
+
+// Two identical gunfights, one with damage in the jump and one after a
+// clean jump. A delayed ground death must not invent a route error.
+for(const clean of [false,true]){
+  const g=new Match(undefined,3333);
+  g.configure({practice:2,level:2,prep:0,infinite:true});g.reset();
+  g.input.jump=true;g.step();
+  if(clean){
+    const think=g.think;g.think=()=>{};g.player.x=g.drill.side*6.35;
+    tick(g,998);g.think=think;
+    assert(g.player.ground&&!g.player.land&&g.drill.note?.code==='jump');
+  }
+  loseDuel(g);
+  assert.equal(g.drill.damage.some(h=>h.air),!clean);
+  const row=roundData(g),entry=actions(row);
+  assert(!row.m.pathFail);
+  assert.equal(!!row.m.jumpFail,!clean);
+  if(clean){
+    assert.notEqual(g.drill.fault?.code,'jump');
+    assert.notEqual(entry.preaim[2],'jump');
+  }else{
+    assert.equal(g.drill.fault?.code,'jump');
+    assert.equal(entry.preaim[2],'jump');
+    assert.match(recommend([entry,entry,entry]).focus,/跳起/);
+    assert(resultNotes(g).some(s=>s.includes('空中')));
+  }
+}
+console.log('PASS 10.24.3 preaim jump, delayed ground fight and diary attribution');

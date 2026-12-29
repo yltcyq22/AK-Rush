@@ -42,7 +42,7 @@
       <span class="track hpTrack"><b id="accuracyBar"></b></span>
     </div>
     <div class="bottomRight">
-      <div class="ballCaption">最高分 <b id="ballHigh"></b></div>
+      <div class="ballCaption"><span id="ballCaption">最高分</span> <b id="ballHigh"></b></div>
       <div class="ballNumber"><b id="ballScore"></b><span>分</span></div>
       <span class="track ammoTrack"><b id="recordBar"></b></span>
     </div>
@@ -52,7 +52,7 @@
   <div class="hudShade"></div><div id="scope" hidden><div class="lens"><i></i><b></b></div></div>
   <div id="damageEdge"></div><div id="hurtAngle"><span></span></div>
   <div id="planClock" hidden></div><div id="hudRound"><svg class="ic brandic"><use href="#logo"/></svg><span id="rndLabel">第 01 回合</span><i></i><span id="levelLabel">标准</span></div>
-  <div id="scoreTop"><div id="enemies"></div><div id="timer">00:00.0</div><i id="ballBar" hidden></i><div id="ready" hidden><span>准备</span><b id="seconds">3</b><i id="meter"></i></div></div>
+  <div id="scoreTop"><div id="enemies"></div><div id="placementScore" hidden></div><div id="timer">00:00.0</div><i id="ballBar" hidden></i><div id="ready" hidden><span>准备</span><b id="seconds">3</b><i id="meter"></i></div></div>
   <div id="feed"></div>
   <div id="aimPoint" class="crosshair"><i></i><i></i><i></i><i></i></div>
   <div id="confirm"><i></i><i></i><i></i><i></i></div>
@@ -65,8 +65,8 @@
   <div id="stop" class="stop">
     <div id="airGuide" hidden></div><div id="feedback"></div>
     <div class="speedPanel">
-      <kbd id="keyA">A</kbd><div class="velocity"><div class="velocityLabel"><b id="v">0</b> <small>u/s</small><span id="speedState">已停稳</span></div>
-      <div id="speedBase"><div id="speedBar"></div><i></i></div></div><kbd id="keyD">D</kbd>
+      <kbd id="keyW">W</kbd><kbd id="keyA">A</kbd><div class="velocity"><div class="velocityLabel"><b id="v">0</b> <small>u/s</small><span id="speedState">已停稳</span></div>
+      <div id="speedBase"><div id="speedBar"></div><i></i></div></div><kbd id="keyD">D</kbd><kbd id="keyS">S</kbd>
     </div>
   </div>
   <div class="bottomRight">
@@ -87,7 +87,7 @@
     <div id="analysis" hidden><canvas id="plot" width="440" height="440"></canvas><div id="plotKey"></div></div>
     <div id="brakeResult" hidden></div><div id="wallResult" hidden></div><div id="nextLabel"></div><i id="progress"></i>
   </div></div>
-  <div id="fallback" hidden>窗口试玩 · 移动鼠标瞄准，按住右键可重新摆放鼠标</div>
+  <div id="fallback" hidden>未锁定 · 按住 G 挪回鼠标，按 P 暂停后可重新锁定</div>
 </section>
 <div id="replayBar" hidden><canvas id="guideOverlay"></canvas><div id="replayAim"></div><div class="lens"><i></i><b></b></div><div class="replayPanel">
     <div><strong id="replayView"></strong><span id="replayLead"></span></div>
@@ -110,9 +110,9 @@
   <div class="intro">
     <div id="homeTitle">
       <h1 aria-label="AK RUSH"><span>AK</span> <strong>RUSH</strong></h1>
-      <div class="descriptor"><span>1 <span class="versus">V</span> <span id="versusCount">5</span></span><i></i><span id="opponentInfo">对手持 AK</span><i></i><span id="practiceLabel">正常拉枪</span></div>
+      <div class="descriptor"><span><span id="allies">1</span> <span class="versus">V</span> <span id="versusCount">5</span></span><i></i><span id="opponentInfo">对手持 AK</span><i></i><span id="practiceLabel">正常拉枪</span></div>
     </div>
-    <div id="pauseTitle" hidden><h2>训练暂停</h2><div id="pauseData"></div></div>
+    <div id="pauseTitle" hidden><div class="pausedHead"><h2>训练暂停</h2><button id="lastInput" hidden title="上次训练使用的鼠标输入，点击查看设置"></button></div><div id="pauseData"></div></div>
     <div class="setupLine"><span>主武器</span><span class="sidegun"><svg class="ic"><use href="#deagle"/></svg>副武器 · 沙鹰</span></div>
     <div id="loadout" class="switch" role="group" aria-label="主武器">
       <button data-primary="ak"><svg class="ic"><use href="#ak"/></svg>AK-47</button>
@@ -130,8 +130,26 @@
       <div class="setupLine">训练项目</div>
       <div id="practiceKinds" class="switch" role="group" aria-label="专项训练">
         <button data-kind="1">急停</button><button data-kind="2">预瞄</button>
-        <button data-kind="3">转火</button><button data-kind="4">甩狙</button>
+        <button data-kind="3">转火</button><button data-kind="4">甩狙</button><button data-kind="5" title="站桩定位">定位</button>
+        <button data-kind="6">架点</button><button data-kind="7">防补枪</button><button data-kind="8">手撕双架</button>
+        <button data-kind="9">切割枪线</button><button data-kind="10">跟进补枪</button><button data-kind="11">听声辨位</button><button id="openEditor">自定布点</button>
       </div>
+    </div>
+    <div id="guardRow" hidden>
+      <span>每侧守卫</span>
+      <div id="preaimCount" class="switch" role="group" aria-label="每侧守卫">
+        <button value="4">4 人</button><button value="5">5 人</button><button value="6">6 人</button>
+      </div>
+    </div>
+    <div id="placementOpts" hidden>
+      <div class="rangeRow"><label for="placementCount">同屏目标</label><div class="rangeStepper">
+        <button id="placementLess" aria-label="减少一人">−</button>
+        <select id="placementCount" aria-label="同屏人形靶"></select>
+        <button id="placementMore" aria-label="增加一人">+</button>
+      </div></div>
+      <div class="rangeRow"><span>击杀目标</span><div class="switch" id="placementGoal" role="group" aria-label="击杀目标">
+        <button value="30">30 杀</button><button value="100">100 杀</button><button value="0">无限</button>
+      </div></div>
     </div>
     <div id="ballOpts" hidden>
       <div class="setupLine">训练方式<span id="ballBest"></span></div>
@@ -141,6 +159,8 @@
       <div class="setupLine">目标大小</div>
       <div id="ballSize" class="switch" role="group" aria-label="目标大小"><button value="0">小</button><button value="1">中</button><button value="2">大</button></div>
     </div>
+    <div id="duelTypes" class="switch" role="group" aria-label="对枪玩法"><button value="0">常规</button><button value="1">残血残局</button><button value="2">极限生存</button></div>
+    <p id="specialInfo" hidden></p>
     <div id="countLabel" class="setupLine"><span>机器人数</span></div>
     <div id="opponents" class="switch" role="group" aria-label="机器人数">
       <button data-count="3">3 人</button><button data-count="4">4 人</button><button data-count="5">5 人</button>
@@ -151,7 +171,18 @@
       <button data-level="1" class="on"><span class="bars"><i></i><i></i><i></i></span>标准</button>
       <button data-level="2"><span class="bars"><i></i><i></i><i></i></span>挑战</button>
     </div>
-    <button id="start" class="primary"><span id="startText">开始训练</span><svg class="ic"><use href="#next"/></svg><span class="hint">Enter <svg class="ic"><use href="#enter"/></svg></span></button>
+    <div class="launchRow">
+      <label id="seriesPick">
+        <svg class="ic"><use href="#reload"/></svg>
+        <select id="series" aria-label="循环方式" aria-describedby="seriesHelp">
+          <option value="0">常规回合</option><option value="1">快速循环</option>
+          <option value="2">同组循环</option><option value="3">无限闯关</option>
+        </select>
+        <svg class="ic"><use href="#next"/></svg>
+      </label>
+      <button id="start" class="primary"><span id="startText">开始训练</span><svg class="ic"><use href="#next"/></svg><span class="hint">Enter <svg class="ic"><use href="#enter"/></svg></span></button>
+    </div>
+    <span id="seriesHelp" hidden></span>
     <div id="pauseButtons" hidden><button id="restart"><svg class="ic"><use href="#reload"/></svg>重新开局 <kbd>T</kbd></button><button id="toMenu">返回主界面</button></div>
   </div>
   <div class="showcase">
@@ -160,7 +191,7 @@
     </div>
     <div class="modelBar">
       <div class="caption"><span class="ownDot"></span><span id="modelOrigin">自己</span><span class="foeDot"></span><span id="modelRole">对手</span></div>
-      <button id="openPlan">训练计划<svg class="ic"><use href="#next"/></svg></button><div class="views" id="angles" role="group" aria-label="场地预览视角">
+      <button id="openLab">挑战中心</button><button id="openPlan">训练计划<svg class="ic"><use href="#next"/></svg></button><div class="views" id="angles" role="group" aria-label="场地预览视角">
         <button aria-pressed="true" title="立体预览" aria-label="立体预览"><svg class="ic" viewBox="0 0 24 24"><path d="m12 2 9 5v10l-9 5-9-5V7zM3 7l9 5 9-5m-9 5v10"/></svg></button>
         <button aria-pressed="false" title="俯视预览" aria-label="俯视预览"><svg class="ic" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M3 12h18M9 3v4h6V3m0 18v-4H9v4"/></svg></button>
       </div>
@@ -175,17 +206,52 @@
   </div>
   </main>
   <footer>
-    <div class="bindings" id="ballKeys" hidden><span id="strafeKeys"><kbd>A / D</kbd>横移急停</span><span><svg class="ic"><use href="#mouse"/></svg>点击</span><span><kbd>T</kbd>换组</span><span><kbd>Y</kbd>同组重练</span><span><kbd>Tab</kbd>战绩</span><span><kbd>Esc</kbd>暂停</span></div>
+    <div class="bindings" id="ballKeys" hidden><span id="strafeKeys"><kbd>WASD</kbd>移动</span><span><svg class="ic"><use href="#mouse"/></svg>点击</span><span><kbd>T</kbd>换组</span><span><kbd>Y</kbd>同组重练</span><span><kbd>Tab</kbd>战绩</span><span><kbd>Esc</kbd>暂停</span></div>
     <div class="bindings">
       <span><kbd>WASD</kbd>移动</span><span><svg class="ic"><use href="#mouse"/></svg>开火</span><span><kbd>1</kbd>主武器</span><span><kbd>2</kbd>沙鹰</span><span><kbd>3</kbd>切刀</span><span id="scopeHint" hidden><kbd>右键 / V</kbd>开镜</span><span><kbd>R</kbd>换弹</span><span><kbd>T</kbd>重开</span><span><kbd>Y</kbd>同点重练</span><span><kbd>Tab</kbd>战绩</span><span><kbd>Esc</kbd>暂停</span>
     </div>
-    <div class="location"><svg class="ic"><use href="#pin"/></svg><span>01 号仓库 · 1.5 白箱</span></div>
+    <div class="location"><svg class="ic"><use href="#pin"/></svg><span id="mapCaption">01 号仓库 · 1.5 白箱</span></div>
   </footer>
 </section>
-<div class="panelBg" id="plans" hidden>
+<div class="panelBg" id="lab" hidden>
+  <article class="panel" role="dialog" aria-modal="true" aria-labelledby="labTitle">
+    <div class="panelHeader"><h2 id="labTitle">挑战中心</h2><button id="closeLab" aria-label="关闭挑战中心"><svg class="ic"><use href="#close"/></svg></button></div>
+    <div class="labBody">
+      <nav class="switch" id="labTabs"><button>每日挑战</button><button>错题本</button><button>自定义布点</button></nav>
+      <section id="dailyPanel">
+        <div class="labSheet"><small id="dayLabel"></small><h3>今天，谁清得更快？</h3>
+          <p>标准难度，AK 开局。全员使用相同布局，比通关时间。每天 UTC 零点更换布局。</p>
+          <div class="labLine"><strong id="dailyBest"></strong><button class="go" id="dailyStart">开始挑战</button></div>
+        </div>
+        <h4>好友挑战</h4>
+        <div class="labLine"><input id="enterCode" maxlength="80" placeholder="粘贴挑战码" aria-label="好友挑战码" spellcheck="false"><button id="startCode">开始</button></div>
+        <p>同版本可还原站位和规则。成绩在本机保存，可自行分享用时。</p>
+        <div class="labLine"><button id="todayCode">今日挑战码</button><button id="lastCode">最近一局的码</button></div>
+      </section>
+      <section id="bookPanel" hidden>
+        <div class="labSheet"><h3 id="bookTitle"></h3><p>自动保留最近 40 个未通过的对局。进入复习后，失误的题目间隔两局再出现，直到通过。间隔局不计入错题。</p>
+        <button class="go" id="startBook">开始复习</button></div><div id="bookList"></div>
+      </section>
+      <section id="layoutPanel" hidden>
+        <canvas id="layoutMap" width="540" height="680" aria-label="点击仓库空地放置机器人"></canvas>
+        <div><h4 id="slotLabel"></h4><p>蓝色 P 为出生点。点击空地添加，点编号选中。最多 5 人。</p>
+          <label>朝向 <output id="faceLabel"></output><input id="face" type="range" min="0" max="359"></label>
+          <label>出场延迟 <output id="delayLabel"></output><input id="delay" type="range" min="0" max="10" step="0.1"></label>
+          <label>姿态 <select id="stance"><option value="0">站立</option><option value="1">蹲下</option></select></label>
+          <div class="labLine"><button id="deleteGuard">移除</button><button class="go" id="tryLayout">试打</button></div>
+        </div>
+      </section>
+      <div id="codeRow" class="labLine"><input id="shareCode" readonly aria-label="分享挑战码"><button id="copyCode">复制</button></div>
+      <output id="labMessage" role="status"></output>
+    </div>
+  </article>
+</div>
+<div class="panelBg" id="plans"  hidden>
   <article class="panel" role="dialog" aria-modal="true" aria-labelledby="planTitle">
     <div class="panelHeader"><h2 id="planTitle">训练计划</h2><button id="closePlan" aria-label="关闭计划"><svg class="ic"><use href="#close"/></svg></button></div>
     <div class="planBody">
+      <nav id="planTabs" class="switch"><button id="regularPlan">常规计划</button><button id="smartPlan">智能训练</button></nav>
+      <section id="advice" hidden></section>
       <label for="adaptive"><span>优先练弱项<small id="weakDesc"></small></span><input type="checkbox" id="adaptive"></label>
       <div id="sessions"></div>
       <p>选择时长直接开始。实练时间到后，在下一回合换项。按 Esc 选择「返回主界面」结束计划。</p>
@@ -196,12 +262,13 @@
   <article role="dialog" aria-modal="true" aria-label="个人训练档案" class="panel logPanel">
     <div class="panelHeader"><h2>训练档案</h2><button id="closeLog" aria-label="关闭档案"><svg class="ic"><use href="#close"/></svg></button></div>
     <div class="reportToolbar"><div id="ranges"><button data-span="7">7 天</button><button data-span="30">30 天</button><button data-span="0">全部</button></div>
-    <select id="reportMode" aria-label="按训练项目筛选"><option value="">全部项目</option></select></div>
+    <div id="reportFilters"><select id="ballFilter" aria-label="按球数与大小筛选" hidden><option value="">全部规格</option></select>
+    <select id="reportMode" aria-label="按训练项目筛选"><option value="">全部项目</option></select></div></div>
     <div class="logBody">
-      <div id="emptyLog"><svg viewBox="0 0 64 64" class="ic"><path d="M8 9v46h48M20 45V30m13 15V13m13 32V23"/></svg><strong>这段时间还没有训练记录</strong><p>完成对枪、急停、转火、甩狙或背闪后，在这里查看变化。</p></div>
+      <div id="emptyLog"><svg viewBox="0 0 64 64" class="ic"><path d="M8 9v46h48M20 45V30m13 15V13m13 32V23"/></svg><strong>这段时间还没有训练记录</strong><p>完成训练后在这里查看变化。点球需完成 30 秒且至少点击一次。</p></div>
       <div id="logCharts">
         <div class="logTitle"><strong id="reportTotal"></strong><span id="compare"></span></div>
-        <div class="logTitle"><strong id="weekHeading"></strong><span id="weekBest"></span></div><div id="week"></div><p id="bias" hidden></p><div id="logCells"></div>
+        <div class="logTitle"><strong id="weekHeading"></strong><span id="weekBest"></span></div><div id="week"></div><p id="bias" hidden></p><div id="aimHeat" hidden></div><div id="logCells"></div>
         <div id="stopDist"><div class="logTitle"><strong>急停开枪分布 · ms</strong><span id="misreads"></span></div><div id="byTiming"></div></div>
         <div class="logTitle"><strong>最近 30 个训练日</strong><span id="dateRange"></span></div>
         <div id="byDate"></div>
@@ -230,7 +297,6 @@
       </details>
       <div class="setrow"><label for="prep">回合准备时间</label><select id="prep"><option value="0">0 秒</option><option value="1">1 秒</option><option value="2">2 秒</option><option value="3">3 秒</option></select></div>
       <label class="setrow ammoMode">无提示预瞄<span>隐藏路线、地面圈与走法提示，结算时恢复</span><input type="checkbox" id="noGuide"></label>
-      <label class="setrow ammoMode">首段全向随机<span>允许去程、回程首个目标出现在身后</span><input type="checkbox" id="allAngles"></label>
       <label class="setrow ammoMode">极简 HUD<span>保留准星、血量和必要训练提示</span><input type="checkbox" id="minimal"></label>
       <label class="setrow ammoMode">连续回拉<span>每组五闪，只练转身和回正，与进阶背闪互斥</span><input type="checkbox" id="loopFlash"></label>
       <label class="setrow ammoMode">进阶背闪<span>混入假闪、干拉、延迟和连续两轮真闪</span><input type="checkbox" id="advancedFlash"></label>
@@ -285,9 +351,10 @@
         <label><input type="checkbox" id="wheelJump">滚轮下跳</label>
         <label><input type="checkbox" id="airCoach">旋转跳提示</label>
       </div>
-      <div class="instruction"><b>死亡回放</b><p>阵亡结算按 K 播放最后约两秒，J 切换对手与本人视角，L 切换 0.5 和 0.25 倍速。关键时刻自动暂停。空格播放或暂停，左右方向键逐个采样点查看，按住左键左右拖动。K 返回结算，B 直接重练。画面由位置快照插值生成。</p><b>死亡重练</b><p>阵亡后或自动进入下一局的准备期内按 B，回到阵亡前约两秒重练，不计入战绩。按 Y 从同一出生点重新练整局。</p><b>走位与预瞄</b><p>从出生区沿一侧清四个区，抵达对面后在后场换边，再从另一边打回来。每段击杀目标并到绿圈才能继续。地图蓝点是自己，浅蓝短线是朝向，黄圈要求站停 80 ms。中缝先站停再按 Ctrl 或 C 蹲出。开阔路段站姿平滑移动，接敌可急停。走位犯错立即阵亡，蓝点白边标出位置，红点是对手，按 K 看回放，B 单练失误段，Y 原路重练。</p><b>连续回拉</b><p>每组五次。转开至少 70°，爆闪后 1.2 秒内回正到爆点方向左右 20° 内。回正后 80 ms 评估角度，S、A、B 分别要求不超过 2°、5°、10°，其余为 C。进阶背闪中，假闪出现至对手拉出前视角再转开 35° 计为受骗。</p><b>背闪训练</b><p>选定半区后，每次只会从三个出口之一出来一名对手。听到出闪声就转开视角，爆闪时视线与爆点相差至少 70°，然后回拉击杀。70° 时只会短暂泛白，角度越大影响越小，90° 起完全避闪。躲进掩体能挡闪，提前背身或只击杀不算过关。Y 重练相同出口和延迟。</p><b>旋转跳</b><p>按 W 助跑，按空格起跳后松开 W。按住 A 向左转鼠标，或按住 D 向右转。速度条上方显示实际移动方向转过的角度和速度变化。中途换向时同时切换方向键。S 跳会分别显示最近两段转角。</p><b>同点重练与复盘</b><p>Y 重练相同的出生点与路线，T 换出生点。结算时按 H 暂停或恢复自动下一局。按 ← / → 翻看各组 AK 弹着点，每页 30 发。本页至少 4 发时，按 ↑ 或 ↓ 开启转火分段，再按 ↑ 推迟切分点，↓ 提前，R 还原。翻页和分段会暂停计时。改打法或仅爆头会开始新训练。</p><b>急停与蹲扫</b><p>松开 A，短按 D，反向同理。持 AK 蹲稳后可按住方向键移动，地速最高 73.1 u/s，和原地蹲扫一样准。沙鹰按次点射。AWP 右键或 V 切换两档倍率，再按一次退镜。弹量下方的青色细条显示拉栓进度。开镜后 100 毫秒恢复精度，Q 切回上一把武器。</p>
+      <div class="instruction"><b>循环方式</b><p>在开始按钮旁选择。快速循环自动换组，同组循环重复相同开局，两者都从第二局跳过准备。按 H 可停住结算，T 换组。自动下一局开关只影响常规回合和训练计划。</p>
+      <b>无限训练</b><p>对枪和预瞄每击杀一人回复 25 HP，最多 100。每波清完保留血量，阵亡后重新挑战。点球不限时，按 Enter 结算。无限训练只计本次成绩。</p>
+      <b>死亡回放</b><p>阵亡结算按 K 播放最后约两秒，J 切换对手与本人视角，L 切换 0.5 和 0.25 倍速。关键时刻自动暂停。空格播放或暂停，左右方向键逐个采样点查看，按住左键左右拖动。K 返回结算，B 直接重练。画面由位置快照插值生成。暂停时小地图用蓝线显示路线，青点标急停，黄点标开枪，红线显示敌方弹道。</p><b>死亡重练</b><p>阵亡后或自动进入下一局的准备期内按 B，回到阵亡前约两秒重练，不计入战绩。按 Y 从同一出生点重新练整局。</p><b>走位与预瞄</b><p>每侧 4、5 或 6 名 AK 守卫同时就位，站定架枪。自行选择清点顺序，清完后到绿圈，在对面出生区换边打回。小步拉出，先看近角，再清远点和中缝。阵亡后红线指向击杀你的守卫，橙线标出其他暴露方向。K 看回放，J 换视角，B 重练本侧，Y 重练整趟。</p><b>连续回拉</b><p>每组五次。转开至少 70°，爆闪后 1.2 秒内回正到爆点方向左右 20° 内。回正后 80 ms 评估角度，S、A、B 分别要求不超过 2°、5°、10°，其余为 C。进阶背闪中，假闪出现至对手拉出前视角再转开 35° 计为受骗。</p><b>背闪训练</b><p>选定半区后，每次只会从三个出口之一出来一名对手。听到出闪声就转开视角，爆闪时视线与爆点相差至少 70°，然后回拉击杀。70° 时只会短暂泛白，角度越大影响越小，90° 起完全避闪。躲进掩体能挡闪，提前背身或只击杀不算过关。Y 重练相同出口和延迟。</p><b>旋转跳</b><p>按 W 助跑，按空格起跳后松开 W。按住 A 向左转鼠标，或按住 D 向右转。速度条上方显示实际移动方向转过的角度和速度变化。中途换向时同时切换方向键。S 跳会分别显示最近两段转角。</p><b>同点重练与复盘</b><p>Y 重练相同的出生点与路线，T 换出生点。结算时按 H 暂停或恢复自动下一局。按 ← / → 翻看各组 AK 弹着点，每页 30 发。本页至少 4 发时，按 ↑ 或 ↓ 开启转火分段，再按 ↑ 推迟切分点，↓ 提前，R 还原。翻页和分段会暂停计时。改打法或仅爆头会开始新训练。</p><b>急停与蹲扫</b><p>松开 A，短按 D，反向同理。持 AK 蹲稳后可按住方向键移动，地速最高 73.1 u/s，和原地蹲扫一样准。沙鹰按次点射。AWP 右键或 V 切换两档倍率，再按一次退镜。弹量下方的青色细条显示拉栓进度。开镜后 100 毫秒恢复精度，Q 切回上一把武器。</p>
         <b>穿射</b><p>白箱的金属包边比混凝土面更难穿透。子弹斜穿的路径越长，伤害越低。穿过前排敌人也会损失伤害。开启命中提示可查看穿射伤害。</p>
-        <div class="bindings" id="ballKeys" hidden><span id="strafeKeys"><kbd>A / D</kbd>横移急停</span><span><svg class="ic"><use href="#mouse"/></svg>点击</span><span><kbd>T</kbd>换组</span><span><kbd>Y</kbd>同组重练</span><span><kbd>Tab</kbd>战绩</span><span><kbd>Esc</kbd>暂停</span></div>
     <div class="bindings"><span><kbd>Shift</kbd>静步</span><span><kbd>Ctrl / C</kbd>蹲下</span><span><kbd>空格</kbd>跳跃</span><span><kbd>P</kbd>暂停</span></div>
       </div>
     </div>
@@ -303,6 +370,16 @@
  </article>
 </div>
 <div id="fpsValue" hidden></div>
+<dialog id="lockHelp" aria-labelledby="lockTitle" aria-describedby="lockReason">
+  <div class="lockHeading"><svg class="ic"><use href="#logo"/></svg>AK RUSH
+    <button id="closeLock" aria-label="返回">×</button>
+  </div>
+  <h2 id="lockTitle">鼠标未锁定</h2>
+  <p id="lockReason"></p>
+  <button id="retryLock" autofocus>重新锁定</button>
+  <button id="plainLock">仅锁定鼠标 · 系统输入</button>
+  <button id="windowPlay">窗口试玩 · 指针受屏幕边缘限制</button>
+</dialog>
 <div id="info" role="status" hidden></div>
 <noscript>请在支持 WebGL 2 的桌面浏览器中启用 JavaScript。</noscript>
 <script>/*GAME*/</script>

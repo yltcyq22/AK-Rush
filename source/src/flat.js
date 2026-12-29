@@ -3,10 +3,11 @@
 import {mat4,vec3,quat} from 'gl-matrix';
 import {X,Z,ROOM,banks,cover,clamp,lerp,BAND} from './arena.js';
 import {Trails,TRAILS,streakMesh} from './trails.js';
-import {eye,pose,RELOAD,guns,zoomScale,KNIFE_DRAW,SLASH} from './physics.js';
+import {panels,MAX_TARGETS} from './placement.js';
+import {eye,pose,person,RELOAD,guns,zoomScale,KNIFE_DRAW,SLASH} from './physics.js';
 import {horizontalScale,frameScale} from './view.js';
 const TAU=Math.PI*2;
-const STRIDE=20,VM=101,IMPACT=115,TRACE=171;
+const STRIDE=20,VM=121,IMPACT=135,TRACE=191;
 export const SLOTS=TRACE+TRAILS, FOV=2*Math.atan(.75), HORIZON=[.686,.816,.909,1];
 // Tagged cloth stores a negative green channel. Slot 20 is the unused last
 // transform of the first rig. Its first two lanes specify the player's
@@ -16,7 +17,23 @@ const shade=(col,s)=>[Math.min(1,((col>>16)&255)*s/255),(col&KIT?-1:1)*Math.min(
 const VISOR=0x151e29,JERSEY=KIT|0xf53c34,ARMOR=KIT|0xa6282b,AK=0x222b37,AKHI=0x394756,WOOD=0xb35a2d;
 // Baked lighting, with one white background quad and a contiguous
 // range per target. No CPU mesh rebuild, textures or per-pixel light pass.
-function addRange(base){
+// Ordinary bots use slots 0..17 of each 20-matrix rig. Standing
+// targets 7..10 fit into the spare slots with one body and one head
+// transform each. Slot 20 remains reserved for the player's team color.
+const extraRoot=i=>19+STRIDE*i,extraHead=i=>40+STRIDE*i;
+const panelSlot=delta=>delta>0?120:119;
+// The two render paths use the same stationary pose. Derive its local
+// transforms from the live rig once, without baking a player's camera.
+let standing;
+function standingRig(){
+  if(!standing){
+    const rig=new FlatScene(),target=person(1,'',0,0,0);
+    rig.actor(target,0);
+    standing={m:rig.m.slice(0,18),head:pose(target).head};
+  }
+  return standing;
+}
+function addRange(base,coverStart,bodyStart,effectStart,bodyStep,effectStep){
   const v=[];
   function grid(cols,rows,point){
     const at=(i,j)=>point(i/cols,j/rows);
@@ -26,6 +43,10 @@ function addRange(base){
     }
   }
   grid(1,1,(u,t)=>[2*u-1,2*t-1,.99998,1,1,1,0]);
+  // Two untextured quads fade into white at the far edge of the floor.
+  // Slot 6 is unused by the five targets. Keep the whole range in one draw.
+  grid(1,1,(u,t)=>[132*u-66,0,66-66*t,.929,.949,.978,6]);
+  grid(1,1,(u,t)=>[132*u-66,0,-66*t,.929+.071*t,.949+.051*t,.978+.022*t,6]);
   const meshStart=base.length/7;
   for(let slot=1;slot<=5;slot++){
     grid(36,24,(u,t)=>{
@@ -38,7 +59,89 @@ function addRange(base){
         .27+.32*l+.23*highlight+.14*rim,Math.min(1,.76+.28*l+.18*rim),slot];
     });
     const calls=new Uint32Array(32);
-    calls.set([1,meshStart,v.length/7]);base.batches[63+slot]=calls;
+    calls.set([1,meshStart,v.length/7]);base.batches[127+slot]=calls;
+  }
+  // Firing line and metre arcs use the world transform, and exist only
+  // in the open gallery. No per-frame geometry allocation.
+  const rail=meshStart+v.length/7;
+  const blue=[.19,.62,1],paint=[.54,.59,.65];
+  for(const z of [10.8,13.6])grid(1,1,(u,t)=>[-2.54+5.08*u,.006,z+.08*t-.04,...blue,0]);
+  for(const x of [-2.5,2.5])grid(1,1,(u,t)=>[x+.08*u-.04,.006,10.8+2.8*t,...blue,0]);
+  for(const r of [10,15,20,25]){
+    const max=Math.asin(Math.min(.83,10.45/r));
+    grid(32,1,(u,t)=>{
+      const a=(2*u-1)*max,radius=r+t*.056;
+      return [Math.sin(a)*radius,.005,12.2-Math.cos(a)*radius,...paint,0];
+    });
+    for(let j=-8;j<=8;j++){
+      const a=j*max/8;
+      grid(1,1,(u,t)=>[Math.sin(a)*(r-t*(j%4?.22:.43))+.055*(u-.5),.005,12.2-Math.cos(a)*(r-t*(j%4?.22:.43)),...paint,0]);
+    }
+  }
+  // Project the front face of each switch onto the very plane used
+  // for bullets. The rear supports terminate inside the sloped wall.
+  for(const {x,y,z,size,delta} of panels){
+    const slot=panelSlot(delta),h=size/2;
+    const face=(a,b,w,l,off,color,s=slot)=>grid(1,1,(u,t)=>[x+a+(u-.5)*w,y+b+(t-.5)*l,z+off,...color,s]);
+    const trim=[.095,.15,.23],white=[.97,.99,1],bright=[.21,.64,1];
+    for(const sign of [-1,1]){
+      grid(1,1,(u,t)=>[x+h*sign,y+size*(t-.5),z+1.05*u,...trim,0]);
+      grid(1,1,(u,t)=>[x+size*(u-.5),y+h*sign,z+1.05*t,...(sign>0?[.32,.41,.54]:trim),0]);
+    }
+    face(0,0,size,size,0,trim);
+    face(0,0,size-.035,size-.035,-.004,delta>0?bright:[.43,.53,.64]);
+    face(0,0,size-.063,size-.063,-.008,delta>0?[.025,.42,.95]:[.11,.19,.29]);
+    face(0,.377,size-.066,.022,-.01,delta>0?[.33,.72,1]:[.29,.37,.47]);
+    face(0,0,.43,.084,-.012,white);
+    if(delta>0)face(0,0,.084,.43,-.013,white);
+    for(const s of [-1,1])for(const t of [-1,1])face(.327*s,.327*t,.026,.026,-.013,trim);
+  }
+  // A segmented blue meter above the two tiles is readable with HUD off.
+  // The fill uses spare matrix 99. Its left edge stays fixed as it grows.
+  const bar=(x,w,z,col,slot=0)=>grid(1,1,(u,t)=>[x-w*u,2.16+.115*t,z,...col,slot]);
+  bar(1.04,2.08,14.625,[.075,.12,.19]);
+  bar(0,1,14.619,[.14,.61,1],99);
+  for(let i=0;i<=10;i++)bar(1.04-.206*i,.02,14.607,[.075,.12,.19]);
+  const panelEnd=meshStart+v.length/7;
+  // Bake only the stationary part of the existing rig. Its articulated
+  // neutral pose is the exact one used by hitBody. Heads retain hit flinch.
+  const rig=standingRig();
+  const copy=(start,len,i)=>{
+    const pos=vec3.create();
+    for(let j=start*7;j<(start+len)*7;j+=7){
+      const part=base[j+6];
+      if(part===18)continue; // Stationary targets never fire.
+      vec3.set(pos,base[j],base[j+1],base[j+2]);
+      if(part!==2)vec3.transformMat4(pos,pos,rig.m[part]);
+      v.push(...pos,base[j+3],base[j+4],base[j+5],part===2?extraHead(i):extraRoot(i));
+    }
+  };
+  const bodies=[panelEnd],shadows=[];
+  for(let i=0;i<MAX_TARGETS-6;i++){
+    copy(bodyStart,bodyStep,i);bodies.push(meshStart+v.length/7);
+  }
+  shadows.push(meshStart+v.length/7);
+  for(let i=0;i<MAX_TARGETS-6;i++){
+    copy(base.leanCount+effectStart,effectStep,i);shadows.push(meshStart+v.length/7);
+  }
+  // Preserve every character/weapon draw span, subtract only cover and
+  // its footprint. Ball masks 128..132 keep their old meaning.
+  for(let mask=0;mask<128;mask++){
+    const src=base.batches[mask],dst=new Uint32Array(32);
+    const keep=(a,b)=>{if(b>a){const i=1+2*dst[0]++;dst[i]=a;dst[i+1]=b-a}};
+    for(let i=0;i<src[0];i++){
+      const a=src[1+2*i],b=a+src[2+2*i];
+      keep(a,Math.min(b,coverStart));
+      keep(Math.max(a,bodyStart),Math.min(b,base.leanCount));
+      keep(Math.max(a,base.leanCount+effectStart),b);
+    }
+    for(let n=0;n<bodies.length;n++){
+      const calls=dst.slice();
+      const span=(a,b)=>{if(b>a){const i=1+2*calls[0]++;calls[i]=a;calls[i+1]=b-a}};
+      span(rail,bodies[n]);
+      if(!(mask&64))span(shadows[0],shadows[n]);
+      base.batches[133+mask+n*128]=calls;
+    }
   }
   const out=new Float32Array(base.length+v.length);
   out.set(base);out.set(v,base.length);out.batches=base.batches;out.leanCount=base.leanCount;
@@ -209,6 +312,7 @@ export function vertices(range=false){
       box(s*6.1,eave-.542,z,3.02,.063,.542,0xfffcef);
     }
   }
+  const coverStart=data.length/7;
   for(const b of cover){
     const {x,z,w,h,d}=b,start=data.length;
     if(b.edges){
@@ -246,7 +350,7 @@ export function vertices(range=false){
     }
   }
   const bodyStart=data.length/7,effectStart=effects.length/7;
-  for(let id=0;id<5;id++){
+  for(let id=0;id<6;id++){
     const base=1+id*STRIDE;
     slot=base;disk(0,.008,0,.334,.289,0x404350);
     slot=base+1;
@@ -280,7 +384,7 @@ export function vertices(range=false){
     }
     disk(0,0,.011,.053,.058,0xffec9a,8,true);
   }
-  const bodyStep=(data.length/7-bodyStart)/5,effectStep=(effects.length/7-effectStart)/5;
+  const bodyStep=(data.length/7-bodyStart)/6,effectStep=(effects.length/7-effectStart)/6;
   slot=VM;rifle(true);
   box(.026,-.093,.032,.095,.126,.118,0x1c2832,-.27);
   shape(.061,-.148,0,KIT|0xac2c2b,[[-.45,.111],[-.153,.073],[.024,.048]],7,true);
@@ -428,23 +532,52 @@ export function vertices(range=false){
   const mesh=new Float32Array(data.length+effects.length);
   mesh.set(data);mesh.set(effects,data.length);
   mesh.leanCount=data.length/7;
-  // Five characters use contiguous and equal spans. Precompute draw calls for
+  // Six characters use contiguous and equal spans. Precompute draw calls for
   // every visibility mask so ordinary frames never build a new draw list.
-  mesh.batches=Array.from({length:64},(_,mask)=>{
-    const calls=new Uint32Array(32),end=mask&32?mesh.leanCount:mesh.length/7;
+  mesh.batches=Array.from({length:128},(_,mask)=>{
+    const calls=new Uint32Array(32),end=mask&64?mesh.leanCount:mesh.length/7;
     let from=0;
     function keep(to){
       if(to>from){const i=1+2*calls[0]++;calls[i]=from;calls[i+1]=to-from}
     }
     for(const [start,step] of [[bodyStart,bodyStep],[mesh.leanCount+effectStart,effectStep]]){
       if(start>=end)break;
-      for(let i=0;i<5;i++)if(!(mask&(1<<i))){
+      for(let i=0;i<6;i++)if(!(mask&(1<<i))){
         const first=start+i*step;keep(first);from=first+step;
       }
     }
     keep(end);return calls;
   });
-  return range?addRange(mesh):mesh;
+  return range?addRange(mesh,coverStart,bodyStart,effectStart,bodyStep,effectStep):mesh;
+}
+// Keep the triangle order and existing draw spans intact. Only identical
+// float bits can share a vertex, including the team color and bone slot.
+export function indexScene(source){
+  const n=source.length/7,capacity=1<<Math.ceil(Math.log2(2*n));
+  const bits=new Uint32Array(source.buffer,source.byteOffset,source.length);
+  const bank=new Uint32Array(bits.length),table=new Uint32Array(capacity);
+  const indices=new Uint32Array(n);
+  let used=0;
+  for(let i=0;i<n;i++){
+    const k=i*7;
+    let h=0;
+    for(let j=0;j<7;j++)h=Math.imul(h^bits[k+j],16777619);
+    let slot=(h^(h>>>16))&(capacity-1);
+    probe:while(table[slot]){
+      const at=(table[slot]-1)*7;
+      for(let j=0;j<7;j++)if(bits[k+j]!==bank[at+j]){
+        slot=(slot+1)&(capacity-1);continue probe;
+      }
+      break;
+    }
+    if(!table[slot]){
+      for(let j=0;j<7;j++)bank[used*7+j]=bits[k+j];
+      table[slot]=++used;
+    }
+    indices[i]=table[slot]-1;
+  }
+  const mesh=new Float32Array(bank.buffer,0,used*7).slice();
+  return {mesh,indices,batches:source.batches,leanCount:source.leanCount};
 }
 const origin=[0,0,0],one=[1,1,1],up=[0,1,0],forward=[0,0,1];
 const q=quat.create(),delta=vec3.create(),pivot=vec3.create(),stretch=vec3.create();
@@ -469,6 +602,9 @@ export class FlatScene{
     this.sx=this.sy=0;this.time=0;this.mark=0;this.trails.clear();
     this.data.fill(0);
   }
+  // Ball drills use matrices 0..6 (the last is the floor). Lean frames
+  // never reference the impact and tracer slots. Units are Float32 elements.
+  get uploadFloats(){return (this.mask>=128&&this.mask<133?7:this.leanMode?IMPACT:SLOTS)*16}
   setLean(enabled){
     if(this.leanMode===!!enabled)return;
     this.leanMode=!!enabled;this.mark=0;this.trails.clear();
@@ -498,6 +634,22 @@ export class FlatScene{
       mat4.fromRotationTranslation(mark,q,point);
     }
     if(enabled)this.trails.enqueue(p,hit.end||hit,ray,this,this.m[VM+(p.weapon==='awp'?11:p.weapon==='deagle'?10:0)],left);
+  }
+  standingActor(a,id,extra){
+    const {m,model:root,temp}=this,rig=standingRig();
+    local(root,a.x,a.y,a.z,0,-a.yaw);
+    mat4.multiply(root,this.world,root);
+    const base=1+id*STRIDE;
+    if(id<6){
+      if(this.leanMode)m[base].fill(0);else mat4.copy(m[base],root);
+      for(let i=2;i<=16;i++)mat4.multiply(m[base+i],root,rig.m[1+i]);
+      m[base+17].fill(0);
+    }else mat4.copy(m[extraRoot(extra)],root);
+    const head=m[id<6?base+1:extraHead(extra)];
+    if(a.hurt){
+      local(temp,...rig.head,a.hurt*.144,-.036,0);
+      mat4.multiply(head,root,temp);
+    }else mat4.multiply(head,root,rig.m[2]);
   }
   actor(a,id){
     const root=this.model,base=1+id*STRIDE,m=this.m;
@@ -633,8 +785,10 @@ export class FlatScene{
     mat4.multiply(this.world,this.projection,this.view);
     if(p.balls){
       const {r,targets}=p.balls;
-      this.mask=63+targets.length;
+      this.mask=127+targets.length;
       mat4.identity(m[0]);
+      if(p.balls.free)mat4.copy(m[6],this.world);
+      else{mat4.identity(m[6]);m[6][13]=3}
       // Cancel just the target's horizontal stretch in camera space.
       // Centres still follow the user's projection and aim sensitivity.
       vec3.set(stretch,r/horizontalScale(mode),r,r);
@@ -651,22 +805,42 @@ export class FlatScene{
     // Never cull just because a wall hides the centre of a player's body.
     const v=this.view,fx=this.projection[0],fy=this.projection[5];
     const mx=2.35*Math.sqrt(1+fx*fx),my=2.35*Math.sqrt(1+fy*fy);
-    this.mask=this.leanMode?32:0;
+    this.mask=this.leanMode?64:0;
+    let extras=0;
     for(let i=0;i<actors.length;i++){
       const a=actors[i],x=a.x,y=a.y+.9,z=a.z;
       const depth=-(x*v[2]+y*v[6]+z*v[10]+v[14]);
       if(a.hidden||a.dead>.61||depth< -2.35||
         Math.abs(x*v[0]+y*v[4]+z*v[8]+v[12])*fx>depth+mx||
         Math.abs(x*v[1]+y*v[5]+z*v[9]+v[13])*fy>depth+my){
+        if(i>=6)continue;
         const offset=(1+i*STRIDE)*16;this.data.fill(0,offset,offset+STRIDE*16);
         continue;
       }
-      this.mask|=1<<i;this.actor(a,i);
+      if(i<6)this.mask|=1<<i;
+      if(p.range){
+        this.standingActor(a,i,extras);
+        if(i>=6)extras++;
+      }else if(i<6)this.actor(a,i);
     }
-    if(actors.length<5)this.data.fill(0,(1+actors.length*STRIDE)*16,VM*16);
+    if(actors.length<6)this.data.fill(0,(1+actors.length*STRIDE)*16,VM*16);
+    if(p.range){
+      this.mask+=133+128*extras;
+      local(this.temp,1.03,0,0,0,0,0);
+      this.temp[0]=.206*p.rangeCount;
+      mat4.multiply(m[99],this.world,this.temp);
+      for(const {delta} of panels){
+        const face=m[panelSlot(delta)];
+        if(p.panelTime>0&&p.panelPulse===delta){
+          vec3.set(stretch,0,0,.055*Math.sin(p.panelTime*Math.PI/.19));
+          mat4.translate(face,this.world,stretch);
+        }else mat4.copy(face,this.world);
+      }
+    }
     this.weapon(p,source,t,dt,mirrored,menu);
-    // Character 0 is always the player. All other identities are opponents.
-    const kit=m[STRIDE];
+    // Two blue slot intervals for the player and the optional support partner.
+    const kit=m[STRIDE],ally=actors.length<=2?actors.findIndex(a=>a.friend):-1;
+    kit[2]=ally<0?0:1+ally*STRIDE;kit[3]=ally<0?0:kit[2]+STRIDE;
     if(!p.id){kit[0]=VM;kit[1]=IMPACT}
     else{
       const own=actors.findIndex(a=>a.id===0);

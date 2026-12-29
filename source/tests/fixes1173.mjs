@@ -1,3 +1,4 @@
+import {loseDuel} from './preaim-fixture.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {Match} from '../src/match.js';
@@ -46,7 +47,7 @@ for(const minutes of [5,15,30]){
 }
 function retry(){
   const g=start({prep:3,primary:'awp',practice:2},77);
-  ticks(g,3000);g.input.jump=true;g.step();assert(g.drill.fault);
+  ticks(g,3000);g.input.jump=true;g.step();assert(!g.ended);loseDuel(g);assert(g.drill.fault);
   assert(g.rewind());assert.equal(g.freeze,3000);return g;
 }
 test('B section prep: switch to knife then draw AWP, scope and settle',()=>{
@@ -109,7 +110,7 @@ test('a pending grade waits for visibility and never overwrites the lock',()=>{
   p.yaw=1;checkLock(g);assert.equal(d.grade,'S');assert.equal(d.lockMS,32);
 });
 test('preaim: 148 misses exhaust both guns without inventing a route error',()=>{
-  const g=start({practice:2,infinite:false},1),p=g.player;p.pitch=1.3;
+  const g=start({practice:2,infinite:false},1),p=g.player;p.pitch=1.3;g.bots[0].ai.wake=Infinity;
   for(let i=0;i<42000&&!g.ended;i++){
     if(p.weapon==='ak')g.input.shoot=true;
     else{g.input.shoot=false;if(!p.reload&&!p.draw&&!p.cool)g.triggerDown()}
@@ -118,7 +119,7 @@ test('preaim: 148 misses exhaust both guns without inventing a route error',()=>
   assert(g.ended);assert.equal(g.stats.shots,148);assert.equal(resultTitle(g),'弹药耗尽');
   const record=roundData(g),row=actions(record);
   assert(!record.m.walkFail&&!record.m.pathFail);
-  assert.deepEqual(row.preaim,[0,1,'ammo']);
+  assert.deepEqual(row.preaim,[0,1,'ammo',8,0]);
   const label=weakLabel(recommend([row,row,row]));
   assert.match(label,/弹药耗尽/);assert.doesNotMatch(label,/路线错误/);
 });

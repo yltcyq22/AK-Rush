@@ -16,17 +16,20 @@ const snap=async name=>{
       d.render(D.game,'locked',.016,1,{...D.prefs,leanMode});
       const px=new Uint8Array(w*h*4);
       gl.readPixels(0,0,w,h,gl.RGBA,gl.UNSIGNED_BYTE,px);
-      let white=0,blue=0,red=0;
+      let white=0,blue=0,red=0,floor=0;
       for(let i=0;i<px.length;i+=4){
         const r=px[i],g=px[i+1],b=px[i+2];
+        if(r>=235&&r<252&&b>g&&g>r&&b-r<16)floor++;
         if(r===255&&g===255&&b===255)white++;
         if(b>150&&b>g*1.2&&b>r*2)blue++;
         if(r>150&&r>b*2)red++;
       }
-      return {white:white/(w*h),blue,red};
+      return {white:white/(w*h),floor:floor/(w*h),blue,red};
     },leanMode);
     console.log(name,leanMode,counts);
-    assert(counts.white>.93&&counts.blue>800&&!counts.red);
+    assert(counts.blue>800&&!counts.red);
+    if(name==='static118')assert(counts.white>.93&&counts.floor===0);
+    else assert(counts.white>.45&&counts.floor>.40&&counts.white+counts.floor>.93);
   }
 };
 try{
@@ -83,6 +86,7 @@ try{
   await page.click('#ballStop button[value="1"]');
   await page.click('#ballCount button[value="5"]');
   await page.click('#ballSize button[value="0"]');
+  await snap('freeMenu121');assert.match(await page.innerText('#drillRule'),/WASD/);
   await page.click('#start');await page.waitForFunction(()=>D.owned());
   await page.evaluate(()=>{D.freeze();const g=D.game;g.roundSeed=1234;g.reset(true);g.freeze=0;g.input.s=1;});
   await tick(256);await snap('stop118');
@@ -101,11 +105,50 @@ try{
     D.freeze();D.ui.render();D.paint();
     return [b.targets.length,b.r,g.stats.shots,g.stats.hits,b.badStop];
   });
-  assert.deepEqual(stop,[5,.34,2,1,1]);
+  assert.deepEqual(stop,[5,.34,2,1,0]);
+  await page.keyboard.down('w');await tick(310);
+  assert(await page.evaluate(()=>D.game.player.z<-.4&&document.querySelector('#keyW').classList.contains('on')));
+  await page.keyboard.up('w');await tick(800);
+  assert.equal(await page.innerText('#speedState'),'可点击');
+  await snap('freeStop121');
+  await tick(30000);
+  assert.match(await page.innerText('#duelResult'),/脱靶 1.*急停失误 0/);
   await page.evaluate(()=>D.pause());await page.waitForFunction(()=>!D.owned());
   await page.click('#toMenu');await page.reload();
   await page.waitForFunction(()=>window.D?.t>=4);
   assert.deepEqual(await page.evaluate(()=>[D.prefs.ballMode,D.prefs.ballStop,D.prefs.ballCount,D.prefs.ballSize]),[true,true,5,0]);
+  await page.click('#openLog');
+  assert.equal(await page.inputValue('#reportMode'),'brakeBall');
+  assert.equal(await page.inputValue('#ballFilter'),'5_0');
+  assert.match(await page.innerText('#logCells'),/场均得分\s*75/);
+  assert.match(await page.innerText('#logCells'),/停稳点击率\s*100%/);
+  assert.match(await page.innerText('#logCells'),/停稳命中率\s*50%/);
+  assert.match(await page.innerText('#weekBest'),/七天最佳 50%.*历史单日最佳 50%/);
+  assert(!/胜率/.test(await page.innerText('#logCells')));
+  assert.equal(await page.evaluate(()=>localStorage.getItem('akRush.actions.v1')),null);
+  for(const [width,height] of [[390,740],[768,480],[1280,720]]){
+    await page.setViewportSize({width,height});await page.waitForTimeout(240);
+    assert(await page.evaluate(()=>{
+      const panel=document.querySelector('.logPanel'),body=document.querySelector('.logBody');
+      return panel.scrollWidth<=panel.clientWidth+1&&body.scrollWidth<=body.clientWidth+1
+        &&body.clientHeight>90&&document.querySelector('#archiveInfo').getBoundingClientRect().bottom<=innerHeight+1;
+    }),'diary fit '+width);
+  }
+  await shot('archive119');
+  await page.selectOption('#ballFilter','1_2');assert(await page.isVisible('#emptyLog'));
+  await page.selectOption('#reportMode','staticBall');
+  assert.equal(await page.inputValue('#ballFilter'),'');
+  assert.match(await page.innerText('#logCells'),/场均得分\s*100/);
+  await page.evaluate(()=>{
+    const date=new Date();date.setDate(date.getDate()-8);
+    const key='akRush.days.v1.'+[date.getFullYear(),date.getMonth()+1,date.getDate()].map(x=>String(x).padStart(2,'0')).join('-');
+    localStorage.setItem(key,JSON.stringify({brakeBall_5_0:{rounds:1,ballRounds:1,ballClicks:3,ballHits:3,ballPeak:3,ballPoints:300,ballPace:6}}));
+  });
+  await page.selectOption('#reportMode','brakeBall');
+  assert.match(await page.innerText('#weekBest'),/七天最佳 50%.*历史单日最佳 100%/);
+  await page.selectOption('#reportMode','');assert(!await page.isVisible('#ballFilter'));
+  assert.match(await page.innerText('#reportTotal'),/^2 局/);
+  await page.click('#closeLog');
   await page.click('[data-drill="0"]');
   assert.equal(await page.innerText('#modelOrigin'),'自己');
   await page.click('#start');await page.waitForFunction(()=>D.owned());
@@ -113,6 +156,18 @@ try{
   assert(!await page.isVisible('#ballHud'));
   await page.keyboard.down('Tab');await page.waitForSelector('#sessionLegend');
   assert.match(await page.innerText('#sessionLegend'),/场均击杀/);
-  await page.keyboard.up('Tab');assert.deepEqual(errors,[]);
+  await page.keyboard.up('Tab');
+  // The native event bridge persists PBs immediately, and out-of-order
+  // messages cannot replace them with a worse value.
+  await page.addInitScript(()=>{window.webkit={messageHandlers:{akRush:{postMessage(){}}}}});
+  await page.reload();await page.waitForFunction(()=>typeof window.akHost==='function');
+  const scores=await page.evaluate(()=>{
+    for(const [i,v] of [[262,125],[262,50],[2,4.6],[2,6.4]]){
+      window.akHost('saveRound',{mode:'duel',m:{rounds:1},best:[i,v]});
+    }
+    const saved=JSON.parse(localStorage.getItem('akRush.warehouse.01'));
+    return [saved.best[262],saved.best[2]];
+  });
+  assert.deepEqual(scores,[125,4.6]);assert.deepEqual(errors,[]);
   console.log('PASS 10.18 browser');
 }finally{await browser.close()}

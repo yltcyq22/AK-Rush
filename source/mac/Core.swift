@@ -9,7 +9,7 @@ enum ArenaError:Error {
 }
 final class GameCore {
     let vm:JSContext
-    let mesh:JSValue,commands:JSValue,matrices:JSValue,ui:JSValue,channels:JSValue
+    let mesh:JSValue,indices:JSValue,commands:JSValue,matrices:JSValue,ui:JSValue,channels:JSValue
     var onSummary:((String)->Void)?
     private let packets:JSValue,motionBatch:JSValue
     private var motionData=[Double](repeating:0,count:768)
@@ -17,8 +17,8 @@ final class GameCore {
     private let render:JSValue,start:JSValue,send:JSValue,state:JSValue,clear:JSValue
     var draws=[UInt32](repeating:0,count:32)
     let matrixBytes:Int
-    let meshBytes:Int
-    private(set) var drawVertices=0
+    let meshBytes:Int,indexBytes:Int
+    private(set) var drawIndices=0
     let uiCapacity:Int
     private var failed=false
     private var measure=false
@@ -36,11 +36,12 @@ final class GameCore {
         let source=try String(contentsOf:root.appendingPathComponent("core.js"),encoding:.utf8)
         context.evaluateScript(source)
         guard context.exception==nil,let obj=context.objectForKeyedSubscript("core"),obj.isObject else{throw ArenaError.broken(context.exception?.toString() ?? "No core")}
-        mesh=obj.forProperty("mesh");commands=obj.forProperty("commands");matrices=obj.forProperty("mats");ui=obj.forProperty("ui");channels=obj.forProperty("channels")
+        mesh=obj.forProperty("mesh");indices=obj.forProperty("indices");commands=obj.forProperty("commands");matrices=obj.forProperty("mats");ui=obj.forProperty("ui");channels=obj.forProperty("channels")
         packets=obj.forProperty("packets");motionBatch=obj.forProperty("motionBatch")
         start=obj.forProperty("start");send=obj.forProperty("input");state=obj.forProperty("state")
         render=obj.forProperty("tick");clear=obj.forProperty("clearSounds")
         let ref=context.jsGlobalContextRef
+        indexBytes=JSObjectGetTypedArrayByteLength(ref,indices.jsValueRef,nil)
         meshBytes=JSObjectGetTypedArrayByteLength(ref,mesh.jsValueRef,nil)
         matrixBytes=JSObjectGetTypedArrayByteLength(ref,matrices.jsValueRef,nil)
         uiCapacity=JSObjectGetTypedArrayByteLength(ref,ui.jsValueRef,nil)
@@ -51,7 +52,7 @@ final class GameCore {
         }
         context.setObject(clock,forKeyedSubscript:"frameClock" as NSString)
         context.setObject(save,forKeyedSubscript:"pushSummary" as NSString)
-        guard JSObjectGetTypedArrayByteLength(ref,packets.jsValueRef,nil)==768*8,JSObjectGetTypedArrayByteLength(ref,commands.jsValueRef,nil)==128,meshBytes>0,meshBytes%84==0,matrixBytes>0,uiCapacity>=32768 else{throw ArenaError.broken("Unexpected geometry")}
+        guard JSObjectGetTypedArrayByteLength(ref,packets.jsValueRef,nil)==768*8,JSObjectGetTypedArrayByteLength(ref,commands.jsValueRef,nil)==128,meshBytes>0,meshBytes%28==0,indexBytes>0,indexBytes%12==0,matrixBytes>0,uiCapacity>=32768 else{throw ArenaError.broken("Unexpected geometry")}
         vm.exceptionHandler={ [weak self] _,error in
             self?.failed=true
             NSLog("AK RUSH game error: %@",error?.toString() ?? "unknown")
@@ -65,7 +66,7 @@ final class GameCore {
         measure=settings?["inputMeter"] as? Bool ?? false
         eventAt=0;submitMS=0
         let requested=Int(start.call(withArguments:[prefs,reset,newSession,time])?.toInt32() ?? 0)
-        drawVertices=requested>0 && requested<=meshBytes/28 && requested%3==0 ? requested : meshBytes/28
+        drawIndices=requested>0 && requested<=indexBytes/4 && requested%3==0 ? requested : indexBytes/4
     }
     // Batch the bridge crossing only. The JS loop replays every timestamp
     // and delta in order, including reversals during a scope transition.
@@ -109,7 +110,9 @@ final class GameCore {
         draws.withUnsafeMutableBytes{ ptr in ptr.baseAddress!.copyMemory(from:cmd,byteCount:128) }
         guard draws[0]>0 && draws[0]<=15 else{return 0}
         let bytes=Int(n)*32
-        guard bytes<=uiCapacity,copy(matrices,to:transforms.contents(),n:matrixBytes),copy(ui,to:overlay.contents(),n:bytes) else{return 0}
+        let matrixCount=Int(draws[31])
+        guard matrixCount>0,matrixCount<=matrixBytes,matrixCount%64==0,
+              bytes<=uiCapacity,copy(matrices,to:transforms.contents(),n:matrixCount),copy(ui,to:overlay.contents(),n:bytes) else{return 0}
         if let ptr=JSObjectGetTypedArrayBytesPtr(vm.jsGlobalContextRef,channels.jsValueRef,nil) {
             let f=ptr.assumingMemoryBound(to:Float.self)
             if f[0]>0 {

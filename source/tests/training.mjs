@@ -102,7 +102,7 @@ console.log('PASS identical retries, three strategies, two-sided head-only and s
   g.pinned=true;tick(g,4000);assert.equal(g.after,0);assert.equal(statRows(g).length,15);
   const fx=new FlatScene();fx.setLean(true);
   fx.shot(p,{},{});fx.update(p,g.bots,16/9,.016,1);
-  assert.equal(fx.mark,0);assert(fx.m[1].every(x=>x===0));assert(fx.m[105].every(x=>x===0));
+  assert.equal(fx.mark,0);assert(fx.m[1].every(x=>x===0));assert(fx.m[125].every(x=>x===0));
   fx.setLean(false);fx.update(p,g.bots,16/9,.016,1);assert(fx.m[1].some(x=>x!==0));
 }
 const meter=new FrameMeter();
@@ -142,8 +142,8 @@ console.log('PASS automatic countdown retry, reject 1ms tap followed by coasting
   assert(m.leanCount>0&&m.leanCount%3===0&&m.leanCount<m.length/7);
   let terrain=0;
   for(let k=0;k<m.length;k+=21){
-    const slot=m[k+6],actor=slot>0&&slot<101?(slot-1)%20:-1;
-    const fx=actor===0||actor===17||slot===105||slot>=115;
+    const slot=m[k+6],actor=slot>0&&slot<121?(slot-1)%20:-1;
+    const fx=actor===0||actor===17||slot===125||slot>=135;
     if(k<m.leanCount*7)assert(!fx);
     else if(slot===0)terrain++;else assert(fx);
   }
