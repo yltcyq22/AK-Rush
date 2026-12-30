@@ -84,7 +84,12 @@ for(const count of [4,5,6]){
   g.input.jump=true;tick(g,2);assert(!d.note&&p.hp===100);
   g.input.jump=false;tick(g,800);g.input.s=d.side;tick(g,910);g.input.s=0;
   tick(g,15000);
-  assert.deepEqual(g.bots.map(b=>[b.x,b.z]),marks);assert(g.ended&&g.death&&g.stats.taken>=100);
+  for(const [i,b] of g.bots.entries()){
+    assert.equal(b.z,marks[i][1]);
+    if(b.strafe)assert(b.x>=b.strafe.lo&&b.x<=b.strafe.hi);
+    else assert.equal(b.x,marks[i][0]);
+  }
+  assert(g.ended&&g.death&&g.stats.taken>=100);
   assert.equal(g.death.enemy,g.lastEnemy.name);assert(g.tape.ready);
   assert(resultNotes(g).join('').includes(g.lastEnemy.name));
   g.tape.key(g,'KeyK');assert.equal(g.tape.frame().camera.id,g.lastEnemy.id);
@@ -107,8 +112,8 @@ function encounter(level,practice){
     if(key==='hit'&&b.id)assert(amount>=25&&amount<=111,amount);
   },0);
   g.configure({practice,level,count:3,prep:0,behavior:2});g.reset();
-  const p=g.player,b=g.bots[0];
-  for(const other of g.bots.slice(1))other.hidden=true;
+  const p=g.player,b=practice?g.bots.find(b=>b.stance==='stand'):g.bots[0];
+  for(const other of g.bots)if(other!==b)other.hidden=true;
   const x=6.35;
   Object.assign(p,{x,z:10,yaw:0,pitch:0});Object.assign(b,{x,z:5,yaw:Math.PI,pitch:0});
   if(practice)p.half=b.half=1;
@@ -124,7 +129,7 @@ function encounter(level,practice){
     assert.equal(report.preaim[2],'fight');
     assert.match(recommend([report,report,report]).focus,/对枪落败/);
     assert(g.rewind()&&g.retrying&&g.drill.single);
-    assert.equal(g.player.hp,100);assert.equal(g.bots[0].hp,100);
+    assert.equal(g.player.hp,100);assert.equal(g.bots[b.id-1].hp,100);
   }
   return events;
 }
@@ -136,7 +141,7 @@ const firstShots=[0,1,2].map(level=>{
 assert(firstShots[0]>firstShots[1]&&firstShots[1]>firstShots[2]);
 console.log('PASS 10.22 identical guard shots, movement and damage vs holding duel, first shot ms',firstShots);
 {
-  const g=start(0),p=g.player,b=g.bots[0],d=g.drill;
+  const g=start(0),p=g.player,b=g.bots.find(b=>b.stance==='stand'),d=g.drill;
   p.half=b.half=1;Object.assign(p,{x:6.35,z:10,yaw:0,pitch:0,hp:63});
   Object.assign(b,{x:6.35,z:5,yaw:Math.PI});
   g.rng=()=>0;

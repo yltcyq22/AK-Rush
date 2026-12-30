@@ -638,9 +638,12 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
                                   let d=g["drill"] as? [String:Any],g["run"] as? Int==3,(d["spots"] as? [Any])?.count==12,(g["bots"] as? [Any])?.count==6,
                                   g["level"] as? Int==0,g["ended"] as? Bool==false,
                                   let player=g["player"] as? [String:Any],player["ground"] as? Bool==false,
-                                  let bot=(g["bots"] as? [[String:Any]])?.first,bot["hp"] as? Int==100,
+                                  let team=g["bots"] as? [[String:Any]],
+                                  Set(team.compactMap{$0["stance"] as? String}) == Set(["stand","crouch","ad"]),
+                                  team.allSatisfy({($0["hp"] as? Int)==100 && ($0["duck"] as? Double)==(($0["stance"] as? String)=="crouch" ? 1.0:0.0)}),
+                                  team.contains(where:{$0["strafe"] is [String:Any]}),
                                   let stats=g["stats"] as? [String:Any],stats["taken"] as? Int==0 else{exit(92)}
-                            print("PASS Metal preaim difficulty, live guard and nonlethal jump")
+                            print("PASS Metal preaim difficulty, stand, crouch, AD and nonlethal jump")
                             exit(0)
                         }
                     }

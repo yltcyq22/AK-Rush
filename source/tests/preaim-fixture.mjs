@@ -6,7 +6,8 @@ export function loseDuel(g=globalThis.D.game){
   for(const other of g.bots)if(other!==b)other.ai.wake=Infinity;
   const x=6.35*d.side;
   Object.assign(p,{x,z:10*d.leg,yaw:d.leg===1?0:Math.PI,vx:0,vz:0});
-  Object.assign(b,{x,z:5*d.leg,yaw:d.leg===1?Math.PI:0});
+  // This fixture relocates a stationary shooter away from the generated lane.
+  Object.assign(b,{x,z:5*d.leg,yaw:d.leg===1?Math.PI:0,stance:"stand",strafe:null,lowHold:false,duck:0,vx:0,vz:0});
   g.aiRandom=()=>.25;g.botRandom=()=>0;
   g.input.s=g.input.f=0;g.input.shoot=g.input.jump=false;
   for(let j=0;j<12000&&!g.ended;j++)g.step();

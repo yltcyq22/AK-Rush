@@ -1,5 +1,5 @@
-import {R,X,Z,cover,isFree,dist,canSee} from './arena.js';
-import {speed,steady,eye} from './physics.js';
+import {R,X,Z,U,clamp,cover,circleBox,isFree,dist,canSee,pathFree,randomStream} from './arena.js';
+import {speed,steady,eye,move,STEP} from './physics.js';
 
 // Fold the return leg onto the outbound one for rules and distance checks.
 // A sector is a continuous walkable area, not a list of preferred angles.
@@ -18,10 +18,10 @@ const approaches=Array.from({length:12},(_,i)=>{
   const a=i*Math.PI/6;
   return {x:1.15*Math.cos(a),z:1.15*Math.sin(a)};
 });
-function protectedEntry(origin,q){
+function protectedEntry(origin,q,pad=.27){
   for(const delta of approaches){
     const p={x:origin.x+delta.x,z:origin.z+delta.z};
-    for(const x of [-.27,.27])for(const z of [-.27,.27]){
+    for(const x of [-pad,pad])for(const z of [-.27,.27]){
       if(canSee(p,1.63,{x:q.x+x,z:q.z+z},1.63))return false;
     }
   }
@@ -38,28 +38,125 @@ function accessible(q,side){
   }
   return false;
 }
-// Work in coordinates relative to the start of this leg. A returning
-// player faces the opposite way, so the same restrictions apply to both.
-export function layout(rng,side,leg,n){
+// A lateral hold never advances down the lane. The widest pair of sweeps
+// still leaves 1.85 - 2*.48 m between centres, more than two body radii.
+function lateralSpace(q,origin,side){
+  if(!protectedEntry(origin,q,.35))return null;
+  let lo=q.x,hi=q.x;
+  for(const sign of [-1,1]){
+    for(let j=1;j<=3;j++){
+      const v={x:q.x+sign*.16*j,z:q.z};
+      const nearest={x:clamp(origin.x,Math.min(q.x,v.x),Math.max(q.x,v.x)),z:q.z};
+      if(v.x*side<R||dist(origin,nearest)<7||!isFree(v.x,v.z,R)||
+         !pathFree(q,v,R)||!protectedEntry(origin,v,.35)||!accessible(v,side))break;
+      if(sign<0)lo=v.x;else hi=v.x;
+    }
+  }
+  return hi-lo>=.4799?{lo,hi}:null;
+}
+function roles(rng,n){
+  const bag=['stand','crouch','ad'];
+  while(bag.length<n)bag.push(bag[Math.floor(rng()*3)]);
+  for(let i=bag.length-1;i>0;i--){
+    const j=Math.floor(rng()*(i+1));
+    [bag[i],bag[j]]=[bag[j],bag[i]];
+  }
+  return bag;
+}
+// Prefer a new sightline without assigning anyone to a fixed sector.
+function weight(q,marks,leg){
+  const lane=v=>Math.min(2,Math.floor(Math.abs(v.x)/4.1));
+  const depth=v=>v.z*leg>0?0:v.z*leg>-8?1:2;
+  const edge=cover.some(b=>circleBox(q.x,q.z,.85,b));
+  return (marks.some(m=>lane(m)===lane(q))?1:3.6)*
+    (marks.some(m=>depth(m)===depth(q))?1:2.5)*
+    (edge?2:1)*(depth(q)===0?2.6:1);
+}
+// Old challenge codes keep their exact sequence of draws and standing holds.
+export function layout(rng,side,leg,n,classic=false){
   const origin=mark(side,leg,spawnX,endZ),marks=[];
-  const valid=q=>q.z*leg<endZ-entryRadius-R && q.x*side>=R &&
-    dist(origin,q)>=7 && isFree(q.x,q.z,R) &&
-    marks.every(m=>dist(q,m)>=1.85) &&
-    !canSee(origin,1.63,q,1.63) && protectedEntry(origin,q) && accessible(q,side);
-  // All skill levels sample the same continuous floor, without quotas.
-  // Mirror only the draw space. Test against the actual asymmetric hulls.
-  const far=-Z+R,near=endZ-entryRadius-R;
-  const take=(u,v)=>{
+  const far=-Z+R,near=endZ-entryRadius-R,bag=classic?null:roles(rng,n);
+  const draw=(u,v,stance)=>{
     const q=mark(side,leg,R+(X-2*R)*u,far+(near-far)*v);
-    if(valid(q))marks.push({...q,kind:'free'});
+    if(q.z*leg>=near||q.x*side<R||dist(origin,q)<7||!isFree(q.x,q.z,R)||
+       marks.some(m=>dist(q,m)<1.85)||canSee(origin,1.63,q,1.63)||
+       !protectedEntry(origin,q)||!accessible(q,side))return;
+    if(stance==='ad'){
+      q.rail=lateralSpace(q,origin,side);
+      if(!q.rail)return;
+    }
+    q.kind='free';
+    if(!classic)q.stance=stance;
+    return q;
   };
-  for(let i=0;i<512&&marks.length<n;i++)take(rng(),rng());
-  // Bounded deterministic recovery even with a pathological RNG.
-  if(marks.length<n){
-    for(let i=0;i<2048&&marks.length<n;i++)take((i*.61803398875)%1,(i*.41421356237)%1);
+  let tries=0;
+  while(marks.length<n){
+    const stance=bag?.[marks.length];
+    let best,total=0,valid=0;
+    // Draw continuous positions, then choose among a small random sample.
+    // Every valid spot retains a chance, including open floor and corners.
+    while(tries<512&&valid<(classic?1:4)){
+      tries++;
+      const q=draw(rng(),rng(),stance);
+      if(!q)continue;
+      valid++;
+      if(classic){best=q;break}
+      const w=weight(q,marks,leg);
+      total+=w;
+      if(rng()*total<w)best=q;
+    }
+    if(!best)break;
+    marks.push(best);
+  }
+  for(let i=0;i<2048&&marks.length<n;i++){
+    const q=draw((i*.61803398875)%1,(i*.41421356237)%1,bag?.[marks.length]);
+    if(q)marks.push(q);
   }
   if(marks.length!==n)throw Error('Insufficient safe guard locations');
+  for(const q of marks)if(q.rail){
+    // Keep at least 48 cm of travel. Vary the two turn points separately.
+    const s=q.rail;
+    s.lo+=clamp(s.hi-s.lo-.48,0,Math.min(q.x-s.lo,.16))*rng();
+    s.hi-=clamp(s.hi-s.lo-.48,0,Math.min(s.hi-q.x,.16))*rng();
+    s.seed=Math.floor(rng()*4294967296);
+  }
   return marks;
+}
+function postGuard(g,q,side,leg,i){
+  const b=g.makeGuard(q,side,leg,i);
+  b.stance=q.stance||'stand';
+  if(b.stance==='crouch'){b.lowHold=true;b.duck=1}
+  if(q.rail){
+    // Keep the saved route immutable. Each defender has a private stream
+    // so turning a corner cannot change a teammate's rhythm or aim rolls.
+    const {lo,hi,seed}=q.rail,rng=randomStream(seed);
+    const dir=b.x-lo<.15?1:hi-b.x<.15?-1:rng()<.5?-1:1;
+    b.strafe={lo,hi,dir,rng,rest:Math.floor(rng()*280),pace:.87+.13*rng()};
+  }
+  return b;
+}
+// Drive the regular ground movement and weapon accuracy code. Brake ahead
+// of each burst and stay planted until its last shot. No movement on Z.
+export function strafeGuard(g,b,visible){
+  const s=b.strafe,v=b.vx;
+  const fireSoon=visible&&!b.reload&&(b.ai.shots>0||b.ai.ready-g.clock<.125);
+  const blocked=Math.abs(g.player.z-b.z)<2*R+.06&&
+    Math.abs(g.player.x-b.x)<2*R+.06&&(g.player.x-b.x)*s.dir>0;
+  const left=s.dir>0?s.hi-b.x:b.x-s.lo;
+  const braking=v*s.dir>0&&left<=U*v*v/(2*1450);
+  let dx=s.dir;
+  if(s.rest>0||fireSoon||blocked||braking){
+    if(s.rest>0)s.rest--;
+    dx=Math.abs(v)>2?-Math.sign(v):0;
+  }
+  b.pace=(.64+.13*g.level)*s.pace;
+  move(b,dx,0,false,false,false,STEP,g.movementEvent);
+  if((s.dir>0?b.x>=s.hi:b.x<=s.lo)||(braking&&Math.abs(b.vx)<3)){
+    b.x=clamp(b.x,s.lo,s.hi);
+    b.vx=0;s.dir*=-1;
+    s.rest=Math.round((60+s.rng()*190)*(1.12-g.level*.19));
+    s.pace=.79+.21*s.rng();
+  }
 }
 export function startCourse(g,rng){
   const d=g.drill,p=g.player;
@@ -69,14 +166,17 @@ export function startCourse(g,rng){
   if(g.segment){
     const saved=g.segment;g.segment=null;g.retrying=d.single=true;
     d.home=saved.home;d.spots=saved.spots;leg=saved.leg;d.total=g.count;
-  }else d.spots=[...layout(rng,d.home,1,g.count),...layout(rng,-d.home,-1,g.count)];
+  }else{
+    const classic=!!g.exercise?.current?.opts?.classicCourse;
+    d.spots=[...layout(rng,d.home,1,g.count,classic),...layout(rng,-d.home,-1,g.count,classic)];
+  }
   Object.assign(p,{...mark(d.home*leg,leg,spawnX,endZ),yaw:leg===1?0:Math.PI,pitch:0});
   g.origin={x:p.x,z:p.z};
   // Create both teams once. The divider isolates the unused side from
   // drawing, bullet traces, damage, collisions, and the replay ring.
   g.guards=[1,-1].map(l=>{
     const start=l===1?0:g.count,side=d.home*l;
-    return d.spots.slice(start,start+g.count).map((q,i)=>g.makeGuard(q,side,l,i));
+    return d.spots.slice(start,start+g.count).map((q,i)=>postGuard(g,q,side,l,i));
   });
   enter(g,leg);
 }
@@ -199,7 +299,8 @@ export function courseReview(g){
   if(death){
     const b=g.lastEnemy;
     const zone={head:'头部',chest:'胸部',gut:'腹部',stomach:'腹部',legs:'腿部',leg:'腿部',arm:'手臂'}[death.zone]||'身体';
-    notes.push(legName(d)+' · '+d.area+'  /  '+b.name+' · '+death.meters+' m');
+    const style=b.stance==='ad'?'AD 架枪':b.stance==='crouch'?'蹲架':'站架';
+    notes.push(legName(d)+' · '+d.area+'  /  '+b.name+' · '+style+' · '+death.meters+' m');
     notes.push('致命一枪 · '+zone+'  −'+death.final+' HP  /  对手剩余 '+b.hp+' HP');
     if(death.attackers>1||d.threats>1)notes.push('近 2 秒受击来源 '+death.attackers+' 人  ·  阵亡时暴露给 '+d.threats+' 人');
     const reaction=death.prefire?'预开枪':death.sameTick?'同刻开火':death.reaction==null?'':'首枪 '+death.reaction+' ms';

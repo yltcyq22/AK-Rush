@@ -10,9 +10,19 @@
 
 ## 中文完整说明
 
-# AK RUSH · 01 号仓库 · 10.27.2 版
+# AK RUSH · 01 号仓库 · 10.28 版
 
 主界面顶部切换「对枪训练」「专项训练」「背闪训练」和「点球训练」。常规对枪可选 3、4 或 5 名机器人，默认 5 名。敌人使用 AK。主武器可选 AK-47 或 AWP，副武器可选沙鹰或 USP-S。难度有热身、标准、挑战三档。暂停时改选其中一项将开启新回合。最快清场时间按武器、人数、难度、打法和仅爆头开关分别保存。
+
+## 10.28 预瞄训练新增三种架法
+
+打开「专项训练 → 预瞄」，每侧可选 4、5 或 6 人。热身、标准、挑战三档都会混合站架、蹲架和原地 AD，每侧三种架法至少各一人，余下名额随机分配。
+
+- 站架守常规头线。蹲架从开局就降低身位，头部命中位置同步下移。AD 守卫在原点两侧各最多横移 48 厘米，方向、步幅和停顿各自随机，先急停再开枪。档位越高，横移越快、停顿越短。
+- 路中、箱缝、贴箱、远角都可能遇敌。新布局更常覆盖不同纵深和左右枪线。两侧开局一次布好，换边前另一侧不动，已清区域不补人。出生区和换边入口都有掩体保护。
+- 菜单沙盘只作示意。较矮的红色棋子表示蹲架，带左右箭头的表示 AD。阵亡复盘会标出击杀你的对手采用了哪种架法。
+- 按 B 重练阵亡一侧，按 Y 重练整组。两者都会复用点位、架法和初始横移节奏，交火时机仍随你的走位变化。普通预瞄按 T 换新组。同组循环会保留布局，无限训练清完往返才换组。
+- 10.28 创建的预瞄挑战码会复现新版布局。10.27.2 的旧预瞄挑战码仍沿用当时的站位和站架规则。
 
 ## 10.27.2 落地与开火提示修复
 
@@ -617,15 +627,17 @@ The current version's feel is closer to VALORANT.
 Project-owned code is licensed under [PolyForm Noncommercial License 1.0.0](LICENSE.md). Third-party components have their own licenses; see [Third-party.txt](Third-party.txt).
 
 
-## Warehouse 01 · v10.27.2
+## Warehouse 01 · v10.28
 
-[Download this release](https://github.com/yltcyq22/AK-Rush/releases/tag/v10.27.2)
+[Download this release](https://github.com/yltcyq22/AK-Rush/releases/tag/v10.28)
 
 Open the standalone HTML in a desktop browser, launch the Apple Silicon app on macOS, or extract the entire Windows archive and run `AK Rush.exe`. Choose x64 for Intel or AMD and arm64 for Windows on Arm.
 
 Use WASD to move and the mouse to aim. Left-click to shoot. Press T for a new setup, Y to repeat the same seed, Tab for statistics and Esc to pause.
 
 ### Changes since 10.11.1
+
+- [**10.28**](https://github.com/yltcyq22/AK-Rush/releases/tag/v10.28) Three pre-aim stances
 
 - [**10.27.2**](https://github.com/yltcyq22/AK-Rush/releases/tag/v10.27.2) Landing and firing feedback
 

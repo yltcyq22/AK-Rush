@@ -161,7 +161,7 @@ function render(canvas,state,rotation,plan){
       line([...rim,rim[0]],'#b6c5d973',.044);
     }
   }
-  function token(x,z,palette,flash){
+  function token(x,z,palette,flash,stance){
     const [u,v]=pt(x,z);
     const [hi,lit,mid,dark]=palette,player=palette===blue;
     const k=player?1.08:flash?.86:.94;
@@ -174,7 +174,14 @@ function render(canvas,state,rotation,plan){
     oval(0,0,1.01,tilt*1.01,'#f9fbff');unshade();
     oval(0,0,.91,tilt*.91,lit+'36',lit,.088);
     const r=.705;
-    const h=soft(1.65,.18,plan);
+    const h=soft(stance==='crouch'?1.02:1.65,.18,plan);
+    if(stance==='ad'){
+      for(const side of [-1,1]){
+        const chevron=[[1.17*side,-h-.36],[1.56*side,-h],[1.17*side,-h+.36]];
+        line(chevron,'#ffffffde',.33);
+        line(chevron,mid,.18);
+      }
+    }
     const body=grad([-.73,-1,.7,-.68],[hi,lit,mid,dark]);
     if(!flash){
       ctx.beginPath();ctx.roundRect(-.63,-h,.63*2,h+.12,.55);ink(body,dark+'3d',.04);
@@ -193,13 +200,13 @@ function render(canvas,state,rotation,plan){
     }
     ctx.restore();
   }
-  for(const [x,z] of dots)pieces.push({x,z,d:depth(x,z),palette:half?orange:red});
+  for(const [x,z,stance] of dots)pieces.push({x,z,stance,d:depth(x,z),palette:half?orange:red});
   if(kind===11)pieces.push({x:7.02,z:14.6,d:depth(7.02,14.6),palette:blue});
   pieces.push({x:hx,z:hz,d:depth(hx,hz),palette:blue});
   pieces.sort((l,r)=>l.d-r.d);
   for(const q of pieces){
     ctx.globalAlpha=half&&q.b&&q.b.x*half<0?.45:1;
-    if(q.b)block(q.b);else token(q.x,q.z,q.palette,q.palette===orange);
+    if(q.b)block(q.b);else token(q.x,q.z,q.palette,q.palette===orange,q.stance);
   }
   ctx.globalAlpha=1;
 }
@@ -254,7 +261,7 @@ export function createModel(){
       if(key===last)return;
       // Use a separate seed. The diagram must never reveal live guards.
       const demo=randomStream(1007);
-      const sample=course?[1,-1].flatMap(l=>layout(demo,l,l,count).map(q=>[q.x,q.z])):null;
+      const sample=course?[1,-1].flatMap(l=>layout(demo,l,l,count).map(q=>[q.x,q.z,q.stance])):null;
       state={kind,half,count,balls,sample,size:p.ballSize,stop:p.ballStop};last=key;
       document.getElementById('modelOrigin').textContent=balls?(p.ballStop?'移动区':'站位'):'自己';
       if(balls){

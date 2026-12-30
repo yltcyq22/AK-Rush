@@ -54,12 +54,16 @@ try{
   await page.evaluate(()=>{
     D.freeze();const g=D.game;g.reset();g.freeze=0;
     const p=g.player,b=g.bots[0],d=g.drill;
-    Object.assign(p,{x:d.side*6.35,z:10.97,yaw:0,pitch:0});
-    Object.assign(b,{x:d.side*6.35,z:6});
-    for(const [i,q] of g.bots.entries())if(i)Object.assign(q,{x:d.side*(4+i*1.06),z:1});
-    const saved=g.bots.slice(1).map(q=>[q.x,q.z]);
+    Object.assign(p,{x:d.side*6.35,z:10.97,yaw:0,pitch:Math.atan2(-.46*b.duck,4.97)});
+    Object.assign(b,{x:d.side*6.35,z:6,yaw:Math.PI});
+    // Leave a clear lane behind the head so a penetrating round cannot hit a second guard.
+    for(const [i,q] of g.bots.entries())if(i){
+      Object.assign(q,{x:d.side*[0,4.21,5.35,7.35,8.49,9.63][i],z:1});
+      if(q.strafe)Object.assign(q.strafe,{lo:q.x-.48,hi:q.x+.48});
+    }
+    const saved=g.bots.slice(1).map(q=>({q,x:q.x,z:q.z}));
     g.rng=()=>0;g.triggerDown();g.input.shoot=false;g.step();
-    if(d.left!==5||g.stats.kills!==1||b.hp!==0||JSON.stringify(saved)!==JSON.stringify(g.bots.slice(1).map(q=>[q.x,q.z])))throw Error('guard replaced');
+    if(d.left!==5||g.stats.kills!==1||b.hp!==0||saved.some(({q,x,z},i)=>g.bots[i+1]!==q||q.hp!==100||q.z!==z||Math.abs(q.x-x)>(q.strafe ? .006 : 0)))throw Error('guard replaced');
     D.ui.render();D.paint();
   });
   assert(await page.isVisible('#routeCard'));assert.match(await page.innerText('#drillHint'),/剩余 5/);

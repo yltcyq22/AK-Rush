@@ -300,7 +300,7 @@ export class UI{
     $('front').classList.toggle('loop',loop);
     see('loopBtn',loop||p.flashMode);
     $('loopBtn').setAttribute('aria-pressed',String(!!loop));
-    put('opponentInfo',p.ballMode?(run===3?'不限时':'30 秒')+'  /  '+p.ballCount+' 个'+sizeNames[p.ballSize]+'球':p.practice===2?'每侧 '+p.preaimCount+' 人 · 原地架枪':loop?'每组五闪':p.practice&&p.practice<6?'目标不还击':'对手持 AK');
+    put('opponentInfo',p.ballMode?(run===3?'不限时':'30 秒')+'  /  '+p.ballCount+' 个'+sizeNames[p.ballSize]+'球':p.practice===2?'每侧 '+p.preaimCount+' 人 · 三种架法':loop?'每组五闪':p.practice&&p.practice<6?'目标不还击':'对手持 AK');
     $('prep').value=p.prep;this.match.splitTiming=p.frameGraph;
     const fixed=p.practice===4||this.match.burst;
     see('variant',p.flashMode||p.practice===1);
@@ -347,7 +347,7 @@ export class UI{
     }
     if(p.practice===2){
       put('briefTitle','全场随机预瞄');
-      put('drillRule','每侧全场随机布防，出生点受保护。'+(run===2?'同组循环保留站位，T 换组。':run===3?'击杀回复 25 HP，清完两侧换组。':p.noGuide?'无提示清点，B 重练，T 换组。':'清完本侧换边，B 重练，T 换组。'));
+      put('drillRule','全场随机站架、蹲架和原地 AD，出生点受保护。'+(run===2?'同组循环保留站位，T 换组。':run===3?'击杀回复 25 HP，清完两侧换组。':p.noGuide?'无提示清点，B 重练，T 换组。':'清完本侧换边，B 重练，T 换组。'));
     }
     $('tracers').disabled=p.leanMode;
     $('tracers').closest('label').classList.toggle('inactive',p.leanMode);

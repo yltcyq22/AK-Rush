@@ -7,7 +7,7 @@ import {ballIndex,ballOptions,startBalls,shootBall,stepBalls} from './balls.js';
 import {nextBlock} from './plan.js';
 import {randomStream,angle,wrap,dist,hypot,clamp,canSee,isFree,pathFree,entries,searchSpots,findPath,spawn,starts,opponents,MAX,R,U,FIRST_EDGE,FIRST_FACE,OUTER} from './arena.js';
 import {beginBrake,initRound,sideStep,resolveStop,scoreBrake,intended,trackFlick,flickShot} from './analysis.js';
-import {guardSight,courseFire,guardDown,courseDamage,reviewCourseDeath} from './course.js';
+import {guardSight,strafeGuard,courseFire,guardDown,courseDamage,reviewCourseDeath} from './course.js';
 import {ReplayTape} from './replay.js';
 import {History,contactLead,lostContact,checkPreaim,startPractice,updatePractice,practiceHit,requestTrade,describeDeath,aimError,practiceNames} from './practice.js';
 import {SprayReview,transferRecord} from './training.js';
@@ -760,7 +760,7 @@ export class Match {
         if(this.ended)break;
       }
       if(stamp)this.aiCost=(this.aiCost||0)+this.stamp()-stamp;
-      // Only the player moves between fixed guards on a pre-aim route.
+      // Pre-aim guards have non-overlapping sweeps. Resolve the player only.
       if(this.practice!==5)separate(this.actors,this.practice===2||this.practice>=6);
       if(p.weapon!=='knife'&&!p.mag&&!p.reserve&&p.idle>1.48&&!this.ended){
         const side=p.weapon!==p.secondary,next=p.holster[side?p.secondary:p.primary];
@@ -960,7 +960,9 @@ export class Match {
         duck=a.duck&&canSee(b,b.y+1.15,p,eye(p));
       }
      }else if(hold){if(this.practice===12&&noiseAge<.26)b.yaw+=clamp(wrap(angle(b,p)-b.yaw),-.00696,.00696);
-      a.contact=false;a.shots=0;return}
+      a.contact=false;a.shots=0;
+      if(b.strafe)strafeGuard(this,b,false);
+      return}
     else{
       if(a.contact){
         a.contact=false;a.shots=0;a.plan=[];a.replan=0;a.duck=false;
@@ -1019,7 +1021,8 @@ export class Match {
     const approach=((p.x-b.x)*dx+(p.z-b.z)*dz)/(Math.max(.1,d)*Math.max(.01,hypot(dx,dz)));
     const advancing=!visible&&approach>.54&&Math.abs(dz)>.51;
     b.pace=advancing&&!push?(a.trade?.84:d<9?.48:.68):1;
-    move(b,dx,dz,false,duck,false,dt,this.movementEvent);
+    if(b.strafe)strafeGuard(this,b,true);
+    else move(b,dx,dz,false,duck,false,dt,this.movementEvent);
     if(visible&&t>=a.ready&&b.cool<=0&&steady(b)&&!b.reload&&Math.abs(da)<.047&&canSee(b,eye(b),p,eye(p))){
       if(!a.shots)a.shots=1+Math.floor(rng()*k.burst);
       this.shoot(b,oldCool>0?dt-oldCool:0);a.shots--;

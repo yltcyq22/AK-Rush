@@ -26,24 +26,25 @@ export function encode(g){
   const stopDir=g.stopSide===-1?1:g.stopSide===1?2:0;
   const values=[p,g.duelType||0,g.level??1,p===2?g.count-4:p===1?stopDir:!p&&!g.duelType&&!g.flashMode?g.count-3:0,g.behavior||0,
     (g.sideOverride||0)+1,(g.skipStart??-1)+1,+!!g.central,+(g.primary==='awp'),+!!g.headOnly,+!!g.infinite,
-    +!!g.burst,+!!g.flashMode,+(g.flashSide===-1),+!!g.flashRandom,+!!g.advanced,+(g.secondary==='usp'),+!!g.startPistol];
+    +!!g.burst,+!!g.flashMode,+(g.flashSide===-1),+!!g.flashRandom,+!!g.advanced,+(g.secondary==='usp'),+!!g.startPistol,+(p===2&&!g.exercise?.current?.opts?.classicCourse)];
   const word=values.reduceRight((v,x,i)=>v*bases[i]+x,0);
   const body=['R1',b36(g.roundSeed>>>0),b36(word),...(p===12?g.layout.map(slot):[])].join('-');
   return body+'-'+check(body);
 }
-const bases=[13,3,3,3,3,3,7,2,2,2,2,2,2,2,2,2,2,2];
+const bases=[13,3,3,3,3,3,7,2,2,2,2,2,2,2,2,2,2,2,2];
 export function decode(raw){
   if(typeof raw!=='string'||raw.length>80)return null;
   const code=raw.trim().toUpperCase(),bits=code.split('-'),sum=bits.pop();
   if(bits.length<3||bits[0]!=='R1'||sum!==check(bits.join('-'))||!bits.every(v=>/^[A-Z0-9]{1,7}$/.test(v)))return null;
   const seed=parseInt(bits[1],36);
   let word=parseInt(bits[2],36);
-  const [practice,duelType,level,num,behavior,side,skip,central,awp,head,infinite,burst,flash,half,random,advanced,usp,startPistol]=bases.map(b=>{const x=word%b;word=Math.floor(word/b);return x});
+  const [practice,duelType,level,num,behavior,side,skip,central,awp,head,infinite,burst,flash,half,random,advanced,usp,startPistol,mixedCourse]=bases.map(b=>{const x=word%b;word=Math.floor(word/b);return x});
   const layout=bits.slice(3).map(v=>position(parseInt(v,36)));
-  if(word||seed>0xffffffff||practice===5||practice&&flash||(practice||flash)&&duelType||
+  if(word||mixedCourse&&practice!==2||seed>0xffffffff||practice===5||practice&&flash||(practice||flash)&&duelType||
     (practice===12?!validLayout(layout):layout.length))return null;
   const opts={practice,duelType,layout,stopSide:practice===1&&num?(num===1?-1:1):0,level,behavior,count:3+num,preaimCount:4+num,primary:awp?'awp':'ak',secondary:usp?'usp':'deagle',startPistol:!!startPistol,
     headOnly:!!head,infinite:!!infinite,stopBurst:!!burst,flashMode:!!flash,flashSide:half?-1:1,flashRandom:!!random,advancedFlash:!!advanced};
+  if(practice===2&&!mixedCourse)opts.classicCourse=true;
   return {opts,start:{roundSeed:seed,skipStart:skip-1,central:!!central,sideOverride:side-1}};
 }
 export function daily(date=new Date()){
