@@ -1,3 +1,4 @@
+import {drillCount,survivalLevel} from './drillOptions.js';
 import {prepareCoach} from './adaptive.js';
 import {positionMixed} from './mixed.js';
 import {resetGhost,finishGhost} from './ghost.js';
@@ -14,7 +15,7 @@ import {guardSight,strafeGuard,courseCheckpoint,courseFire,guardDown,courseDamag
 import {ReplayTape} from './replay.js';
 import {History,contactLead,lostContact,checkPreaim,startPractice,updatePractice,practiceShot,requestTrade,describeDeath,aimError,practiceNames} from './practice.js';
 import {SprayReview,transferRecord} from './training.js';
-import {checkLock,flashOpacity,makeDrill,drillStart,updateDrill,patrols} from './flash.js';
+import {flashHistory,checkLock,flashOpacity,makeDrill,drillStart,updateDrill,patrols} from './flash.js';
 import {zoomScale,focusStep,setScope,person,STEP,fire,reload,move,brake,updateGun,updateHitFeedback,speed,separate,steady,speedLimit,overLimit,eye,trace,traceBullet,damage,guns,equip,SLASH} from './physics.js';
 export const FREEZE_TICKS=Math.round(3/STEP);
 export const difficulties=[
@@ -68,15 +69,18 @@ export class Match {
     const side=options.flashSide===-1?-1:1,random=!!options.flashRandom;
     const guards=[4,5,6].includes(options.preaimCount)?options.preaimCount:4;
     const goal=practice===5?placementGoal(options.placementGoal):0;
-    const count=aim||loop?0:special===2?3:practice===12?this.layout.length:practice===10||practice===11?1:practice>=7?2:practice===5?placementCount(options.placementCount):practice===2?guards:practice===3?4:practice||drill?1:[3,4,5].includes(options.count)?options.count:5;
-    const level=[0,1,2].includes(options.level)?options.level:1;
+    const classicFlash=drill&&!!options.classicFlash;
+    const flashFive=drill&&!loop&&!classicFlash&&!options.mixedStart;
+    const count=aim||loop?0:flashFive?5:special===2?3:practice===12?this.layout.length:practice===11?1:practice>=7?drillCount(options):practice===5?placementCount(options.placementCount):practice===2?guards:practice===3?4:practice||drill?1:[3,4,5].includes(options.count)?options.count:5;
+    const level=special===2?0:[0,1,2].includes(options.level)?options.level:1;
     const behavior=drill||practice||special?0:[1,2].includes(options.behavior)?options.behavior:0;
     const headOnly=!special&&!aim&&!!options.headOnly;
     const run=special===2||practice===12?0:seriesMode(options);
-    const changed=this.duelType!==special||this.goal!==goal||this.run!==run||ballChange||!!this.loopFlash!==loop||!!this.advanced!==advanced||!!this.burst!==burst||this.stopSide!==stopSide||this.practice!==practice||!!this.flashMode!==drill||(drill&&(side!==this.flashSide||random!==this.flashRandom))||this.headOnly!==headOnly||this.behavior!==behavior||(!drill&&special!==1&&this.count!==count)||this.primary!==primary||this.secondary!==secondary||this.startPistol!==startPistol||this.level!==level;
+    const changed=this.flashFive!==flashFive||this.classicFlash!==classicFlash||this.duelType!==special||this.goal!==goal||this.run!==run||ballChange||!!this.loopFlash!==loop||!!this.advanced!==advanced||!!this.burst!==burst||this.stopSide!==stopSide||this.practice!==practice||!!this.flashMode!==drill||(drill&&(side!==this.flashSide||random!==this.flashRandom))||this.headOnly!==headOnly||this.behavior!==behavior||(!drill&&special!==1&&this.count!==count)||this.primary!==primary||this.secondary!==secondary||this.startPistol!==startPistol||this.level!==level;
     if(aim){this.aspect=null;this.viewMode=options.viewMode===0?0:1}
     this.goal=goal;this.run=run;this.practice=practice;this.flashMode=drill;this.flashSide=side;this.flashRandom=random;
     this.headOnly=headOnly;this.behavior=behavior;
+    this.flashFive=flashFive;this.classicFlash=classicFlash;
     this.loopFlash=loop;this.advanced=advanced;this.burst=burst;this.stopSide=stopSide;
     this.duelType=special;
     if(!this.advanced&&special!==1||changed)this.count=count;
@@ -105,11 +109,12 @@ export class Match {
     if(this.burst)return 216+this.level+3*+this.headOnly;
     if(this.practice===3)return transferRecord(this,this.transferGun);
     if(this.practice)return 156+this.level+3*(+(this.primary==='awp')+2*(+this.headOnly+2*(this.practice-1)));
-    if(this.flashMode)return 108+this.level+3*(+(this.primary==='awp')+2*(+this.headOnly+2*(+this.flashRandom+2*+(this.flashSide>0))));
+    if(this.flashMode)return (this.flashFive?282:108)+this.level+3*(+(this.primary==='awp')+2*(+this.headOnly+2*(+this.flashRandom+2*+(this.flashSide>0))));
     return this.level+3*(5-this.count)+(this.primary==='awp'?9:0)+18*(this.behavior+3*Number(this.headOnly))}
   get scoredSeconds(){
     if(this.loopFlash)return this.clock;
     if(this.practice===4)return this.flick?.exposed==null?0:Math.max(0,this.clock-this.flick.exposed);
+    if(this.flashFive){const start=this.duel?.firstPop??this.duel?.pop;return start==null?0:Math.max(0,this.clock-start)}
     if(this.duel?.previous)return Math.max(0,this.clock-this.duel.previous.pop);
     return this.duel?.pop!=null?Math.max(0,this.clock-this.duel.pop):this.clock;
   }
@@ -237,10 +242,20 @@ export class Match {
     specialStart(this,rng);
     // Both outside guards and the centre always play. Rotate the fourth
     // position between sides. HUD IDs remain consecutive for every count.
+    const flashes=[];
     if(this.flashMode){
       this.duel=makeDrill(this,rng);this.player.half=this.flashSide;
-      if(this.duel.type==='double')this.duel.next=makeDrill(this,rng,this.duel.idx);
-      this.count=this.loopFlash?0:this.duel.next?2:1;
+      this.count=this.loopFlash?0:this.flashFive?5:this.duel.type==='double'?2:1;
+      flashes.push(this.duel);
+      for(let i=1;i<this.count;i++){
+        const prior=flashes[i-1];
+        const next=makeDrill(this,rng,prior.idx,i);
+        // A double schedules a fast second real flash, never a sixth bot.
+        if(this.flashFive&&(prior.type==='double'||i===4&&next.type==='double')){
+          next.type='normal';next.real=true;
+        }
+        prior.next=next;flashes.push(next);
+      }
     }
     if(this.ballMode){
       startBalls(this);this.bots=[];this.actors=[this.player];this.input=emptyInput();this.emit('reset');return;
@@ -275,7 +290,8 @@ export class Match {
       const wait=reinforcement?.16+rng()*.11+(Math.abs(x)-2.5)/5.46:0;
       b.ai=botState(b,i,route,lane,wait,initial,this.level,rng);
       if(this.duel){
-        const d=index?this.duel.next:this.duel;
+        const d=flashes[index];
+        if(this.flashFive)b.name=['KILO','ECHO','NOVA','ONIX','RIFT'][index];
         Object.assign(b,{...d.spawn,half:d.side,hidden:true});
         Object.assign(b.ai,{wake:0,search:0,anchor:{...d.spawn},route:[...d.path,{x:6.82*d.side,z:-4.2},{x:6.82*d.side,z:5.5}],check:Infinity});
       }
@@ -314,10 +330,12 @@ export class Match {
   }
   nextExit(){
     const current=this.duel;
-    if(!current?.next||this.stats.kills!==1)return;
+    if(!current?.next||this.stats.kills!==current.index+1)return;
     current.killMS=Math.round((this.clock-current.pop)*1000);
     const next=current.next;delete current.next;
-    next.previous=current;next.cast=this.clock+.4+next.delay*.3;
+    next.previous=current;next.firstPop=current.firstPop??current.pop;
+    next.cast=this.clock+.4+next.delay*.3;
+    if(this.flashFive&&current.type!=='double')next.cast=Math.max(this.clock+.65+next.delay*.47,current.pop+current.blind+.2);
     this.duel=next;
   }
   finish(win){
@@ -328,7 +346,7 @@ export class Match {
     if(this.duel&&!this.loopFlash){
       const d=this.duel;
       if(win&&d.pop!=null)d.killMS=Math.round((this.clock-d.pop)*1000);
-      win=!!(win&&(!d.real||d.dodged)&&(!d.previous||d.previous.dodged));
+      win=!!(win&&flashHistory(d).every(q=>!q.real||q.dodged));
     }
     if(this.death&&this.practice===2)reviewCourseDeath(this);
     this.summary=this.review.result();this.win=win;this.ended=true;this.after=0;
@@ -838,9 +856,9 @@ export class Match {
   }
   think(b,oldCool){
     const a=b.ai,t=this.clock,rng=this.aiRandom;
-    const p=this.ally?.hp&&!this.drill.early&&this.drill.allyVisible?this.ally:this.player;
+    const p=this.ally?.hp&&!this.drill.early&&b.allyVisible?this.ally:this.player;
     if(this.ally&&a.target!==p.id){a.target=p.id;a.contact=false;a.seen=-100;a.nextAim=0}
-    const tier=this.duelType===2?Math.floor(this.stats.kills/10):0,k=difficulties[Math.min(2,this.level+tier)];
+    const k=difficulties[this.duelType===2?survivalLevel(this.stats.kills):this.level];
     const hold=this.behavior===2||this.practice===2||this.practice>=6,push=this.behavior===1;
     if(b.hidden)return;
     if(this.duel?.phase==='peek'){
@@ -923,7 +941,7 @@ export class Match {
             a.repeat=!!(e&&t-e.time<5&&dist(e,p)<1.05);
             a.entry={x:p.x,z:p.z,y:eye(p),time:t};
           }
-          a.ready=t+k.delay*(.55+.45/(1+tier*.32))*(.85+rng()*.5)*(a.repeat?.87:1)+.06;
+          a.ready=t+k.delay*(.85+rng()*.5)*(a.repeat?.87:1)+.06;
           a.shots=0;a.duck=false;a.side=pickSide(rng);a.nextAim=0;
           a.pushed=rng()<.28?.30:.08;
           a.width=this.peekRandom()<.5?.115:.26;

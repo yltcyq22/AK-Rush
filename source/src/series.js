@@ -1,3 +1,4 @@
+import {survivalName} from './drillOptions.js';
 // The selector is independent of infinite ammo and of the five-flash drill.
 // Store a choice per family so changing modes cannot silently enable healing.
 export const seriesPrefs={specialRun:0,placementRun:0,duelRun:0,courseRun:0,ballRun:0,practiceRun:0,flashRun:0};
@@ -20,7 +21,7 @@ export const autoAdvance=(g,s)=>g.exercise?.kind==='mixed'?s.autoNext:g.exercise
 // Native pause snapshots carry the active tape flag at the top level.
 export const keepReview=g=>!!(g.ended&&g.pinned&&(!g.plan?.done||g.tape?.playing||g.playing));
 export function seriesLabel(g){
-  if(g.duelType===2)return '生存  '+g.stats.kills+' 杀  ·  第 '+(1+Math.floor(g.stats.kills/10))+' 阶';
+  if(g.duelType===2)return '生存  '+g.stats.kills+' 杀  ·  '+survivalName(g.stats.kills);
   if(g.exercise?.variant)return g.exercise.variant.test?'陌生局复测':'换题练习';
   if(g.exercise?.kind==='mixed')return '综合实战 · '+(g.session.rounds+(g.ended?0:1));
   if(g.exercise)return g.exercise.kind==='book'?(g.exercise.done?'已掌握':(g.exercise.filler?'间隔练习':'错题本')+' · '+g.exercise.queue.length):g.exercise.kind==='daily'?'每日挑战':'好友挑战';

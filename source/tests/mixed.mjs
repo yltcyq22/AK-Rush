@@ -33,7 +33,7 @@ for(let i=0;i<140;i++){
  if(g.flashMode){
    assert(g.duel.cast);
    while(!g.ended&&g.clock<3&&g.duel.phase==='waiting')tick(1);
-   tick(45);p.yaw=s*1.65;tick(495);p.yaw=0;assert(g.duel.dodged);
+   tick(45);p.yaw=s*1.65;tick(Math.ceil(g.duel.flight*1000));p.yaw=0;assert(g.duel.dodged);
  }
  for(let j=0;j<65&&!g.ended;j++){
    const b=g.bots.find(b=>!b.hidden&&b.hp&&guardSight(p,b));if(b)hit(b);

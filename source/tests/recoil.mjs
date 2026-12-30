@@ -38,6 +38,6 @@ for(const [factor,test] of [[1,half],[1,fine]]){
 }
 const profile=frames=>['rx','ry','camY'].map(key=>Math.max(...frames.filter((_,j)=>j%10===0).map(p=>Math.abs(p[key])))*180/Math.PI);
 console.log('Angular peak at shot time (x,y,vertical camera), deg',profile(reference),profile(half));
-assert(Math.abs(profile(reference)[1]-11.4)<.001);
-assert(Math.abs(profile(reference)[0]-4.46)<.001);
-console.log('PASS 30-shot full pattern at fixed strength, ignores legacy scaling');
+assert(Math.abs(profile(reference)[1]-11.4*.7)<.001);
+assert(Math.abs(profile(reference)[0]-4.46*.7)<.001);
+console.log('PASS 30-shot 70% pattern at fixed strength, ignores legacy scaling');

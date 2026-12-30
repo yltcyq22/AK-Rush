@@ -1,4 +1,4 @@
-import {clamp,dist,canSee,FIRST_EDGE,angle,wrap} from './arena.js';
+import {clamp,dist,canSee,FIRST_EDGE,angle,wrap,randomStream} from './arena.js';
 import {eye,DEG} from './physics.js';
 
 // The drill's scoring threshold is independent of the continuous flash curve.
@@ -26,14 +26,33 @@ export function drillStart(side,rng,central,skip){
   const choices=active.filter(i=>i!==skip);
   return choices[Math.floor(rng()*choices.length)];
 }
-export function makeDrill(g,rng,prior=-1){
+// Use a separate seeded stream for throw geometry. Retrying an encounter
+// reproduces the curve even if a different number of shots were fired.
+function throwPath(g,exit,index,side){
+  const draw=randomStream(g.roundSeed^Math.imul(index+1,0x75bcb1d)^0x56ea141);
+  const long=draw()<.5,hand=draw()<.5?-1:1;
+  const [[x,z],[u,v]]=exit.arc;
+  const reach=long?-.6-draw()*2.7:-5.3-draw()*2.7;
+  const end=hand<0?4.75+draw()*1.5:8.35+draw()*1.85;
+  // Retain the box-corner release, then curl left or right into the lane.
+  // Bend around the outside box only after clearing its front face.
+  const outer=x>10;
+  const arc=[{x:side*x,z:outer?-11.94:z},{x:side*(outer?11.12:u+hand*.38),z:outer?-9.15:v},{x:side*end,z:reach}];
+  return {arc,long,hand:side*hand,flight:(long?.535:.407)+.095*draw()};
+}
+export function flashHistory(d){
+  const list=[];
+  for(;d;d=d.previous)list.push(d);
+  return list.reverse();
+}
+export function makeDrill(g,rng,prior=-1,index=prior<0?0:1){
   const side=g.flashSide,idx=prior<0?Math.floor(rng()*3):(prior+1+Math.floor(rng()*2))%3,exit=exits[idx];
-  const type=!g.advanced||prior>=0?'normal':['normal','dry','fake','delay','double'][Math.floor(rng()*5)];
+  const type=!g.advanced||prior>=0&&!g.flashFive?'normal':['normal','dry','fake','delay','double'][Math.floor(rng()*5)];
   const real=type!=='dry'&&type!=='fake';
   const world=([x,z])=>({x:side*x,z});
   const delay=g.flashRandom?.85+rng()*1.5:.3+rng()*.62;
-  return {side,idx,type,real,index:prior<0?0:1,lockMS:null,portal:exit.name,spawn:world(exit.start),path:exit.path.map(world),
-    arc:exit.arc.map(world),delay,cast:g.flashRandom?delay:null,phase:'waiting',pop:null,
+  return {side,idx,type,real,index,lockMS:null,portal:exit.name,spawn:world(exit.start),path:exit.path.map(world),
+    ...(g.classicFlash?{arc:exit.arc.map(world),flight:.5}:throwPath(g,exit,index,side)),delay,cast:g.flashRandom?delay:null,phase:'waiting',pop:null,
     emerge:type==='delay'?.42+.45*rng():.064+.07*rng(),spot:null,wasFacing:false,turned:null,margin:null,dodged:false,blind:0,peak:0,angle:0,
     covered:false,visibleAt:null,killMS:null,returnMS:null};
 }
@@ -85,7 +104,7 @@ export function updateDrill(g){
     // 70–89 degrees reduces exposure, but holding there earns no dodge.
     if(look+1e-9<DODGE_ANGLE){d.wasFacing=true;d.turned=null}
     else if(d.wasFacing&&d.turned==null)d.turned=t;
-    if(t+1e-9<d.cast+.5)return;
+    if(t+1e-9<d.cast+d.flight)return;
     d.phase='pop';d.pop=t;d.angle=look;
     d.covered=!canSee(p,eye(p),d.spot,d.spot.y);
     d.dodged=!d.covered&&d.turned!=null;
@@ -108,7 +127,7 @@ export function updateDrill(g){
     if(g.loopResults.length===5){
       g.finish(g.loopResults.every(x=>x.returnMS!=null));return;
     }
-    const next=makeDrill(g,g.peekRandom,d.idx);
+    const next=makeDrill(g,g.peekRandom,d.idx,g.loopResults.length);
     next.index=0;next.cast=Math.max(t+.62,d.pop+d.blind+.2)+next.delay*.35;
     g.duel=next;return;
   }
@@ -150,6 +169,13 @@ export function drillHint(g){
     if(d.phase==='flight')return prefix+'转开视角';
     return prefix+(d.dodged?'回正':d.covered?'掩体挡闪':!d.wasFacing?'提前背身':'中闪');
   }
+  if(g.flashFive){
+    const prefix='背闪  '+(d.index+1)+' / 5  ·  ';
+    if(g.freeze)return '背闪后击杀  ·  五人依次出场';
+    if(d.cast===null)return prefix+'进入'+(d.side>0?'右':'左')+'侧走廊';
+    if(d.phase==='waiting'||d.phase==='flight')return prefix+'准备接敌';
+    return prefix+(!d.real?'回拉击杀':d.dodged?'背闪成功 · 回拉击杀':d.covered?'掩体挡闪':'中闪 · 回拉击杀');
+  }
   if(g.freeze)return '背闪后击杀  ·  每轮一人';
   if(d.cast===null)return '进入'+(d.side>0?'右':'左')+'侧走廊';
   if(d.pop==null||!d.real||g.clock-d.pop>1.38)return '';
@@ -159,6 +185,11 @@ export function drillReview(g){
   const d=g.duel;
   if(!d)return [];
   if(g.loopFlash)return g.loopResults.map((x,i)=>(i+1)+'  ·  '+x.portal+'  ·  '+Math.floor(x.angle)+'°  ·  '+(x.returnMS!=null?'回正 '+x.returnMS+' ms'+gradeText(x):x.covered?'掩体挡闪':x.dodged?'回正超时':!x.wasFacing?'提前背身':'中闪'));
+  if(g.flashFive)return flashHistory(d).map((q,i)=>{
+    const result=q.pop==null?'未出闪':!q.real?q.type==='dry'?'干拉':'假闪':q.dodged?'背闪成功':q.covered?'遮挡':'中闪';
+    const end=q.killMS!=null?'击杀 '+q.killMS+' ms':g.player.hp<=0?'阵亡':'未击杀';
+    return (i+1)+'  ·  '+q.portal+'  ·  '+result+'  ·  '+end;
+  });
   if(d.previous||d.next){
     const first=d.previous||d,second=d.next||d;
     const line=(m,i)=>{
@@ -183,7 +214,7 @@ export function drillReview(g){
 export function paintOrb(g,m,w,h,line,disc){
   const d=g.duel;
   if(!d||g.ended||d.phase!=='flight')return;
-  const t=clamp((g.clock-d.cast)*2,0,1),p=g.player;
+  const t=clamp((g.clock-d.cast)/d.flight,0,1),p=g.player;
   let last=null;
   for(let i=9;i>=0;i--){
     const s=t-i*.029;if(s<0)continue;

@@ -27,7 +27,7 @@ function run(input,mode){
     if(t===begin)e.input('click',1,0,t/1000);
     const elapsed=t-begin;
     if(mode!=='none'&&elapsed>0&&elapsed%poll===0){
-      const nextY=Math.round((mode==='linear'?elapsed*.0125:Math.max(0,elapsed-delay)*rate)/.0264);
+      const nextY=Math.round((mode==='linear'?elapsed*.0125:Math.max(0,elapsed-delay)*rate)*.7/.0264);
       if(nextY!==oldY)e.input('move',0,nextY-oldY,t/1000);
       oldY=nextY;
     }
@@ -88,7 +88,7 @@ function runBrake({x,y,fps,poll},steer){
     const dt=t-3940;
     if(dt>0&&dt%poll===0){
       let [a,b]=aimAtTime(dt);
-      const dx=steer?Math.round(a*2):0,dy=Math.round(b*2);
+      const dx=steer?Math.round(a*1.4):0,dy=Math.round(b*1.4);
       if(dx!==lastX||dy!==lastY)e.input('move',dx-lastX,dy-lastY,t/1000);
       lastX=dx;lastY=dy;
     }

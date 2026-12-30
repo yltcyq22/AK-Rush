@@ -62,8 +62,8 @@ export function turnView(p,x,y,settings,scene){
   const k=.022*DEG*settings.sensitivity*mouseGain(p,settings);
   const dx=x*k,dy=y*k;
   if(p.balls){
-    const yaw=p.balls.free?1.12:.84;
-    p.yaw=clamp(p.yaw+dx,-yaw,yaw);p.pitch=clamp(p.pitch-dy,-.48,p.balls.free?.56:.48);return;
+    const yaw=p.balls.free?1.32:.84;
+    p.yaw=clamp(p.yaw+dx,-yaw,yaw);p.pitch=clamp(p.pitch-dy,-.48,p.balls.free?.72:.48);return;
   }
   p.yaw=Math.atan2(Math.sin(p.yaw+dx),Math.cos(p.yaw+dx));
   p.pitch=clamp(p.pitch-dy,-1.547,1.547);
@@ -475,8 +475,11 @@ export function fire(p,rng,dt=0,testControl=null){
   const a0=climbs[prev],a1=recoilStep(prev+1),a2=recoilStep(prev+2);
   // Recorded shot centers already include the weapon recoil scale.
   p.startX=p.rx;p.startY=p.ry;
-  p.goalX=p.rx+lerp(a1[0]-a0[0],a2[0]-a1[0],fraction)*DEG;
-  p.goalY=p.ry+lerp(a1[1]-a0[1],a2[1]-a1[1],fraction)*DEG;
+  // Scale both axes of the player's AK at the impulse. Recoil recovery,
+  // camera follow and shot directions all consume this same displacement.
+  const impulse=DEG*(p.id===0?.7:1);
+  p.goalX=p.rx+lerp(a1[0]-a0[0],a2[0]-a1[0],fraction)*impulse;
+  p.goalY=p.ry+lerp(a1[1]-a0[1],a2[1]-a1[1],fraction)*impulse;
   p.phase+=1;
   if(p.phase>=climbs.length)p.phase-=loopLength;
   p.seq++;

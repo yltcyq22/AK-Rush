@@ -18,6 +18,9 @@ export function replenish(g,b){
   let best,score=-Infinity;
   for(let i=0;i<rows.length;i++){
     const [x,z]=rows[(i+offset)%rows.length],q={x,z},d=dist(q,p);
+    // The two home corners and their outside passages are never spawn
+    // points, even after the player has crossed the middle of the room.
+    if(z>9.5&&Math.abs(x)>6.7)continue;
     if(d<7||!isFree(x,z,R)||g.bots.some(a=>a.hp&&dist(a,q)<1.6))continue;
     const val=(canSee(p,eye(p),q,1.63)?0:50)+g.aiRandom()*6-Math.abs(d-13);
     if(val>score){best=q;score=val}
@@ -37,10 +40,20 @@ export function startTactics(g,rng,s,guard){
   p.x=s*9.65;p.z=15.55;
   if(g.practice===9){
     guard(4.54+rng()*.35,5+rng()*.8);
-    guard(9.85+rng()*.3,rng()*2);
+    if(g.count===2)guard(9.85+rng()*.3,rng()*2);
+    else guard(10.15+rng()*.18,2+rng()*.56);
+    // Ordered by the tangent at the home corner. Each line has its own
+    // interval in which it is exposed before the next one.
+    for(const [x,z] of [[6.27,3.1],[9.23,-1.1],[8.37,-6.1]].slice(0,g.count-2)){
+      guard(x+(rng()-.5)*.14,z+rng()*.35);
+    }
+    d.isolatedKills=0;
   }else if(g.practice===10){
     const b=guard(5+rng()*2.3,-1+rng()*4);
-    const a=g.ally=person(2,'ACE',s*8.98,14.78,0);
+    for(const [x,z] of [[9.65,1.5],[4.8,-7.9],[8.03,-4.95],[6.3,5.2]].slice(0,g.count-1)){
+      guard(x+(rng()-.5)*.32,z+rng()*.41);
+    }
+    const a=g.ally=person(g.count+1,'ACE',s*8.98,14.78,0);
     Object.assign(a,{hp:50,friend:true,half:s,fixed:true,yaw:angle(a,b)});
     d.go=.35+rng()*.3;d.fired=0;
   }else if(g.practice===11){
@@ -99,16 +112,22 @@ export function tickTactics(g){
     if(a.hp){
       updateGun(a,STEP);
       if(t>=d.go&&!d.ready)d.ready=advance(g,a,d.side*7.12);
-      a.yaw=angle(a,b);
-      // Give the ally its own cache. Probing two actors through the
-      // same bot's sightRay would invalidate the player ray every tick.
-      d.allyVisible=guardSight(b,a);
-      if(d.allyVisible){
-        d.allyAt??=t;
-        if(d.ready)coverFire(g,a,b,d);
+      // Cache sight per guard. A guard behind cover cannot target the
+      // ally simply because a different guard has spotted them.
+      let target=null;
+      for(const foe of g.bots){
+        foe.allyVisible=!!foe.hp&&guardSight(a,foe);
+        if(foe.allyVisible&&!target)target=foe;
+      }
+      d.allyVisible=!!target;
+      if(target){
+        a.yaw=angle(a,target);d.allyAt??=t;
+        if(d.ready)coverFire(g,a,target,d);
       }
     }else a.dead+=STEP;
-    if(d.join==null&&guardSight(p,b)){d.join=t;d.spacing=dist(p,a);d.early=d.allyAt==null}
+    if(d.join==null&&g.bots.some(foe=>foe.hp&&guardSight(p,foe))){
+      d.join=t;d.spacing=dist(p,a);d.early=d.allyAt==null;
+    }
   }else if(g.practice===11&&b.peeking){
     const r=d.cue;
     if(t<r.at)return;
@@ -132,12 +151,12 @@ export const cleanSlice=d=>!!d.isolated&&!overSliceLimit(d);
 export function sliceTip(d){
   if(overSliceLimit(d))return '双线暴露超过 60 ms，缩小横拉幅度';
   if(d.firstKill==null)return '先借角箱挡住一侧，单独处理第一人';
-  if(!d.isolated)return '首杀没有隔开枪线，贴近箱边再拉';
-  return '首杀已隔开，重新预瞄再清第二人';
+  if(!d.isolated)return (d.failedAt>1?'第 '+d.failedAt+' 杀':'首杀')+'没有隔开枪线，贴近箱边再拉';
+  return '逐条清线，避免同时露给多人';
 }
 export function tacticHint(g){
   const d=g.drill;
-  if(g.practice===9)return d.firstKill!=null?'继续拉出  ·  清掉第二条线':(d.side>0?'A 左拉':'D 右拉')+'  ·  只露一条线';
+  if(g.practice===9)return d.firstKill!=null?'继续切线  ·  剩余 '+(g.count-g.stats.kills)+' 人':(d.side>0?'A 左拉':'D 右拉')+'  ·  只露一条线';
   if(g.practice===10)return d.early?'出角过早  ·  Y 重练':!g.ally.hp?'队友倒地  ·  立即补枪':d.allyAt==null?'等蓝方先出角':'跟进  ·  协同击杀';
   if(g.practice===11)return '听脚步  ·  预架出角方向';
   if(d.blocked)return '让开出场位置';
@@ -146,8 +165,8 @@ export function tacticHint(g){
 export function tacticNotes(g){
   const d=g.drill,ms=v=>Math.round(v*1000)+' ms',lines=[];
   if(g.practice===9){
-    const status=g.win?'成功切割':cleanSlice(d)?'第二人未清':'未能切割';
-    lines.push('双线暴露 '+ms(d.overlap)+'  ·  '+status,g.win?'两条枪线已清除':sliceTip(d));
+    const status=g.win?'成功切割':cleanSlice(d)?(g.count===2?'第二人未清':'还有敌人未清'):'未能切割';
+    lines.push('双线暴露 '+ms(d.overlap)+'  ·  '+status,g.count>2?'单独清除 '+d.isolatedKills+' / '+g.count+' 人'+(g.win?'':'  ·  '+sliceTip(d)):g.win?'两条枪线已清除':sliceTip(d));
   }
   if(g.practice===10){
     lines.push((d.early?'出角过早':d.join==null?'未跟进':'跟进距离 '+d.spacing.toFixed(1)+' m')+(!d.early&&d.join!=null&&d.allyAt!=null?'  ·  间隔 '+ms(d.join-d.allyAt):''));

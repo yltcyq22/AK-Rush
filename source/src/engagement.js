@@ -35,6 +35,7 @@ export function startEngagement(g,rng,s){
     // Keep the near outer guard close enough to the corner tangent to
     // avoid a long one-on-one interval before the second line opens.
     guard(swap?8.75+rng()*.68:9.22+rng()*.86,swap?near-1.65:far);
+    if(g.count===3)guard(6.68+rng()*.37,-9.4+rng()*1.35);
     return;
   }
   if(!hold)guard(5.35+rng()*2.35,-1+rng()*5);
@@ -48,6 +49,16 @@ export function startEngagement(g,rng,s){
   d.delay=hold?.35+rng()*.94:.14+rng()*.55;
   d.runner={i:b.id-1,edge,style,phase:style===3?'bait':'out',at:hold?d.delay:null,
     target:edge+(style===0?.54:style===2?1.16:1.83+rng()*.84)};
+  if(!hold){
+    d.repeeks=[d.runner];d.coveredCount=0;d.coverChecks=0;
+    for(let i=2;i<g.count;i++){
+      const z=-9.6-rng()*.96;
+      const edge=edgeAt({...p,x:s*7.3},s,z);
+      const next=guard(edge-.62,z);
+      next.hidden=true;next.peeking=true;
+      d.repeeks.push({i,edge,style:1,phase:'out',at:null,target:edge+1.24+2.04*rng(),delay:.22+rng()*.49});
+    }
+  }
 }
 function runPeek(g,r,b){
   const d=g.drill,t=g.clock,s=d.side;
@@ -141,9 +152,9 @@ export function updateEngagement(g){
       if(b.peeking||g.ally)g.observe(b);
     }
   }
-  if(exposed===2)d.overlap+=STEP;
+  if(exposed>=2)d.overlap+=STEP;
   if(g.practice===7&&d.firstKill!=null&&!d.covered){
-    const b=g.bots[1];
+    const b=g.bots[r.i];
     // Seeing the player on this tick ends the cover window before scoring.
     if(b.vision.them!=null)return;
     const q=d.line??={x:r.target*d.side,z:b.z};
@@ -153,7 +164,7 @@ export function updateEngagement(g){
       q.open=canSee(q,by,p,py)||!!edgeMask(q,by,p,py);
     }
     d.coverTime=q.open?0:d.coverTime+STEP;
-    if(d.coverTime+1e-9>=.04)d.covered=true;
+    if(d.coverTime+1e-9>=.04){d.covered=true;d.coveredCount++}
   }
 }
 export function engagementShot(g,hits,time,scoped){
@@ -182,16 +193,25 @@ export function engagementShot(g,hits,time,scoped){
 export function engagementDown(g,b,time){
   const d=g.drill;
   d.order.push(b.id);
+  if(g.practice===7&&d.order.length<g.count){
+    d.runner=d.repeeks[d.order.length-1];
+    d.runner.at=time+(d.runner.delay??d.delay);
+    d.covered=false;d.coverTime=0;d.line=null;d.coverChecks++;
+  }
+  if(g.practice===9){
+    const alone=exposedTo(g.player,b)&&!g.bots.some(other=>other.hp&&other!==b&&exposedTo(g.player,other));
+    if(alone)d.isolatedKills++;
+    else d.failedAt??=d.order.length;
+    d.isolated=(d.isolated??true)&&alone;
+  }
+  if(g.practice===10&&d.tradeMS==null&&d.allyDown!=null&&d.join!=null&&!d.early)d.tradeMS=ms(time-d.allyDown);
   if(d.firstKill!=null){
     // Two kills from one penetrating ray are not a zero-time transfer.
     if(d.shots===d.firstKillShot)d.collateral=true;
     else if(d.transfer==null)d.transfer=ms(time-d.firstKill);
     return;
   }
-  if(g.practice===9)d.isolated=!exposedTo(g.player,g.bots[2-b.id])&&exposedTo(g.player,b);
-  if(g.practice===10&&d.allyDown!=null&&d.join!=null&&!d.early)d.tradeMS=ms(time-d.allyDown);
   d.firstKill=time;d.firstKillShot=d.shots;
-  if(g.practice===7)d.runner.at=time+d.delay;
 }
 export function engagementHint(g){
   if(g.noGuide)return '';
@@ -199,18 +219,18 @@ export function engagementHint(g){
   const d=g.drill;
   if(g.practice===6)return g.freeze||g.clock<d.runner.at?'架住箱边  ·  留出横拉距离':'';
   if(d.firstKill!=null){
-    if(g.practice===8)return '转火  ·  还剩一人';
-    const v=g.bots[1].vision;
+    if(g.practice===8)return '转火  ·  剩余 '+(g.count-g.stats.kills)+' 人';
+    const v=g.bots[d.runner.i].vision;
     if(v.you!=null||v.them!=null)return '';
     return d.covered?'已回掩体  ·  再次出角':'回掩体  ·  防补枪';
   }
   if(g.bots.some(b=>b.vision.them!=null))return '';
-  return (d.side>0?'A 左拉':'D 右拉')+(g.practice===8?'  ·  双架  ·  连续定位':'  ·  击杀后回掩体');
+  return (d.side>0?'A 左拉':'D 右拉')+(g.practice===8?(g.count===3?'  ·  三架  ·  连续定位':'  ·  双架  ·  连续定位'):'  ·  击杀后回掩体');
 }
 export function engagementNotes(g){
   if(g.practice>=9)return tacticNotes(g);
   const d=g.drill,a=d.opening,b=g.bots[0],lines=[];
-  const lead=(foe,i)=>(g.practice===8?['内侧','外侧'][i]:foe.name)+'  '+visionText(foe);
+  const lead=(foe,i)=>(g.practice===8?['内侧','外侧','中路'][i]:foe.name)+'  '+visionText(foe);
   const open='首发 '+(!a?'未开火':a.hit?'命中':'未命中');
   const took=t=>t==null?'—':t+' ms';
   if(g.practice===6){
@@ -220,12 +240,14 @@ export function engagementNotes(g){
     lines.push(!a?'留意对手的横拉距离':a.time<(b.vision.you??Infinity)?'预开枪':a.bait&&!a.hit?'骗枪  ·  等对手再拉':Math.abs(x)>15?(x>0?'架得太宽  ·  靠近箱边':'架得太近  ·  多留横拉距离'):Math.abs(e.y)>15?(e.y>0?'准星偏高':'准星偏低'):'首发接近头线');
   }else{
     lines.push(open+'  ·  '+(g.practice===7?'补枪出现至命中 '+took(d.secondReaction):d.collateral?'一枪双杀  ·  不计转火':'首杀至转火命中 '+took(d.transfer)));
-    lines.push(g.bots.map(lead).join('  /  '));
+    if(g.count<=2)lines.push(g.bots.map(lead).join('  /  '));
+    else if(g.practice===7)lines.push('回掩体 '+d.coveredCount+' / '+d.coverChecks+' 次  ·  击杀 '+g.stats.kills+' / '+g.count);
+    else lines.push('三架  ·  击杀 '+g.stats.kills+' / 3');
     if(g.practice===7){
       const gap=g.bots[1].vision.you;
-      lines.push(d.firstKill==null?'先完成首杀':(d.covered?'已回掩体':'未回掩体')+'  ·  首杀至接敌 '+took(gap==null?null:ms(gap-d.firstKill)));
+      if(g.count===2)lines.push(d.firstKill==null?'先完成首杀':(d.covered?'已回掩体':'未回掩体')+'  ·  首杀至接敌 '+took(gap==null?null:ms(gap-d.firstKill)));
     }else{
-      const order=d.order.map(id=>id===1?'内侧':'外侧').join(' → ');
+      const order=d.order.map(id=>['内侧','外侧','中路'][id-1]).join(' → ');
       lines.push('同时暴露 '+ms(d.overlap)+' ms'+(order?'  ·  击杀 '+order:''));
       if(a){
         const v=g.bots[a.id-1].vision.you;

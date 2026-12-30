@@ -12,8 +12,8 @@ try{
  await page.mouse.down();await page.waitForFunction(()=>D.user.seq>=7);
  await page.mouse.up();await page.keyboard.press('KeyP');await page.waitForFunction(()=>D.mode==='paused');
  const snap=()=>page.evaluate(()=>[D.user.ry,D.user.camY,D.user.seq,D.user.mag,D.user.bloom]);
- const before=await snap();assert(before[0]>6*Math.PI/180);
+ const before=await snap();assert(before[0]>4.2*Math.PI/180&&before[0]<8.1*Math.PI/180);
  await page.click('#settingsBtn');assert.equal(await page.locator('#recoil').count(),0);
  await page.click('#apply');assert.deepEqual(await snap(),before);
- console.log('PASS legacy preference migration, full recoil and pause');
+ console.log('PASS legacy preference migration, 70% recoil and pause');
 }finally{await browser.close()}

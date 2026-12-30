@@ -413,11 +413,11 @@ body:has(#hud.balls) #sessionData>span:nth-child(3n) b{color:var(--tint)}
 @media(max-width:700px){#drills button{font-size:12px;gap:3px}#drills .ic{width:15px}}
 @media(max-width:440px){#drills .ic{display:none}}
 
-#guardRow{display:flex;align-items:center;justify-content:space-between;margin:clamp(7px,1.8vh,19px) 0 0 5px;font-size:14px;font-weight:610}
-#guardRow[hidden]{display:none}
-#preaimCount{width:70%;height:clamp(30px,4.9vh,40px)}
-#preaimCount button{font-size:13px}
-@media(max-height:620px){#front:has(#guardRow:not([hidden])) :is(.setupLine,.modeLabel){margin:6px 4px 4px}#guardRow{font-size:12px}}
+:is(#guardRow,#tacticRow){display:flex;align-items:center;justify-content:space-between;margin:clamp(7px,1.8vh,19px) 0 0 5px;font-size:14px;font-weight:610}
+:is(#guardRow,#tacticRow)[hidden]{display:none}
+:is(#preaimCount,#tacticCount){width:70%;height:clamp(30px,4.9vh,40px)}
+:is(#preaimCount,#tacticCount) button{font-size:13px}
+@media(max-height:620px){#front:has(:is(#guardRow,#tacticRow):not([hidden])) :is(.setupLine,.modeLabel){margin:6px 4px 4px}:is(#guardRow,#tacticRow){font-size:12px}}
 
 /* One compact launch row also fits the six-guard setup at 800 × 450. */
 .launchRow{display:flex;align-items:flex-end;gap:10px;container-type:inline-size}
@@ -639,3 +639,7 @@ body.clutch #game{cursor:default}
  #front header nav button{min-width:30px;width:clamp(30px,4.2vw,36px);height:34px;padding-inline:5px!important}
 }
 @media(max-width:480px){#coachStatus{font-size:11px}#coachHub .panelHeader{gap:8px}#coachTitle{font-size:21px}}
+
+#tacticCount{width:74%;grid-template-columns:repeat(var(--choices),minmax(0,1fr))}
+#tacticCount button{padding:0 2px;white-space:nowrap;flex:1}
+#tacticCount button[hidden]{display:none}

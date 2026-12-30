@@ -9,7 +9,7 @@ try{
   await page.click('[data-half="-1"]');await page.click('[data-timing="1"]');
   await page.click('#settingsBtn');await page.check('#inputMeter');await page.check('#dimFlash');
   await page.click('#apply');await page.reload();await ready();
-  assert.deepEqual(await page.evaluate(()=>[D.game.count,D.game.flashSide,D.prefs.flashRandom,D.prefs.inputMeter,D.prefs.dimFlash,D.user.x<0]),[1,-1,true,true,true,true]);
+  assert.deepEqual(await page.evaluate(()=>[D.game.count,D.game.flashSide,D.prefs.flashRandom,D.prefs.inputMeter,D.prefs.dimFlash,D.user.x<0]),[5,-1,true,true,true,true]);
   assert.equal(await page.isVisible('#opponents'),false);
   for(const [width,height] of [[390,780],[720,460],[1024,768],[1280,720]]){
     await page.setViewportSize({width,height});await page.waitForTimeout(160);
@@ -35,7 +35,9 @@ try{
   });
   assert.deepEqual(orb,['flight',true,true]);await shot('flight112');
   const fail=await page.evaluate(()=>{
-    for(let i=0;i<150;i++)D.game.step();D.ui.render();
+    const g=D.game,p=g.player;
+    p.yaw=Math.atan2(g.duel.spot.x-p.x,p.z-g.duel.spot.z);
+    for(let i=0;i<300&&g.duel.pop==null;i++)g.step();D.ui.render();
     const el=document.querySelector('#blind');
     return [el.hidden,el.classList.contains('dim'),el.style.opacity,D.game.duel.blind];
   });
@@ -52,7 +54,7 @@ try{
     const elevation=Math.atan2(s.y-64*.0254,Math.hypot(dx,dz));
     p.yaw=Math.atan2(dx,dz)+Math.acos(Math.cos(70*Math.PI/180)/Math.cos(elevation));
     D.prefs.dimFlash=false;
-    for(let n=0;g.duel.pop===null&&n<220;n++)g.step();
+    for(let n=0;g.duel.pop===null&&n<355;n++)g.step();
     D.display.render(g,'locked',.016,2,D.prefs);D.ui.render();D.paint();
     const veil=document.querySelector('#blind');
     return [g.duel.dodged,veil.hidden,veil.classList.contains('dim'),Number(veil.style.opacity),Math.round(g.duel.blind*1000)];
@@ -69,11 +71,27 @@ try{
     p.yaw=Math.atan2(b.x-p.x,p.z-b.z);p.pitch=0;
     g.rng=()=>0;g.triggerDown();g.input.shoot=false;
     D.display.render(g,'locked',.016,2,D.prefs);D.ui.render();D.paint();
-    return [g.duel.dodged,g.win,g.stats.kills,document.querySelector('#blind').hidden,document.querySelector('#result').textContent];
+    return [g.duel.previous.dodged,g.ended,g.stats.kills,document.querySelector('#blind').hidden,g.duel.index];
   });
-  assert.deepEqual(result,[true,true,1,true,'背闪击杀']);await page.waitForTimeout(240);await shot('duel112');
+  assert.deepEqual(result,[true,false,1,true,1]);
+  const completed=await page.evaluate(()=>{
+    const g=D.game,p=g.player;
+    for(let i=0;i<24000&&!g.ended;i++){
+      const d=g.duel,b=g.bots[d.index];
+      if(d.phase==='waiting'){p.yaw=0;p.pitch=0}
+      if(d.phase==='flight'&&g.clock-d.cast>.1)p.yaw=2.3;
+      if(d.pop!=null){
+        p.yaw=Math.atan2(b.x-p.x,p.z-b.z)-p.rx;p.pitch=-p.ry;
+        if(d.visibleAt!=null&&g.clock-d.visibleAt>.18){g.triggerDown();g.input.shoot=false}
+      }
+      g.step();
+    }
+    D.ui.render();D.paint();
+    return [g.win,g.stats.kills,g.stats.dodges,document.querySelector('#result').textContent];
+  });
+  assert.deepEqual(completed,[true,5,5,'五人背闪完成']);await page.waitForTimeout(240);await shot('duel112');
   assert(await page.locator('#duelResult').isVisible());
-  assert.match(await page.innerText('#duelResult'),/70°.*背闪成功.*\n余闪 126 ms/);
+  assert.match(await page.innerText('#duelResult'),/背闪成功.*击杀/);
   console.log('PASS 70-degree web graze',graze);
   for(const [width,height] of [[1280,720],[854,480],[720,460]]){
     await page.setViewportSize({width,height});

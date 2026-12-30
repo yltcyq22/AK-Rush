@@ -10,9 +10,18 @@
 
 ## 中文完整说明
 
-# AK RUSH · 01 号仓库 · 10.29.1 版
+# AK RUSH · 01 号仓库 · 10.30 版
 
 主界面顶部切换「对枪训练」「专项训练」「背闪训练」和「点球训练」。常规对枪可选 3、4 或 5 名机器人，默认 5 名。敌人使用 AK。主武器可选 AK-47 或 AWP，副武器可选沙鹰或 USP-S。难度有热身、标准、挑战三档。暂停时改选其中一项将开启新回合。最快清场时间按武器、人数、难度、打法和仅爆头开关分别保存。
+
+## 10.30 · 多人战术与五人背闪
+
+- 玩家 AK-47 的水平和垂直后坐力都调为 10.29.1 的 0.7 倍。机器人、其他枪械和移动散布保持原样。急停评分与伤害仍分开结算。
+- 在「专项训练」里，防补枪与切割枪线可选 2–5 人，跟进补枪可选 1–5 名敌人，手撕双架可切换到三架。四项人数分别保存，按 Y 重练会保留本局配置。
+- 防补枪要在两次接敌之间撤回掩体。切割枪线每次击杀都要隔开其他对手，累计多线暴露上限仍为 60 毫秒。跟进补枪中，每个对手独立判断能否看见蓝方队友。
+- 极限生存固定从热身开始，第 10 杀升至标准，第 20 杀升至挑战，之后保持挑战难度。己方出生点后方两个角箱和外侧通道不再刷人。
+- 常规和进阶背闪每轮五人，击杀当前对手后下一人才会出场。弧线闪会随机变换左右方向和长短，结算逐人复盘。连续回拉保留为每组五闪的无枪热身。综合实战内的单次背闪和旧挑战码沿用各自规则。
+- 静态点球和急停点球共用站桩定位的仓库场景。静态点球仍固定站位，急停点球的移动区由 16 × 5 米扩大到 21.6 × 12 米。
 
 ## 10.29.1 · 急停评分与伤害分开
 
@@ -672,15 +681,17 @@ The current version's feel is closer to VALORANT.
 Project-owned code is licensed under [PolyForm Noncommercial License 1.0.0](LICENSE.md). Third-party components have their own licenses; see [Third-party.txt](Third-party.txt).
 
 
-## Warehouse 01 · v10.29.1
+## Warehouse 01 · v10.30
 
-[Download this release](https://github.com/yltcyq22/AK-Rush/releases/tag/v10.29.1)
+[Download this release](https://github.com/yltcyq22/AK-Rush/releases/tag/v10.30)
 
 Open the standalone HTML in a desktop browser, launch the Apple Silicon app on macOS, or extract the entire Windows archive and run `AK Rush.exe`. Choose x64 for Intel or AMD and arm64 for Windows on Arm.
 
 Use WASD to move and the mouse to aim. Left-click to shoot. Press T for a new setup, Y to repeat the same seed, Tab for statistics and Esc to pause.
 
 ### Changes since 10.11.1
+
+- [**10.30**](https://github.com/yltcyq22/AK-Rush/releases/tag/v10.30) Multi-enemy tactics and five flashes
 
 - [**10.29.1**](https://github.com/yltcyq22/AK-Rush/releases/tag/v10.29.1) Separate damage and counter-strafe scores
 

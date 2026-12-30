@@ -104,7 +104,7 @@ for(let i=0;i<3;i++){
 console.log('PASS 120 rounds exhausted and a last-bullet win');
 let deaths=0;
 for(let i=0;i<500&&deaths<33;i++){
-  const g=start(0,i*7919,{flashMode:true,advancedFlash:true,flashSide:i%2?1:-1});
+  const g=start(0,i*7919,{classicFlash:true,flashMode:true,advancedFlash:true,flashSide:i%2?1:-1});
   if(g.duel.type!=='double')continue;
   const p=g.player;g.rng=()=>0;g.input.s=g.flashSide;tick(g,490);g.input.s=0;
   for(let j=0;j<17500&&!g.ended;j++){

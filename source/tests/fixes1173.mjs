@@ -16,7 +16,7 @@ function start(opts,seed=0){
 function ticks(g,n){while(n-->0)g.step()}
 for(const [seed,old,next] of [[8,1,2],[256,2,1]]){
   test('advanced flash B restores '+old+' after auto-start with '+next,()=>{
-    const g=start({flashMode:true,advancedFlash:true,flashRandom:true,prep:3},seed);
+    const g=start({classicFlash:true,flashMode:true,advancedFlash:true,flashRandom:true,prep:3},seed);
     for(let j=0;j<26000&&!g.ended;j++)g.step();
     assert(g.death);assert.equal(g.count,old);
     const prior=g.roundSeed;
@@ -82,7 +82,7 @@ test('B checkpoint keeps original timers until the user actually changes weapon'
 });
 for(const delay of [.06,.6]){
   test('lock and grade independently, return after '+delay+' s',()=>{
-    const g=start({flashMode:true,flashRandom:true,level:0});
+    const g=start({flashMode:true,classicFlash:true,flashRandom:true,level:0});
     const p=g.player,d=g.duel,b=g.bots[0];Object.assign(p,{x:6,z:6,yaw:0,pitch:0});
     let firstLock=null,firstGrade=null;
     for(let i=0;i<6500&&!g.ended;i++){

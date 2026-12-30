@@ -66,7 +66,10 @@ for(const [name,mag,spare,draw,cycle,lock,stand,crouch,moving,fireAdd,standT,duc
  g.reset(true);assert.equal(g.player.mag,5);
  const active=gun('ak'),bot=gun('ak',1);
  for(let i=0;i<30;i++){
-  assert.deepEqual(fire(active,zero),fire(bot,zero));wait(active,100);wait(bot,100);
+  const ours=fire(active,zero),theirs=fire(bot,zero);
+  close(Math.asin(ours.dy),.7*Math.asin(theirs.dy));
+  close(Math.atan2(ours.dx,-ours.dz),.7*Math.atan2(theirs.dx,-theirs.dz));
+  wait(active,100);wait(bot,100);
  }
 }
-console.log('PASS 10.27.1 scoped AWP, USP-S cadence cue, challenge, infinite toggle, Y, shared AK recoil and old preference removal');
+console.log('PASS 10.27.1 scoped AWP, USP-S cadence cue, challenge, infinite toggle, Y, 70% player AK recoil and old preference removal');

@@ -4,7 +4,10 @@ import {accelerate,eye,steady,speed,STEP} from './physics.js';
 
 // Fixed world coordinates. Turning the camera never moves the other targets.
 export const ROUND_MS=30000, BALL_BASE=258, BALL_RECORDS=18;
-const halfWidth=8,halfDepth=2.5;
+// The firing line is eight metres into the home half. Local coordinates
+// retain a 12 m initial shot and stay clear of the sloping warehouse walls.
+export const ballFloor={halfWidth:10.8,halfDepth:6,origin:8};
+const {halfWidth,halfDepth}=ballFloor;
 export const counts=[1,3,5],radii=[.34,.53,.70],sizeNames=['小','中','大'];
 export const ballIndex=o=>BALL_BASE+9*+o.ballStop+counts.indexOf(o.ballCount)*3+o.ballSize;
 export const ballLabel=o=>o.ballStop?'急停点球':'静态点球';
@@ -23,19 +26,19 @@ export function ballOptions(o){
 }
 function spawn(b){
   // Keep targets separate at oblique angles from either end of the floor.
-  // Static mode retains its original seeded layout and camera bounds.
+  // Keep the entire sphere above the gallery floor even in static mode.
   const gap=2.7*b.r+.52;
-  const gapX=b.free?Math.max(gap,4*b.r+.18):gap;
+  const gapX=b.free?Math.max(gap,5.95*b.r+.18):gap;
   for(let attempt=0;;attempt++){
     const x=(b.rng()-.5)*13.8;
-    const y=b.free?b.r+.18+b.rng()*(5.55-b.r):b.center+(b.rng()-.5)*7.3;
+    const y=b.r+.18+b.rng()*(5.55-b.r);
     if((b.ticks>0||Math.hypot(x,y-b.center)>=1.3)&&b.targets.every(q=>((q.x-x)/gapX)**2+((q.y-y)/gap)**2>1))return {x,y,z:-12};
     if(attempt===63){
       // A dense five-ball layout should never stall the render thread.
       // Choose the widest gap if the initial random candidates all miss.
       let best=null,clearance=0;
       for(let i=0;i<20;i++)for(let j=0;j<9;j++){
-        const x=(i/19-.5)*13.8,y=b.free?b.r+.18+j*(5.55-b.r)/8:b.center+(j/8-.5)*7.3;
+        const x=(i/19-.5)*13.8,y=b.r+.18+j*(5.55-b.r)/8;
         if(!b.ticks&&Math.hypot(x,y-b.center)<1.3)continue;
         const space=Math.min(...b.targets.map(q=>((q.x-x)/gapX)**2+((q.y-y)/gap)**2));
         if(space>clearance){best={x,y,z:-12};clearance=space}

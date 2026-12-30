@@ -1,3 +1,4 @@
+import {flashHistory} from './flash.js';
 import {engagementMode} from './engagement.js';
 import {ballRecord} from './balls.js';
 import {courseSamples} from './course.js';
@@ -214,7 +215,7 @@ export function roundData(g,unrated=false){
     bump(m,'flicks');bump(m,'flickMS',f.firstHit);bump(m,'overSum',f.over);bump(m,'corrections',f.reversals);
     if(f.scopeMS!=null){bump(m,'scopeMS',f.scopeMS);bump(m,'scopedShots')}
   }
-  for(const d of g.loopFlash?g.loopResults:[g.duel?.previous,g.duel])if(d){
+  for(const d of g.loopFlash?g.loopResults:flashHistory(g.duel))if(d){
     if(d.type==='fake'&&d.pop!=null){bump(m,'fakes');if(d.fakeTurned)bump(m,'fooled')}
     if(d.real&&d.pop!=null){
       const side=d.side<0?'left':'right';
@@ -271,7 +272,7 @@ export function roundData(g,unrated=false){
       bump(m,'visionCount');bump(m,'visionLate',ms(Math.max(0,v.you-v.them)));
     }
     if(g.practice===7&&d.firstKill!=null){
-      m.tradeFirst=1;m.tradeCovered=+d.covered;
+      m.tradeFirst=d.coverChecks||1;m.tradeCovered=d.coveredCount??+d.covered;
       if(d.secondReaction!=null){m.tradeHits=1;m.tradeTime=d.secondReaction}
     }
     if(g.practice===8){

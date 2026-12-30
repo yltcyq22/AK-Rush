@@ -3,6 +3,7 @@
 import {mat4,vec3,quat} from 'gl-matrix';
 import {X,Z,ROOM,banks,cover,clamp,lerp,BAND} from './arena.js';
 import {Trails,TRAILS,streakMesh} from './trails.js';
+import {ballFloor} from './balls.js';
 import {panels,MAX_TARGETS} from './placement.js';
 import {eye,pose,person,RELOAD,guns,zoomScale,KNIFE_DRAW,SLASH} from './physics.js';
 import {horizontalScale,frameScale} from './view.js';
@@ -42,11 +43,13 @@ function addRange(base,coverStart,bodyStart,effectStart,bodyStep,effectStep){
       v.push(...a,...b,...c,...a,...c,...d);
     }
   }
-  grid(1,1,(u,t)=>[2*u-1,2*t-1,.99998,1,1,1,0]);
-  // Two untextured quads fade into white at the far edge of the floor.
-  // Slot 6 is unused by the five targets. Keep the whole range in one draw.
-  grid(1,1,(u,t)=>[132*u-66,0,66-66*t,.929,.949,.978,6]);
-  grid(1,1,(u,t)=>[132*u-66,0,-66*t,.929+.071*t,.949+.051*t,.978+.022*t,6]);
+  // Draw the same open warehouse as placement, without the target panels,
+  // rigs or crate footprints. The blue boundary is in local drill space.
+  const {halfWidth:w,halfDepth:d}=ballFloor;
+  for(const side of [-1,1]){
+    grid(1,1,(u,t)=>[(2*u-1)*w,.009,side*d+.09*(.5-t),.1,.49,.98,6]);
+    grid(1,1,(u,t)=>[side*w+.09*(u-.5),.009,(1-2*t)*d,.1,.49,.98,6]);
+  }
   const meshStart=base.length/7;
   for(let slot=1;slot<=5;slot++){
     grid(36,24,(u,t)=>{
@@ -59,7 +62,7 @@ function addRange(base,coverStart,bodyStart,effectStart,bodyStep,effectStep){
         .27+.32*l+.23*highlight+.14*rim,Math.min(1,.76+.28*l+.18*rim),slot];
     });
     const calls=new Uint32Array(32);
-    calls.set([1,meshStart,v.length/7]);base.batches[127+slot]=calls;
+    calls.set([2,0,coverStart,meshStart,v.length/7]);base.batches[127+slot]=calls;
   }
   // Firing line and metre arcs use the world transform, and exist only
   // in the open gallery. No per-frame geometry allocation.
@@ -77,6 +80,10 @@ function addRange(base,coverStart,bodyStart,effectStart,bodyStep,effectStep){
       const a=j*max/8;
       grid(1,1,(u,t)=>[Math.sin(a)*(r-t*(j%4?.22:.43))+.055*(u-.5),.005,12.2-Math.cos(a)*(r-t*(j%4?.22:.43)),...paint,0]);
     }
+  }
+  for(let n=128;n<=132;n++){
+    const calls=base.batches[n];
+    calls[0]=3;calls[5]=rail+24;calls[6]=meshStart+v.length/7-calls[5];
   }
   // Project the front face of each switch onto the very plane used
   // for bullets. The rear supports terminate inside the sloped wall.
@@ -822,9 +829,10 @@ export class FlatScene{
     if(p.balls){
       const {r,targets}=p.balls;
       this.mask=127+targets.length;
-      mat4.identity(m[0]);
+      vec3.set(delta,0,0,-ballFloor.origin);
+      mat4.translate(m[0],this.world,delta);
       if(p.balls.free)mat4.copy(m[6],this.world);
-      else{mat4.identity(m[6]);m[6][13]=3}
+      else m[6].fill(0);
       // Cancel just the target's horizontal stretch in camera space.
       // Centres still follow the user's projection and aim sensitivity.
       vec3.set(stretch,r/horizontalScale(mode),r,r);
@@ -875,7 +883,7 @@ export class FlatScene{
     }
     this.weapon(p,source,t,dt,mirrored,menu);
     // Two blue slot intervals for the player and the optional support partner.
-    const kit=m[STRIDE],ally=actors.length<=2?actors.findIndex(a=>a.friend):-1;
+    const kit=m[STRIDE],ally=actors.at(-1)?.friend?actors.length-1:-1;
     kit[2]=ally<0?0:1+ally*STRIDE;kit[3]=ally<0?0:kit[2]+STRIDE;
     if(!p.id){kit[0]=VM;kit[1]=IMPACT}
     else{

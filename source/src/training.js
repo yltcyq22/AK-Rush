@@ -36,7 +36,7 @@ export const transferNames={ak:'AK-47',awp:'AWP',deagle:'沙鹰',usp:'USP-S',mix
 const transferBase={ak:234,awp:240,deagle:246,mixed:252,usp:276};
 export const transferRecord=(g,gun)=>transferBase[gun]+g.level+3*+g.headOnly;
 import {BALL_BASE,BALL_RECORDS,ballLabel,ballResult,ballPoints,accuracy,pace} from './balls.js';
-export const recordCount=transferBase.usp+6;
+export const recordCount=transferBase.usp+6+48;
 // Smaller times win in warehouse drills, higher points win for balls.
 export function mergeBest(best,index,value){
   if(!Number.isInteger(index)||index<0||index>=recordCount||!Number.isFinite(value)||value<=0)return false;
@@ -44,15 +44,16 @@ export function mergeBest(best,index,value){
   best[index]=value;
   return true;
 }
+import {survivalName} from './drillOptions.js';
 import {mixedTitle} from './mixed.js';
-export const modeName=g=>g.exercise?.kind==='mixed'?(g.exercise.dynamic?'动态难度':'随机应变')+(g.headOnly?' · 仅爆头':''):g.duelType===1?'残血残局':g.duelType===2?'极限生存':g.ballMode?ballLabel(g):g.loopFlash?'连续回拉':g.drill?.single?'本侧重练':(g.retrying?'死亡重练':g.burst?'急停连射':g.advanced?'进阶背闪':g.practice?(g.practice===12?rangeTitle(g):practiceNames[g.practice])+'训练':g.flashMode?(g.flashSide>0?'背闪 · 右区':'背闪 · 左区'):styles[g.behavior])+(g.headOnly?' · 仅爆头':'');
+export const modeName=g=>g.exercise?.kind==='mixed'?(g.exercise.dynamic?'动态难度':'随机应变')+(g.headOnly?' · 仅爆头':''):g.duelType===1?'残血残局':g.duelType===2?'极限生存':g.ballMode?ballLabel(g):g.loopFlash?'连续回拉':g.drill?.single?'本侧重练':(g.retrying?'死亡重练':g.burst?'急停连射':g.advanced?'进阶背闪':g.practice?(g.practice===12?rangeTitle(g):g.practice===8&&g.count===3?'手撕三架':practiceNames[g.practice])+'训练':g.flashMode?(g.flashSide>0?'背闪 · 右区':'背闪 · 左区'):styles[g.behavior])+(g.headOnly?' · 仅爆头':'');
 const rate=(a,n)=>n?Math.round(100*a/n)+'%':'—';
 export const gpuLabel=ms=>'GPU '+(Number.isFinite(ms)&&ms>0?ms.toFixed(2)+' ms':'—');
 export function statRows(g){
   const t=g.session,k=g.ended||g.retrying?null:g.stats;
   const sum=key=>t[key]+(k?.[key]||0);
   if(g.duelType===2)return [
-    ['本轮击杀',g.stats.kills],['难度阶段',1+Math.floor(g.stats.kills/10)],['剩余血量',g.player.hp],
+    ['本轮击杀',g.stats.kills],['当前难度',survivalName(g.stats.kills)],['剩余血量',g.player.hp],
     ['本轮爆头',g.stats.hs],['命中率',rate(g.stats.hits,g.stats.shots)],['首发命中率',rate(g.stats.openHits,g.stats.first)],
     ['累计击杀',sum('kills')],['累计命中',sum('hits')],['累计开火',sum('shots')]];
   if(g.practice>=6||g.exercise?.kind==='mixed')return [
@@ -311,7 +312,7 @@ export function resultTitle(g){
   if(g.exercise?.done)return '错题全部通过';
   if(g.duelType===2)return '极限生存  ·  '+g.stats.kills+' 杀';
   if(g.duelType===1)return g.win?'残局获胜':'残局复盘';
-  if(g.practice>=6)return (g.practice===12?rangeTitle(g):practiceNames[g.practice])+(g.win?'完成':'复盘');
+  if(g.practice>=6)return (g.practice===12?rangeTitle(g):g.practice===8&&g.count===3?'手撕三架':practiceNames[g.practice])+(g.win?'完成':'复盘');
   if(g.practice===5&&g.win)return g.goal?'定位挑战完成':'站桩定位结算';
   if(g.run===3&&!g.retrying){
     if(g.ballMode)return '无限点球结算';
@@ -319,6 +320,7 @@ export function resultTitle(g){
   }
   if(g.ballMode)return ballLabel(g)+'完成';
   if(g.practice===2&&g.death)return '预瞄阵亡复盘';
+  if(g.flashFive)return g.win?'五人背闪完成':g.stats.kills===5?'五杀 · 背闪未全过':'背闪 · '+g.stats.kills+' / 5 杀';
   if(g.win)return g.clearTitle;
   if(g.loopFlash)return '回拉复盘';
   if(g.player.hp<=0)return g.duel?.previous?'第二个出口阵亡':g.duel?.next?'第一个出口阵亡':'本回合落败';
@@ -337,7 +339,7 @@ export function resultNotes(g){
   if(g.practice===2)return courseReview(g).concat(g.win&&g.lastLead?[g.lastLead]:[]);
   const lines=g.duel?drillReview(g):stopNotes(g);
   if(g.woundStart)lines.unshift('开局 '+g.woundStart.hp+' HP  ·  '+(g.startPistol?'主武器 ':'')+g.woundStart.mag+' 发  ·  1 V '+g.woundStart.count);
-  if(g.duelType===2)lines.unshift('第 '+(1+Math.floor(g.stats.kills/10))+' 阶  ·  '+g.stats.hs+' 次爆头');
+  if(g.duelType===2)lines.unshift(survivalName(g.stats.kills)+'  ·  '+g.stats.hs+' 次爆头');
   if(g.win&&g.lastLead)lines.push(g.lastLead);
   if(g.practice===3&&g.drill.used)lines.push('转火计分 · '+transferNames[g.transferGun]);
   if(g.flick?.entryMS!=null){

@@ -27,7 +27,7 @@ try{
     const old=await page.evaluate(seed=>{
       const g=D.game;
       g.seeds=()=>((seed=(Math.imul(1664525,seed)+1013904223)>>>0)/4294967296);
-      g.seeds();g.resetSession();g.configure({flashMode:true,advancedFlash:true,flashRandom:true,prep:3});g.reset();
+      g.seeds();g.resetSession();g.configure({flashMode:true,classicFlash:true,advancedFlash:true,flashRandom:true,prep:3});g.reset();
       for(let i=0;i<26000&&!g.ended;i++)g.step();
       const first=g.count;g.reset('auto');return [first,g.count,g.canRetry];
     },seed);
@@ -48,7 +48,7 @@ try{
   await press('v');await tick(100);
   assert.deepEqual(await page.evaluate(()=>[D.game.retrying,D.user.draw,D.user.zoom,D.user.focus,D.game.stats.shots]),[true,0,1,0,0]);
   await page.evaluate(()=>{
-    const g=D.game;g.resetSession();g.configure({flashMode:true,flashRandom:true,level:0,prep:0});
+    const g=D.game;g.resetSession();g.configure({flashMode:true,classicFlash:true,flashRandom:true,level:0,prep:0});
     let seed=0;g.seeds=()=>((seed=(Math.imul(1664525,seed)+1013904223)>>>0)/4294967296);
     g.seeds();g.reset();
     const p=g.player,b=g.bots[0],d=g.duel;

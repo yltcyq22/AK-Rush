@@ -23,7 +23,7 @@ function aim(g,i=0){
 }
 function click(g){g.triggerDown();g.input.shoot=false}
 const keys=new Set(),mesh=vertices(true),scene=new FlatScene();
-assert.equal(BALL_BASE+BALL_RECORDS,276);assert.equal(recordCount,282);
+assert.equal(BALL_BASE+BALL_RECORDS,276);assert.equal(recordCount,330);
 assert.deepEqual(ballOptions({ballCount:2,ballSize:5}),{ballMode:false,ballStop:false,ballCount:3,ballSize:1});
 for(const ballCount of counts)for(const ballSize of [0,1,2])for(const ballStop of [false,true]){
   const g=open({ballCount,ballSize,ballStop}),p=g.player,b=p.balls;
@@ -34,8 +34,8 @@ for(const ballCount of counts)for(const ballSize of [0,1,2])for(const ballStop o
     setViewport(g,16/9,mode);
     scene.update(p,[],16/9,.01,0,false,false,mode);
     const [n,start,length]=mesh.batches[scene.mask];
-    assert(n===1&&start+length<=mesh.length/7&&scene.data.every(Number.isFinite));
-    assert.deepEqual([...mesh.slice(start*7+3,start*7+6)],[1,1,1]);
+    assert(n===3&&start===0&&length>500&&start+length<=mesh.length/7&&scene.data.every(Number.isFinite));
+    assert(mesh.batches[scene.mask][6]>1000);
     const m=scene.m[1];assert(Math.abs(m[0]*16/9-m[5])<1e-5);
   }
   if(ballStop)continue;
@@ -100,9 +100,9 @@ for(const side of [-1,1]){
   assert.equal(g.stats.hits,1);assert.equal(g.player.balls.early,1);
   const h=reverse(side);h.input.s=0;run(h,260);aim(h);click(h);assert.equal(h.stats.hits,1);
   // The edge is not a brake. Sliding along it must keep the other axis free.
-  const w=open({ballStop:true});w.input.s=side;run(w,2400);assert.equal(w.player.x,8*side);
+  const w=open({ballStop:true});w.input.s=side;run(w,2400);assert.equal(w.player.x,10.8*side);
   aim(w);assert.match(ballTip(w),/边界/);click(w);assert.equal(w.stats.hits,0);
-  w.player.yaw=0;w.input.f=1;run(w,390);assert(w.player.z<-.5&&w.player.x===8*side);
+  w.player.yaw=0;w.input.f=1;run(w,390);assert(w.player.z<-.5&&w.player.x===10.8*side);
 }
 for(const viewMode of [0,1])for(const side of [-1,1])for(const forward of [-1,1]){
   const g=open({ballStop:true,viewMode}),p=g.player,b=p.balls;
@@ -116,14 +116,14 @@ for(const viewMode of [0,1])for(const side of [-1,1])for(const forward of [-1,1]
   g.input.s=g.input.f=0;run(g,350);aim(g);click(g);
   assert.equal(g.stats.hits,2);assert.equal(b.early,1);
   p.yaw=0;g.input.f=forward;run(g,1800);
-  assert.equal(p.z,-forward*2.5);assert.equal(b.ready,null);
+  assert.equal(p.z,-forward*6);assert.equal(b.ready,null);
 }
 for(const side of [-1,1])for(const forward of [-1,1]){
   const g=open({ballStop:true,ballCount:5,ballSize:2}),p=g.player,b=p.balls;
-  p.x=8*side;p.z=2.5*forward;b.ready=0;
+  p.x=10.8*side;p.z=6*forward;b.ready=0;
   for(let i=0;i<200;i++){
     const target=b.targets[i%5];assert(target.y>b.r);
-    aim(g,i%5);assert(Math.abs(p.yaw)<1.12&&Math.abs(p.pitch)<.56);
+    aim(g,i%5);assert(Math.abs(p.yaw)<1.32&&Math.abs(p.pitch)<.72);
     click(g);assert.equal(g.stats.hits,i+1);
   }
 }

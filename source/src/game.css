@@ -373,10 +373,11 @@ select#behavior{width:152px;text-align:left;padding:0 12px;cursor:pointer}
 @media(max-height:580px){.replayPanel{padding:9px 14px;bottom:2vh}.replayRail{margin:8px 0}#cueNote{font-size:12px;margin:4px 0}}
 
 /* The same round header, clock, preparation panel and movement coach on white. */
-#hud.balls{--accent:#0875ed;--number:#162739;--label:#53657b;--rule:#dce5ef}
+#hud.balls{--accent:#73baff;--number:#fff;--label:#e2edf9;--rule:#a3b5cc88}
 #hud.balls #planClock{background:#e5f1ff;color:#155195;bottom:auto;top:11%;font-weight:600}
 #hud.balls>:not(#planClock,#ballHud,#hudRound,#scoreTop,#stop,#aimPoint,#end,#framePlot,#inputTime,#fallback){display:none!important}
-#hud.balls :is(#hudRound,#scoreTop,#ballHud,#stop){text-shadow:none}
+#hud.balls :is(#hudRound,#scoreTop,#ballHud){text-shadow:0 1px 4px #071425cc}
+#hud.balls #stop{text-shadow:none}
 #hud.balls #hudRound,#hud.balls #timer,#ballHud :is(.bottomLeft,.bottomRight){color:var(--number)}
 #hud.balls #hudRound .brandic,#ballHud .ic{color:var(--accent);filter:none}
 #hud.balls #hudRound i{background:#bdc9d5}
@@ -404,12 +405,12 @@ select#behavior{width:152px;text-align:left;padding:0 12px;cursor:pointer}
 #ballHud .ammoTrack{--roundWidth:5%}
 #hud.balls .speedPanel{background:#101a28f2;padding:.62em .8em;border-radius:8px;color:white}
 #hud.balls .speedPanel kbd.on{background:#8ecbff;border-color:#8ecbff}
-#ballHint{position:absolute;bottom:var(--bottom);left:50%;transform:translateX(-50%);font-size:clamp(13px,1.7vh,19px);color:#155eae;font-weight:650;white-space:nowrap}
+#ballHint{background:#101a28e8;border-radius:6px;padding:.38em .85em;position:absolute;bottom:var(--bottom);left:50%;transform:translateX(-50%);font-size:clamp(13px,1.7vh,19px);color:#a6d4ff;font-weight:650;white-space:nowrap}
 #ballHint.higher{margin-bottom:clamp(56px,7.8vh,95px)}
-#ballHint.miss{color:#b73a29}
+#ballHint.miss{color:#ff9f86}
 #hud.balls #aimPoint i{box-shadow:0 0 0 1px #13253bd9}
 body:has(#hud.balls) #fpsValue,#hud.balls #inputTime{color:#506379;text-shadow:none}
-#hud.balls #end{background:#f5f8fc80}
+#hud.balls #end{background:#06142659}
 #hud.balls #resultStats{align-items:center}
 #hud.balls #resultStats b{margin:0}
 .minimal #hud.balls #timer:not([hidden]){display:block!important}

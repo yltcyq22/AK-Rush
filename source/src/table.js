@@ -1,4 +1,5 @@
 import {layout} from './course.js';
+import {drillCount} from './drillOptions.js';
 import {X,Z,cover,banks,randomStream} from './arena.js';
 
 // Orthographic miniature built from the collision footprints. All preview
@@ -71,7 +72,7 @@ function render(canvas,state,rotation,plan){
     for(let j=-9;j<=9;j++)line(at([[j,-8.4],[j,-8.4+(j%3?.37:.75)]]),'#adc1db',.12);
     const home=[0,6.75];
     if(state.stop){
-      line(at([[-10,5.04],[10,5.04],[10,8.46],[-10,8.46],[-10,5.04]]),'#5296eb',.13,[.49,.41]);
+      line(at([[-11,1.2],[11,1.2],[11,9.25],[-11,9.25],[-11,1.2]]),'#5296eb',.13,[.49,.41]);
       for(const d of [-1,1]){
         line(at([[d*8,5.94],[d*9.25,6.75],[d*8,7.56]]),'#1474ed',.27);
       }
@@ -97,7 +98,7 @@ function render(canvas,state,rotation,plan){
     return;
   }
   const pieces=horizon();
-  const dots=kind===12?[[3,-10]]:kind===11?[[6,1]]:kind===10?[[4.7,5],[10,1]]:kind===9?[[4.8,2.7],[9.8,-4]]:kind===8?[[6.45,2.2],[4.35,-10]]:kind===7?[[4.3,-10]]:kind===6?[[.4,-6.4],[-6.2,2],[7.9,-2],[-5.7,-10.2],[2.9,3.4],[-8.1,-5.5],[4,-11.8],[-2.9,-1.2],[8.6,-10.7],[.1,2.7]].slice(0,count):kind===5?[[5.05*half,-5.78],[6.86*half,-9.12],[9.53*half,-9.1]]
+  const dots=kind===12?[[3,-10]]:kind===11?[[6,1],[9.65,1.5],[4.8,-7.9],[8,-5],[6.3,5.2]].slice(0,count):kind===10?[[4.7,5],[10,1],[6,3.3],[8.9,-5.8],[7.36,-1.7]].slice(0,count):kind===9?[[4.8,2.7],[9.8,-4],[6.9,-9]].slice(0,count):kind===8?[[6.45,2.2],[4.35,-10],[6,-8],[7.7,-10],[9,-8]].slice(0,count):kind===7?[[4.3,-10]]:kind===6?[[.4,-6.4],[-6.2,2],[7.9,-2],[-5.7,-10.2],[2.9,3.4],[-8.1,-5.5],[4,-11.8],[-2.9,-1.2],[8.6,-10.7],[.1,2.7]].slice(0,count):kind===5?[[5.05*half,-5.78],[6.86*half,-9.12],[9.53*half,-9.1]]
     :kind===4?[[8.7,-7]]:kind===3?[[4.7,-5.4],[9.2,-6.8],[5.25,-10.5],[9.2,-2.5]]
     :state.sample?state.sample:kind?[[6.8,-10.97]]:[[-8,-12],[-5.78,-8.65],[0,-11.5],[5.56,-8.65],[8,-12]].filter((p,i)=>count===5||i%2===0||count===4&&i===3);
   const home=kind===12?[6.6,5.1]:kind>=8?[9.15,14.8]:kind===7?[6.2,9.4]:kind===6?[0,12.2]:kind===5?[5.8*half,11.25]:kind?[kind===2?1.6:kind===1?2.57:6.8,10.9728]:[.2,11.1];
@@ -255,7 +256,7 @@ export function createModel(){
   return {
     set(p){
       const kind=p.flashMode?5:p.practice>=5?p.practice+1:p.practice||0,half=p.flashMode?p.flashSide:0;
-      const balls=p.ballMode,count=balls?p.ballCount:kind>=11?1:kind>=8?2:kind===7?1:kind===6?p.placementCount:kind===2?p.preaimCount:p.duelType?3:p.count;
+      const balls=p.ballMode,count=balls?p.ballCount:drillCount(p)|| (kind>=11?1:kind>=8?2:kind===7?1:kind===6?p.placementCount:kind===2?p.preaimCount:p.duelType?3:p.count);
       const course=kind===2;
       const key=[kind,half,count,balls,p.ballSize,p.ballStop].join('/');
       if(key===last)return;

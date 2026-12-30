@@ -8,7 +8,7 @@ const tick=(g,n)=>{for(let i=0;i<n;i++)g.step()};
 const until=(g,f,n=4200)=>{while(n-->0&&!f())g.step();assert(f(),g.duel?.portal+' '+g.duel?.phase+' timeout')};
 function spawn(seed,flashSide,flashRandom=false){
   const g=new Match(()=>{},seed);
-  g.configure({flashMode:true,flashSide,flashRandom,infinite:true});
+  g.configure({classicFlash:true,flashMode:true,flashSide,flashRandom,infinite:true});
   g.reset();return g;
 }
 function lane(g){
@@ -165,7 +165,7 @@ for(const side of [-1,1]){
   }
   assert.equal(seen.size,3);
   for(const primary of ['ak','awp'])for(const headOnly of [true,false])for(const level of [0,1,2])for(const flashRandom of [true,false]){
-    g.configure({flashMode:true,flashSide:side,primary,headOnly,level,flashRandom});
+    g.configure({classicFlash:true,flashMode:true,flashSide:side,primary,headOnly,level,flashRandom});
     assert(g.recordIndex>=108&&g.recordIndex<recordCount);keys.add(g.recordIndex);
   }
   g.configure({count:4});g.resetSession();g.reset();

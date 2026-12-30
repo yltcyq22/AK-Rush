@@ -75,7 +75,7 @@ try{
  await page.keyboard.press('Escape');await page.click('[data-drill="1"]');
  await page.click('#variant');await launch();
  await page.evaluate(()=>{
-   D.freeze();const g=D.game;
+   D.freeze();const g=D.game;g.configure({...D.prefs,classicFlash:true});
    for(let i=0;i<200;i++){
      g.reset();if(!g.duel.next)continue;
      const prev=g.duel;prev.dodged=true;prev.pop=.5;prev.returnMS=195;prev.lockMS=153;

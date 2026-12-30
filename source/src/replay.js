@@ -15,7 +15,7 @@ export function coachTip(g){
   if(g.practice===10&&!g.win)return g.drill.early?'等蓝方先出，再跟进':'靠近队友，缩短补枪时间';
   if(g.practice===11&&g.drill.predicted===false)return '先听左右，再预架箱边';
   if(g.drill?.fault)return g.drill.fault.tip;
-  if(g.practice===7&&g.drill.firstKill!=null&&!g.drill.covered)return '首杀后先回掩体，再次出角';
+  if(g.practice===7&&g.drill.firstKill!=null&&!g.drill.covered)return g.count>2?'击杀后先回掩体，再次出角':'首杀后先回掩体，再次出角';
   if(g.practice===8){
     if(!g.drill.opening)return '横拉前先选好第一条枪线';
     if(!g.drill.opening.hit)return '先对准第一人头线，再开枪';

@@ -1,3 +1,4 @@
+import {survivalName} from './drillOptions.js';
 import {placementLine,placementResult} from './placement.js';
 import {autoAdvance,seriesLabel} from './series.js';
 import {ballValues,ballTip,ballResult,saveBallScore,ballPoints,ballStance} from './balls.js';
@@ -162,8 +163,8 @@ export class HUD{
     const balls=g.ballMode,rnd=g.session.rounds+(g.ended?0:1);
     const color=balls?0x0875ed:gold;
     this.line(43,47,53,30,5,color);this.line(53,47,63,30,5,color);
-    const level=balls||g.loopFlash||g.practice===5?'':difficulties[g.level].name+dot;
-    this.label((seriesLabel(g)||'第 '+pad(rnd)+' 回合')+'   /   '+level+modeName(g),77,39,15,balls?ink:white,0,1,!balls);
+    const level=g.duelType===2||balls||g.loopFlash||g.practice===5?'':difficulties[g.level].name+dot;
+    this.label((seriesLabel(g)||'第 '+pad(rnd)+' 回合')+'   /   '+level+modeName(g),77,39,15,white,0,1,true);
   }
   preparation(g,x){
     const top=g.ballMode?24:70,col=g.ballMode?0x97cdff:gold;
@@ -194,16 +195,21 @@ export class HUD{
   }
   ballHUD(g,s,w,h){
     const b=g.player.balls,v=ballValues(g,s),x=w/2;
-    const blue=0x0875ed,muted=0x53657b,rule=0xdce5ef;
+    const blue=0x73baff,muted=0xe2edf9,rule=0xa3b5cc;
+    if(!s.minimal){
+      this.rect(24,h-138,181,117,ink,.48);
+      this.rect(w-205,h-138,181,117,ink,.48);
+      this.rect(w-226,17,202,44,ink,.5);
+    }
     if(g.plan)this.label(planLabel(g.plan),w-38,84,17,0x155195,1);
     if(g.freeze)this.preparation(g,x);
     else if(!g.ended){
-      this.label(clock(v.time),x,39,30,ink,.5);
+      this.label(clock(v.time),x,39,30,white,.5,1,true);
       this.rect(x-58,63,116*v.remaining,3,blue);
     }
     if(!s.minimal){
       this.roundHeader(g);
-      const paceWidth=this.label(v.rate,w-38,39,21,ink,1);
+      const paceWidth=this.label(v.rate,w-38,39,21,white,1);
       this.label('每分钟命中',w-48-paceWidth,39,15,muted,1);
       const u=w-139-paceWidth;
       this.disc(u,39,8,blue,1);this.disc(u,39,6,0xffffff,1);
@@ -215,10 +221,10 @@ export class HUD{
         this.line(52+d*6,h-75,52+d*15,h-75,2.6,blue);
         this.line(52,h-75+d*6,52,h-75+d*15,2.6,blue);
       }
-      const end=75+this.label(v.hits,75,h-75,42,ink);
+      const end=75+this.label(v.hits,75,h-75,42,white);
       this.label('/ '+v.shots,end+7,h-70,25,muted);
       this.label((g.run===3?'最高连中  ':'最高分  ')+(v.high||'—'),w-38,h-115,16,muted,1);
-      this.label(v.score,w-64,h-75,42,ink,1);
+      this.label(v.score,w-64,h-75,42,white,1);
       this.label('分',w-38,h-69,18,blue,1);
       for(let i=0;i<10;i++){
         const q=38+i*15;
@@ -234,8 +240,12 @@ export class HUD{
     const moving=g.ballStop&&s.coach&&!s.minimal&&!g.ended&&!g.freeze;
     if(moving)this.velocity(g,x,h);
     const tip=ballTip(g);
-    if(tip)this.label(tip,x,h-(moving?97:49),17,!b.hit&&tip===b.message?0xb73a29:0x155eae,.5);
-    if(g.ended)this.rect(0,0,w,h,0xf5f8fc,.50);
+    if(tip){
+      const y=h-(moving?97:49);
+      this.rect(x-139,y-17,278,34,ink,.91);
+      this.label(tip,x,y,17,!b.hit&&tip===b.message?0xff9f86:0xa6d4ff,.5);
+    }
+    if(g.ended)this.rect(0,0,w,h,0x061426,.35);
   }
   paint(g,s,pw,ph,fps,world,timing,meter){
     const scale=Math.min(ph/870,pw/1210),w=pw/scale,h=ph/scale,x=w*.5,y=h*.5;
@@ -435,7 +445,7 @@ export class HUD{
     }
     if(this.tab){
       this.rect(x-262,y-235,524,470,ink,.975);
-      this.label(g.exercise?.kind==='mixed'?'综合实战 · '+difficulties[g.level].name:g.practice===5?'站桩定位  /  '+g.count+' 人':g.ballMode?modeName(g)+(g.run===3?'  /  不限时':'  /  30 秒'):g.practice===2?difficulties[g.level].name+' · 预瞄  /  自由清点':g.loopFlash?'连续回拉   /   每组五闪':difficulties[g.level].name+'   /   '+(g.practice===10?2:1)+' V '+g.count+'   /   '+(g.practice===3?transferNames[g.transferGun]:guns[g.primary].name),x-225,y-205,19,gold);
+      this.label(g.duelType===2?'极限生存  /  '+survivalName(g.stats.kills):g.exercise?.kind==='mixed'?'综合实战 · '+difficulties[g.level].name:g.practice===5?'站桩定位  /  '+g.count+' 人':g.ballMode?modeName(g)+(g.run===3?'  /  不限时':'  /  30 秒'):g.practice===2?difficulties[g.level].name+' · 预瞄  /  自由清点':g.loopFlash?'连续回拉   /   每组五闪':difficulties[g.level].name+'   /   '+(g.practice===10?2:1)+' V '+g.count+'   /   '+(g.practice===3?transferNames[g.transferGun]:guns[g.primary].name),x-225,y-205,19,gold);
       this.rect(x-224,y-178,448,1,white,.23);
       const rows=statRows(g);
       rows.forEach(([k,n],i)=>{

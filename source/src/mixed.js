@@ -10,7 +10,7 @@ function draw(a){
   const choices=a.bag.filter(id=>id!==a.last);
   const id=choices[Math.floor(rng()*choices.length)],side=rng()<.5?-1:1;
   a.bag.splice(a.bag.indexOf(id),1);a.last=id;
-  const opts={...a.base,level:a.level,practice:drills[id],mixedStart:true,
+  const opts={...a.base,level:a.level,practice:drills[id],tradeCount:2,angleCount:2,mixedStart:true,
     flashMode:id==='flash',flashSide:side,flashRandom:false};
   if(opts.practice===12){
     // R1 stores tenths of a metre. Round here so the challenge, Y and

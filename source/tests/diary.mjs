@@ -17,7 +17,7 @@ for(const prep of [0,1,2,3]){
 }
 const flashes={};
 for(let i=0;i<300;i++){
-  const g=start(0,i*7919,{flashMode:true,advancedFlash:true,flashSide:i%2?1:-1});
+  const g=start(0,i*7919,{classicFlash:true,flashMode:true,advancedFlash:true,flashSide:i%2?1:-1});
   const p=g.player,variant=g.duel.type;flashes[variant]=(flashes[variant]||0)+1;g.rng=()=>0;
   if(g.duel.next)assert.notEqual(g.duel.next.idx,g.duel.idx);
   g.input.s=g.flashSide;tick(g,490);g.input.s=0;

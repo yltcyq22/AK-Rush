@@ -19,7 +19,7 @@ const snap=async name=>{
       let white=0,blue=0,red=0,floor=0;
       for(let i=0;i<px.length;i+=4){
         const r=px[i],g=px[i+1],b=px[i+2];
-        if(r>=235&&r<252&&b>g&&g>r&&b-r<16)floor++;
+        if(r>65&&r<200&&Math.abs(r-g)<18&&Math.abs(g-b)<20)floor++;
         if(r===255&&g===255&&b===255)white++;
         if(b>150&&b>g*1.2&&b>r*2)blue++;
         if(r>150&&r>b*2)red++;
@@ -28,8 +28,7 @@ const snap=async name=>{
     },leanMode);
     console.log(name,leanMode,counts);
     assert(counts.blue>800&&!counts.red);
-    if(name==='static118')assert(counts.white>.93&&counts.floor===0);
-    else assert(counts.white>.45&&counts.floor>.40&&counts.white+counts.floor>.93);
+    assert(counts.white<.20&&counts.floor>.25,'warehouse geometry and floor must be visible');
   }
 };
 try{
