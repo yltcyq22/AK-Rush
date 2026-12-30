@@ -19,7 +19,7 @@ const goals={
 const nonCombat=id=>id==='staticBall'||id==='brakeBall'||id==='placement';
 const opener=['首发命中','openHits','first'];
 const goal=id=>goals[id]||opener;
-const slotName=([id,,side])=>(side?(side<0?'左拉':'右拉'):'')+labels[id];
+export const slotName=([id,,side])=>(side?(side<0?'左拉':'右拉'):'')+labels[id];
 // Called after roundData excludes retries and duplicate end events.
 export function collectPlan(plan,m){
   const results=plan.results??=plan.slots.map(()=>({rounds:0,wins:0,hit:0,total:0}));
@@ -138,7 +138,8 @@ export function planLabel(a){
   const side=a.slots[a.i][2];
   const direction=side?(side<0?'左拉':'右拉'):'';
   const n=Math.ceil(a.left/1000),num=x=>String(x).padStart(2,'0');
-  return (a.i+1)+' / '+a.slots.length+'   '+direction+labels[a.slots[a.i][0]]+'   '+(n?num(Math.floor(n/60))+':'+num(n%60):a.i+1<a.slots.length?'下项 · '+labels[a.slots[a.i+1][0]]:'本局结束后完成');
+  const tier=a.coach?.dynamic&&!nonCombat(a.slots[a.i][0])?' · '+['热身','标准','挑战'][a.coach.current]:'';
+  return (a.i+1)+' / '+a.slots.length+'   '+direction+labels[a.slots[a.i][0]]+'   '+(n?num(Math.floor(n/60))+':'+num(n%60):a.i+1<a.slots.length?'下项 · '+labels[a.slots[a.i+1][0]]:'本局结束后完成')+tier+(a.coach?.adjusted&&!a.i?' · 补练':'');
 }
 export function describePlan(slots){return slots.map(slot=>slotName(slot)+' '+slot[1]+'′').join('  ·  ')}
 export function weakLabel(c){

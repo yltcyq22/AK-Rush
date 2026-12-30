@@ -1,7 +1,7 @@
 import {readDays,drills,modes,ballModes} from './records.js';
 // Compare like actions across modes. Clicks on a moving player are timing
 // errors and are deliberately absent from the stationary aim denominator.
-const dimensions=[
+export const dimensions=[
   ['静态点球','staticHits','staticClicks','staticBall'],
   ['点球急停','brakeValid','brakeClicks','brakeBall'],['停稳点球','brakeHits','brakeValid','brakeBall'],
   ['站桩首发','rangeOpen','rangeFirst','placement'],['站桩命中','rangeHits','rangeAttempts','placement'],
@@ -21,7 +21,7 @@ const extraKey='akRush.unrated.v1';
 const count=n=>Number.isSafeInteger(n)&&n>=0;
 const valid=v=>Array.isArray(v)&&v.length===2&&v.every(count)&&v[1]>0&&v[0]<=v[1];
 const family=mode=>mode.startsWith('transfer_')?'transfer':mode.split('_')[0];
-function observation(mode,m){
+export function observation(mode,m){
   if(!drills.has(mode)||!count(m?.rounds)||!m.rounds)return;
   const kind=family(mode);
   const data={...m,walkPass:m.course-(m.walkFail??0)};

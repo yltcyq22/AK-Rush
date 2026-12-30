@@ -103,7 +103,7 @@
       <button data-drill="1"><svg class="ic" viewBox="0 0 24 24"><path d="M13 2l-7 11h6l-1 9 7-12h-6zM3 5l2 2m14 10 2 2M2 17l2-1M20 7l2-1"/></svg>背闪训练</button>
       <button data-drill="3"><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="6" r="3.3"/><circle cx="5.5" cy="17" r="3.3"/><circle cx="18.5" cy="17" r="3.3"/></svg>点球训练</button>
     </div>
-    <nav><button id="openLog" title="训练档案" aria-label="训练档案"><svg class="ic" viewBox="0 0 24 24"><path d="M3 4v16h18M8 16v-5m5 5V5m5 11V8"/></svg><span>档案</span></button><button id="soundBtn" title="静音" aria-label="静音"><svg class="ic"><use href="#sound"/></svg></button>
+    <nav><button id="openCoach" aria-label="AK 教练" title="AK 教练"><svg class="ic" viewBox="0 0 24 24"><path d="m12 2 9 5v10l-9 5-9-5V7zM12 2v10l9 5M3 17l9-5"/><path d="m12 6 6 5-2 4-4 4-6-5 2-5z"/></svg><span>教练</span></button><button id="openLog" title="训练档案" aria-label="训练档案"><svg class="ic" viewBox="0 0 24 24"><path d="M3 4v16h18M8 16v-5m5 5V5m5 11V8"/></svg><span>档案</span></button><button id="soundBtn" title="静音" aria-label="静音"><svg class="ic"><use href="#sound"/></svg></button>
     <button id="fullBtn" title="全屏" aria-label="全屏"><svg class="ic"><use href="#expand"/></svg></button>
     <button id="settingsBtn" aria-label="训练设置" title="训练设置"><svg class="ic"><use href="#cog"/></svg><span>设置</span></button></nav>
   </header>
@@ -251,6 +251,42 @@
       <div id="codeRow" class="labLine"><input id="shareCode" readonly aria-label="分享挑战码"><button id="copyCode">复制</button></div>
       <output id="labMessage" role="status"></output>
     </div>
+  </article>
+</div>
+<div class="panelBg" id="coachHub" hidden>
+  <article class="panel" role="dialog" aria-modal="true" aria-labelledby="coachTitle">
+    <div class="panelHeader"><h2 id="coachTitle"><i></i>AK COACH</h2><small id="coachStatus">本机训练</small>
+      <button id="closeCoach" aria-label="关闭教练"><svg class="ic"><use href="#close"/></svg></button>
+    </div>
+    <div id="coachAlert" hidden></div>
+    <div id="coachChange" hidden></div>
+    <div class="coachGrid">
+      <section id="coachRadar">
+        <div class="coachLine"><h3>能力概览</h3><div id="coachSpan" class="switch" aria-label="能力统计范围" role="group">
+          <button data-days="1">今天</button><button data-days="7" aria-pressed="true">7 天</button><button data-days="30">30 天</button>
+        </div></div>
+        <svg id="radarPlot" viewBox="0 0 340 236" role="img" aria-label="六维能力图"></svg>
+        <div class="coachLegend"><i></i><span id="radarTotal"></span><i></i>个人单日最佳</div>
+        <details id="abilityDetails"><summary>查看各项数据与最佳成绩</summary><div id="radarStats"></div>
+        <p>各维度分开统计。反应时间从 600 到 150 ms 对应图上从中心到外圈。单项一天至少 8 次才参与最佳比较。没有样本的项留空。</p></details>
+      </section>
+      <section id="coachProgram">
+        <div class="coachLine"><h3>今日建议</h3><small id="coachSignal"></small></div>
+        <strong id="coachFocus"></strong><p id="coachReason"></p>
+        <div id="coachLength" class="switch" role="group" aria-label="计划时长">
+          <button data-min="5">5 分钟</button><button data-min="15" aria-pressed="true">15 分钟</button><button data-min="30">30 分钟</button>
+        </div>
+        <ol id="coachSlots"></ol>
+        <button id="coachPlay">开始训练<svg class="ic"><use href="#next"/></svg></button>
+      </section>
+      <button class="coachExtra" id="coachMixed"><svg class="ic" viewBox="0 0 24 24"><path d="M3 5h3c5 0 7 14 12 14h3m-4-4 4 4-4 4M3 19h3c2 0 3-2 4-4m4-7c1-2 2-3 4-3h3m-4-4 4 4-4 4"/></svg><span><b>随机综合实战</b><small>七种局面轮换，出角前没有提示</small></span><svg class="ic"><use href="#next"/></svg></button>
+      <button class="coachExtra" id="coachReview"><svg class="ic" viewBox="0 0 24 24"><path d="M3 5v6h6M4 10a9 9 0 1 1 2 8M12 7v5l3 2"/></svg><span><b id="variantTitle">换题练习</b><small id="variantHint"></small></span><svg class="ic"><use href="#next"/></svg></button>
+    </div>
+    <div id="coachFoot"><label><input type="checkbox" id="coachDynamic" checked>动态难度</label>
+      <small>智能训练与综合实战每 8 局调整一次，目标胜率 65%–80%。</small>
+      <button id="coachAboutBtn" aria-expanded="false" aria-controls="coachAbout">排课依据</button>
+    </div>
+    <div id="coachAbout" hidden>本机小模型根据各模式的成功率、近期变化和隔天复测结果排序。模拟样本用于学习排课规则，建议仅供参考。首项练习若至少尝试 8 次且成功率低于一半，15 和 30 分钟计划会从末项调 1 分钟补练。B 重练不记成绩。</div>
   </article>
 </div>
 <div class="panelBg" id="plans"  hidden>

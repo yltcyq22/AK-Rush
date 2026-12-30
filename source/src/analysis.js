@@ -6,7 +6,7 @@ import {DEG,eye} from './physics.js';
 
 const ms=x=>Math.round(x*1000);
 export function initRound(g){
-  g.metrics={};g.strafe=null;g.lastTurn=null;g.stopFeedback='';g.feedbackUntil=0;
+  g.restHint=false;g.metrics={};g.strafe=null;g.lastTurn=null;g.stopFeedback='';g.feedbackUntil=0;
   g.pendingStop=null;g.archived=false;
   if(g.practice===4)g.flick={trail:[],next:0,exposed:null,entered:null,entryMS:null,entryShotMS:null,scope:null,firstHit:null,shots:0};
   else g.flick=null;
@@ -39,6 +39,11 @@ export function scoreBrake(g,shot,hit,attempt){
   const ok=timing&&hit;
   for(const label of ['stops',attempt.side,attempt.size,...(attempt.chain?['chain']:[])]){
     bump(m,label);if(timing)bump(m,label+'Ready');if(ok)bump(m,label+'Hit');
+  }
+  if(Number.isFinite(dt)&&dt<0){
+    for(const key of [attempt.size,attempt.side]){
+      bump(m,key+'Early');bump(m,key+'Lead',Math.round(-dt));
+    }
   }
   if(dt==null)bump(m,'unsettled');
   else bump(m,dt< -30?'early30':dt<0?'early':dt<=30?'perfect':dt<=100?'ready':'late');
@@ -159,26 +164,32 @@ export function stopNotes(g){
     '提前 '+((m.early||0)+(m.early30||0))+'  /  窗口内 '+((m.ready||0)+(m.perfect||0))+'  /  偏晚 '+(m.late||0));
   return lines;
 }
+import {watchForm} from './coachLog.js';
+import {observeBlock} from './adaptive.js';
 import {collectPlan} from './plan.js';
 import {encode,daily} from './scenarios.js';
 // Only aggregate counters and the reproducible scenario leave the match.
 function report(g,mode,m){
-  const record={mode,m};
+  const record={mode,m,context:{level:g.level,gun:g.startPistol?g.secondary:g.primary,seconds:Math.round(g.clock),
+    block:g.plan?.slots[g.plan.i][0]||'',side:g.plan?.slots[g.plan.i][2]||0,repeat:!!(g.exercise?.retry||g.plan?.coach?.repeat),mixed:g.exercise?.kind==='mixed'}};
+  if(g.plan?.coach)record.context.coached=true;
+  if(g.session)watchForm(g,record);
   if(g.plan){
     const summary=collectPlan(g.plan,m);
+    observeBlock(g,m);
     if(summary)record.planSummary=summary;
   }
   const code=encode(g);
   if(!code)return record;
   const day=g.exercise?.kind==='daily'?daily():null;
-  return {...record,scenario:{code,ms:Math.round(g.clock*1000),daily:day?.code===code?day.day:null,filler:g.exercise?.filler}};
+  return {...record,scenario:{code,ms:Math.round(g.clock*1000),daily:day?.code===code?day.day:null,filler:g.exercise?.filler,variant:g.exercise?.variant}};
 }
 // Infinite waves supply the same skill counters, without creating a rated round.
 export function trainingRecord(g){
   if(g.run!==3)return roundData(g);
   if(!g.ended||g.retrying||g.archived)return null;
   const record=roundData(g,true);
-  return record?{mode:record.mode,m:record.m,learningOnly:true}:null;
+  return record?{mode:record.mode,m:record.m,context:record.context,learningOnly:true}:null;
 }
 export function roundData(g,unrated=false){
   if(g.run===3&&!unrated||g.retrying||g.archived)return null;
@@ -230,6 +241,10 @@ export function roundData(g,unrated=false){
       m[code==='skip'?'skipFail':code==='stand'||code==='duck'?'stanceFail':code==='moving'?'runFail':code==='jump'?'jumpFail':code==='cross'?'crossFail':'pathFail']=1;
     }
     for(const q of courseSamples(g))if(q.error){
+      if(q.pose==='crouch'||q.pose==='ad'||q.pose==='stand'){
+        bump(m,q.pose+'Seen');bump(m,q.pose+'Bias',q.error.y);
+        if(Math.abs(q.error.y)<=10)bump(m,q.pose+'Aligned');
+      }
       bump(m,'preSeen');bump(m,'preX',Math.abs(q.error.x));bump(m,'preY',Math.abs(q.error.y));
       bump(m,'signedSamples');
       bump(m,'height'+(q.error.y>35?0:q.error.y>20?1:q.error.y>10?2:q.error.y>=-10?3:q.error.y>=-20?4:q.error.y>=-35?5:6));

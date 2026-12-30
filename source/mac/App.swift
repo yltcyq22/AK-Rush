@@ -416,7 +416,8 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
             if let error=error {print("FAIL script",error);exit(3)}
             if let s=val as? String,s.hasPrefix("menu") {
                 print("READY",s)
-                if CommandLine.arguments.contains("--verify-input"){self.testMouseRoute()}
+                if CommandLine.arguments.contains("--verify-coach"){self.testCoach()}
+                else if CommandLine.arguments.contains("--verify-input"){self.testMouseRoute()}
                 else if CommandLine.arguments.contains("--verify-stances"){self.testStances()}
                 else if CommandLine.arguments.contains("--verify-buttons"){self.testScopeButtons()}
                 else if CommandLine.arguments.contains("--verify-diary"){self.testDiary()}
@@ -544,6 +545,36 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
                               abs(yaw)<0.000001,(g["clock"] as? Double ?? 0)>0 else{exit(96)}
                         check()
                     }
+                }
+            }
+        }
+    }
+    private func testCoach(){
+        let mixed=CommandLine.arguments.contains("--verify-mixed")
+        let begin="""
+        (()=>{
+          const pick=id=>document.getElementById(id);
+          pick('openCoach').click();
+          if(pick('coachHub').hidden||!pick('radarPlot').children.length||pick('coachSlots').children.length!==3)return false;
+          document.querySelector('#coachLength button').click();
+          if(!pick('coachDynamic').checked)pick('coachDynamic').click();
+          pick('\(mixed ? "coachMixed":"coachPlay")').click();return true;
+        })()
+        """
+        web.evaluateJavaScript(begin){val,error in
+            guard error==nil,val as? Bool==true else{print("FAIL WK coach",error as Any);exit(115)}
+            DispatchQueue.main.asyncAfter(deadline:.now()+1.2){
+                guard self.inMetal,self.captured else{exit(116)}
+                self.panel?.loop.check{str,_ in
+                    guard let g=try? JSONSerialization.jsonObject(with:Data(str.utf8)) as? [String:Any] else{exit(117)}
+                    if mixed{
+                        guard let a=g["exercise"] as? [String:Any],a["kind"] as? String=="mixed",a["dynamic"] as? Bool==true,
+                          let p=g["player"] as? [String:Any],abs((p["z"] as? Double ?? 0)-15.5)<0.01 else{exit(118)}
+                    }else{
+                        guard let a=g["plan"] as? [String:Any],let c=a["coach"] as? [String:Any],c["dynamic"] as? Bool==true,
+                          let slots=a["slots"] as? [[Any]],slots.count==3,slots.compactMap({$0[1] as? Int}).reduce(0,+)==5 else{exit(119)}
+                    }
+                    print("PASS WK coach to native Metal",mixed ? "mixed":"adaptive 5 minutes");exit(0)
                 }
             }
         }

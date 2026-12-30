@@ -1,3 +1,4 @@
+import {saveSessionSample} from './coachLog.js';
 import {learn} from './learning.js';
 import {remember} from './scenarios.js';
 import {ballGroup,ballSpec} from './balls.js';
@@ -59,11 +60,12 @@ export function saveRound(record,now=new Date()){
       if(planRecap(summary))localStorage.setItem(lastPlanKey,JSON.stringify(summary));
     }
     if(!drills.has(record.mode)||record.m?.empty)return;
-    if(record.learningOnly){learn(record);return true}
+    if(record.learningOnly){learn(record);saveSessionSample(record,now);return true}
     const key=prefix+day(now),data=JSON.parse(localStorage.getItem(key)||'{}');
     add(data[record.mode]??={},record.m);
     localStorage.setItem(key,JSON.stringify(data));
-    remember(record);
+    remember(record,now);
+    saveSessionSample(record,now);
     // Ball drills must never evict a combat sample from the recent 20.
     if(!['placement','hold','antiTrade','double','wounded','survival','slice','support','sound','custom'].includes(record.mode)&&Object.hasOwn(modes,record.mode))localStorage.setItem(recentKey,JSON.stringify([...recent().slice(-19),actions(record)]));
     return true;

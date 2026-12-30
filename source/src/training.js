@@ -1,3 +1,4 @@
+import {ghostColors,plotGhost} from './ghost.js';
 import {rangeTitle} from './plan.js';
 import {placementPace,progress} from './placement.js';
 import {autoAdvance} from './series.js';
@@ -43,7 +44,8 @@ export function mergeBest(best,index,value){
   best[index]=value;
   return true;
 }
-export const modeName=g=>g.duelType===1?'残血残局':g.duelType===2?'极限生存':g.ballMode?ballLabel(g):g.loopFlash?'连续回拉':g.drill?.single?'本侧重练':(g.retrying?'死亡重练':g.burst?'急停连射':g.advanced?'进阶背闪':g.practice?(g.practice===12?rangeTitle(g):practiceNames[g.practice])+'训练':g.flashMode?(g.flashSide>0?'背闪 · 右区':'背闪 · 左区'):styles[g.behavior])+(g.headOnly?' · 仅爆头':'');
+import {mixedTitle} from './mixed.js';
+export const modeName=g=>g.exercise?.kind==='mixed'?(g.exercise.dynamic?'动态难度':'随机应变')+(g.headOnly?' · 仅爆头':''):g.duelType===1?'残血残局':g.duelType===2?'极限生存':g.ballMode?ballLabel(g):g.loopFlash?'连续回拉':g.drill?.single?'本侧重练':(g.retrying?'死亡重练':g.burst?'急停连射':g.advanced?'进阶背闪':g.practice?(g.practice===12?rangeTitle(g):practiceNames[g.practice])+'训练':g.flashMode?(g.flashSide>0?'背闪 · 右区':'背闪 · 左区'):styles[g.behavior])+(g.headOnly?' · 仅爆头':'');
 const rate=(a,n)=>n?Math.round(100*a/n)+'%':'—';
 export const gpuLabel=ms=>'GPU '+(Number.isFinite(ms)&&ms>0?ms.toFixed(2)+' ms':'—');
 export function statRows(g){
@@ -53,9 +55,9 @@ export function statRows(g){
     ['本轮击杀',g.stats.kills],['难度阶段',1+Math.floor(g.stats.kills/10)],['剩余血量',g.player.hp],
     ['本轮爆头',g.stats.hs],['命中率',rate(g.stats.hits,g.stats.shots)],['首发命中率',rate(g.stats.openHits,g.stats.first)],
     ['累计击杀',sum('kills')],['累计命中',sum('hits')],['累计开火',sum('shots')]];
-  if(g.practice>=6)return [
+  if(g.practice>=6||g.exercise?.kind==='mixed')return [
     ['完成回合',t.rounds],['胜场',t.wins],['最高连胜',t.top],
-    ['本轮击杀',g.stats.kills+' / '+g.bots.length],['本轮爆头',g.stats.hs],['剩余血量',g.player.hp],
+    ['本轮击杀',g.exercise?.kind==='mixed'?g.stats.kills:g.stats.kills+' / '+g.bots.length],['本轮爆头',g.stats.hs],['剩余血量',g.player.hp],
     ['累计击杀',sum('kills')],['命中率',rate(sum('hits'),sum('shots'))],['首发命中率',rate(sum('openHits'),sum('first'))]];
   if(g.practice===5)return [
     ['本轮击杀',g.stats.kills],['本轮爆头',g.stats.hs],['每分钟击杀',placementPace(g)],
@@ -252,6 +254,7 @@ export class SprayReview {
 }
 // Shared chart primitives for the HTML canvas and Metal HUD.
 export function plotReview(review,size,line,point){
+  if(review.ghost)return plotGhost(review,size,line,point);
   if(review.flick)return drawFlick(review.flick,size,line,point);
   const mid=size/2,scale=(mid-6)/review.range;
   for(let n=-3;n<=3;n++){
@@ -272,6 +275,7 @@ export function plotReview(review,size,line,point){
   for(const p of review.points)point(mid+p.x*scale,mid-p.y*scale,4,p.hit?0x83ff93:0xffffff);
 }
 export function reviewText(r){
+  if(r.ghost)return r.rows;
   if(r.flick)return flickText(r.flick);
   const rows=[
     r.total===1?(r.cut?'AK 分段复盘':'AK 弹着复盘'):'← 复盘 '+r.page+' / '+r.total+' →',
@@ -290,6 +294,7 @@ export function loopScore(g){
 }
 import {courseReview} from './course.js';
 export function resultTitle(g){
+  if(g.exercise?.kind==='mixed')return mixedTitle(g)+(g.win?' · 完成':' · 复盘');
   if(g.exercise?.done)return '错题全部通过';
   if(g.duelType===2)return '极限生存  ·  '+g.stats.kills+' 杀';
   if(g.duelType===1)return g.win?'残局获胜':'残局复盘';
@@ -308,6 +313,7 @@ export function resultTitle(g){
   return '弹药耗尽';
 }
 export function resultNotes(g){
+  if(g.ghostPage)return [g.ghost.feedback];
   if(g.practice>=6)return engagementNotes(g);
   if(g.practice===5)return [progress(g)+'   ·   首发命中 '+rate(g.stats.openHits,g.stats.first)+'   ·   爆头 '+g.stats.hs];
   if(g.ballMode){
@@ -339,11 +345,14 @@ export function resultNotes(g){
   return lines;
 }
 // Keep a readable death review in every preaim variant.
-export const roundDelay=g=>g.practice>=6?(g.run?(g.win?1.2:2.4):5.5):g.run?(g.practice===2&&g.death?8:g.retrying?3:g.run===3?(g.win?1.1:4.6):g.ballMode?1.2:.75):g.ballMode?5:g.practice===2?8:g.loopFlash?5:g.death?4.6:g.duel?3.3:g.win?2.15:1.79;
+export const roundDelay=g=>g.ghost?8:g.practice>=6?(g.run?(g.win?1.2:2.4):5.5):g.run?(g.practice===2&&g.death?8:g.retrying?3:g.run===3?(g.win?1.1:4.6):g.ballMode?1.2:.75):g.ballMode?5:g.practice===2?8:g.loopFlash?5:g.death?4.6:g.duel?3.3:g.win?2.15:1.79;
 export const reviewColors=[0xffffff,0xffbe40,0xffffff,0xffbe40,0x67ebde,0xd6e0eb,0xffcf70,0xc4d2dc];
-export const reviewColor=(r,i)=>r.cut&&i===5?0xb7a7ff:reviewColors[i];
+export const reviewColor=(r,i)=>r.ghost?ghostColors[i]:r.cut&&i===5?0xb7a7ff:reviewColors[i];
 export function endNote(g,prefs,record){
+  if(g.restHint&&g.after<1.8)return '连续表现下降 · 建议休息 2 分钟';
+  if(g.ghostPage)return '红色阵亡 · 蓝色重练 · 不计战绩 · Enter 继续';
   if(g.plan?.done)return '计划完成 · '+(g.tape?.ready?'K 回放 · ':'')+'T 自由训练 · Esc 暂停';
+  if(g.exercise?.kind==='mixed')return (g.tape?.ready?'K 回放 · ':'')+'Y 重练 · Enter 下一题'+(autoAdvance(g,prefs)?(g.pinned?' · H 继续':' · H 暂停'):'');
   if(g.exercise)return (g.tape?.ready?'K 回放 · ':'')+(g.exercise.kind==='book'&&!g.exercise.done?'Enter 下一题':'Enter 重练')+' · Esc 暂停';
   if(g.practice>=6)return (g.tape?.ready?'K 回放 · ':'')+'Y 同组重练 · T 换边'+(autoAdvance(g,prefs)?(g.pinned?' · H 继续':' · H 暂停'):'');
   if(g.practice===5&&!g.goal)return 'Enter 再练 · Y 同组 · T 换组';

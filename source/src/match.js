@@ -1,3 +1,6 @@
+import {prepareCoach} from './adaptive.js';
+import {positionMixed} from './mixed.js';
+import {resetGhost,finishGhost} from './ghost.js';
 import {advanceExercise,finishExercise,validLayout} from './scenarios.js';
 import {specialStart,replenish,cleanSlice} from './tactics.js';
 import {sampleVision,engagementShot,engagementDown} from './engagement.js';
@@ -111,7 +114,7 @@ export class Match {
     return this.duel?.pop!=null?Math.max(0,this.clock-this.duel.pop):this.clock;
   }
   get clearTitle(){return this.duelType===1?'残局获胜':this.practice===2?(this.drill?.single?'本侧完成':'往返清点完成'):this.loopFlash?'连续回拉完成':this.burst?'急停连射完成':this.practice===4?(this.flick?.scoped?'开镜命中':'盲狙命中'):this.duel&&!this.duel.real?'识破干扰':this.practice?practiceNames[this.practice]+'完成':this.duel?'背闪击杀':['三','四','五'][this.count-3]+'杀清场'}
-  get ranked(){return !this.duelType&&!this.exercise&&this.practice<5&&this.run!==3&&!this.ballMode&&!this.retrying&&!this.loopFlash&&!this.advanced&&this.practice!==2}
+  get ranked(){return !this.plan?.coach&&!this.duelType&&!this.exercise&&this.practice<5&&this.run!==3&&!this.ballMode&&!this.retrying&&!this.loopFlash&&!this.advanced&&this.practice!==2}
   settlePlacement(){
     if(this.practice!==5||this.goal||this.ended||this.freeze)return false;
     this.finish(true);return true;
@@ -131,12 +134,14 @@ export class Match {
       this.segment=this.ended?courseCheckpoint(this):this.previousRound.course;
       this.reset(true);return true;
     }
+    if(this.plan?.coach&&this.freeze&&this.previousRound)this.level=this.plan.coach.current=this.previousRound.level;
     this.tape.reset();this.history.restore(this,this.checkpoint);
     // Restore the fight, but keep any live preferences changed since the
     // snapshot. The setters leave unchanged magazines and timers intact.
     this.setInfinite(this.infinite);
     this.preserveWeaponTimers=true;
-    this.retrying=true;this.ended=this.win=this.pinned=false;this.after=0;
+    this.restHint=false;this.retrying=true;this.ended=this.win=this.pinned=false;this.after=0;
+    resetGhost(this,this.checkpoint.ghost);
     this.review=new SprayReview();this.summary=this.death=null;
     this.input=emptyInput();this.freeze=this.prepTicks;this.freezeMax=this.freeze;
     this.emit('reset');return true;
@@ -155,10 +160,12 @@ export class Match {
     // book questions, plan blocks or manual rerolls.
     const course=repeat==='auto'&&this.ended&&this.canRetrySegment&&this.exercise?.kind!=='book'
       ?courseCheckpoint(this):null;
+    const before=this.plan?.i,lastLevel=this.level;
     advanceExercise(this,repeat);
     if(this.plan&&this.plan.left<=0&&!this.segment&&(repeat!==true||this.plan.done)){
       nextBlock(this);repeat=false;
     }
+    prepareCoach(this,repeat,before);
     // Carry over only after a completed, successful wave. T, Y and B,
     // menu changes and an abandoned run always break the chain.
     // Partial endless attempts are still part of this session. Save once
@@ -190,8 +197,9 @@ export class Match {
     this.preserveWeaponTimers=false;
     this.field=this.ally=null;initRound(this);this.lastLead=null;this.tape.reset();this.history.start();this.retrying=false;this.drill=null;this.guards=null;
     const replay=this.freeze>0&&repeat===true&&this.previousRound;
-    this.previousRound=repeat==='auto'?{seed:this.roundSeed,central:this.central,skip:this.skipStart,side:previousSide,course}:null;
+    this.previousRound=repeat==='auto'?{level:lastLevel,seed:this.roundSeed,central:this.central,skip:this.skipStart,side:previousSide,course}:null;
     if(replay){
+      if(this.plan?.coach)this.level=this.plan.coach.current=replay.level;
       this.roundSeed=replay.seed;this.central=replay.central;this.skipStart=replay.skip;this.sideOverride=replay.side;
     }else if(repeat!==true||this.roundSeed==null){
       this.roundSeed=(this.seeds()*4294967296)>>>0;
@@ -213,6 +221,7 @@ export class Match {
     this.home=this.flashMode?{x:5.48*this.flashSide,z:10.9}:spawn;
     this.freeze=rapid?0:this.prepTicks;this.freezeMax=this.freeze;
     this.clock=0;this.ended=false;this.win=false;this.after=0;this.stats=makeStats();
+    if(this.practice!==2)resetGhost(this);
     this.lastShot=null;this.attempt=null;this.lastEnemy=null;this.lastNoise=null;this.noiseTime=-10;this.quietShot=null;
     const skip=this.skipStart;
     let mark=this.central?0:Math.floor(rng()*(starts.length-(skip>=0?1:0)));
@@ -273,6 +282,7 @@ export class Match {
       return b;
     });
     if(this.practice)startPractice(this,rng);
+    if(this.exercise?.current?.opts?.mixedStart)positionMixed(this);
     // Stash the actual primary after any mode-specific ammunition limits.
     if(this.startPistol){equip(this.player,this.secondary);this.player.draw=0}
     this.field=this.ally?[...this.bots,this.ally]:null;
@@ -286,13 +296,18 @@ export class Match {
     return b;
   }
   browseReview(delta){
-    if(!this.ended||!this.summary||this.summary.total<=1)return;
+    if(!this.ended||!this.summary)return;
+    if(this.ghost){
+      const n=this.summary.total,next=this.review.index+delta;
+      if(this.ghostPage){this.ghostPage=false;delta=(delta>0?0:n-1)-this.review.index}
+      else if(next<0||next>=n){this.ghostPage=true;this.pinned=true;this.emit('review');return}
+    }else if(this.summary.total<=1)return;
     this.pinned=true;
     this.summary=this.review.result(delta);
     this.emit('review');
   }
   splitReview(delta){
-    if(!this.ended||!this.summary||!this.review.changeSplit(delta))return;
+    if(!this.ended||this.ghostPage||!this.summary||!this.review.changeSplit(delta))return;
     this.pinned=true;
     this.summary=this.review.result();
     this.emit('review');
@@ -322,6 +337,7 @@ export class Match {
     if(this.death&&(this.practice===2||this.practice>=6)){
       this.tape.seal(this);
     }else if(this.death&&!this.retrying){this.checkpoint=this.history.before(this.clock);this.tape.seal(this)}
+    finishGhost(this);
     if(this.plan&&!this.retrying){
       this.plan.rounds++;if(win)this.plan.wins++;
       if(!this.plan.left&&this.plan.i===this.plan.slots.length-1){this.plan.done=true;this.pinned=true}
@@ -390,7 +406,7 @@ export class Match {
     const a=this.attempt;
     if(!a)return;
     if(!a.reached&&steady(p)&&(a.limit==null||speed(p)<=a.limit+1e-8)){
-      if(a.opposite)this.tape.markEvent(at,p,null,true);
+      if(a.opposite){this.tape.markEvent(at,p,null,true);this.tracePath?.mark('stop',p,at)}
       a.reached=true;a.ready=at;a.elapsed=Math.round((a.ready-a.start)*1000);a.until=a.ready+.51;
       if(a.early){
         // Resolve early clicks against when the stop actually happened, including
@@ -542,6 +558,7 @@ export class Match {
     const {contacts:all,end,marks}=traceBullet(ray,isUser?this.bots:this.actors.filter(other=>other!==p),p.weapon,isUser,this.practice===5);
     let contacts=this.headOnly?all.filter(h=>h.zone==='head'):all;
     const shotTime=this.clock+(afterStep?STEP:0);
+    if(isUser)this.tracePath?.mark('shot',p,shotTime);
     if(!this.practice||this.practice===2||this.practice>=6)this.tape.markEvent(this.clock,p,isUser?null:end);
     if(isUser&&this.practice>=6)engagementShot(this,contacts,shotTime,scoped);
     if(isUser&&this.practice===3){
@@ -774,7 +791,7 @@ export class Match {
         this.weaponKey(next&&(next.mag||next.reserve)?(side?'Digit2':'Digit1'):'Digit3');
       }
     }
-    if(!this.ended)this.clock+=dt;
+    if(!this.ended){this.tracePath?.tick(this);this.clock+=dt}
   }
   // Use the active projection, including 4:3 stretch and either AWP zoom.
   inView(b,ox=0,oz=0){
@@ -851,6 +868,7 @@ export class Match {
     const nearShot=quiet&&quiet.time>this.noiseTime&&t-quiet.time<3.3&&dist(quiet,b)<12;
     const noiseAge=t-(nearShot?quiet.time:this.noiseTime);
     const visible=inSight&&(Math.abs(wrap(angle(b,p)-b.yaw))<1.71||d<2.25||b.hurt>.2||noiseAge<.26);
+    if(visible&&this.tracePath)this.tracePath.lines++;
     const adaptive=!push&&!hold&&!this.duel&&!a.midPeek;
     if(adaptive&&visible&&b.hp<=40&&!a.withdrew&&d>4){
       a.withdrew=true;a.retreat=escapePoint(b,p,t);

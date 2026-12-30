@@ -2,6 +2,8 @@ import {resumePlacement} from './placement.js';
 import {autoAdvance,keepReview} from './series.js';
 import {bindLab} from './lab.js';
 import {startExercise} from './scenarios.js';
+import {attachCoach} from './adaptive.js';
+import {bindCoach} from './coachUI.js';
 import {profile,smartPlan} from './learning.js';
 import {beginPlan,schedule,describePlan,recommend,weakLabel} from './plan.js';
 import {recent,saveRound,lastPlan} from './diary.js';
@@ -31,13 +33,13 @@ function commitTraining(){
   const selection=pendingTraining;
   pendingTraining=null;
   if(selection?.task)startExercise(game,prefs,selection.task);
-  else if(selection?.slots)beginPlan(game,prefs,selection.slots);
+  else if(selection?.slots){beginPlan(game,prefs,selection.slots);attachCoach(game,selection.personal)}
 }
 let firstMotion=false,freeHint=0,clutch=false,pendingRestart=false;
 const live=()=>mode==='active'||mode==='locked';
 const owned=()=>hostLocked||document.pointerLockElement===canvas||document.webkitPointerLockElement===canvas;
 function setMode(next){
-  inputCost=cpuCost=game.aiCost=0;mode=next;ui.screen(next);meter.reset();$('fpsValue').textContent='';refresh=true;see('fallback',live()&&free);
+  inputCost=cpuCost=game.aiCost=0;mode=next;ui.screen(next);see('openCoach',next==='menu');meter.reset();$('fpsValue').textContent='';refresh=true;see('fallback',live()&&free);
   if(free)freeHint=performance.now()+4250;
 }
 function emit(type,...args){
@@ -167,7 +169,7 @@ async function requestControl(restart=false,standardOnly=false,selection=null){
   rawPackets=false;
   asking=true;
   if(host&&window.akMetal){
-    host.postMessage({action:'metal',customShots:sound.clipPayload()||null,options:JSON.stringify({...prefs,task:pendingTraining?.task??null,slots:pendingTraining?.slots??null,manualStart:restart,customAWP:!!sound.custom.awp,customAK:!!sound.custom.rifle}),reset:restart||mode==='menu'||(game.ended&&!keepReview(game))||!!game.nativeRestart,fresh:mode==='menu'||!!game.nativeRestart});
+    host.postMessage({action:'metal',customShots:sound.clipPayload()||null,options:JSON.stringify({...prefs,task:pendingTraining?.task??null,slots:pendingTraining?.slots??null,personal:pendingTraining?.personal??null,manualStart:restart,customAWP:!!sound.custom.awp,customAK:!!sound.custom.rifle}),reset:restart||mode==='menu'||(game.ended&&!keepReview(game))||!!game.nativeRestart,fresh:mode==='menu'||!!game.nativeRestart});
     setTimeout(()=>{if(asking&&epoch===serial){asking=false;pendingTraining=null;host.postMessage('release');notice('请点按游戏窗口后重试')}},2500);
     return;
   }
@@ -260,6 +262,7 @@ function keyDown(e){
     return;
   }
   const k=e.code==='Numpad2'?'Digit2':e.code==='Numpad3'?'Digit3':e.code==='Numpad1'?'Digit1':e.code;
+  if(!$('coachHub').hidden){if(k==='Escape')$('closeCoach').click();return}
   if(!$('lab').hidden){if(k==='Escape')$('closeLab').click();return}
   if(!$('plans').hidden){if(k==='Escape')$('closePlan').click();return}
   if(!$('archive').hidden){if(k==='Escape'){e.preventDefault();$('closeLog').click()}return}
@@ -410,6 +413,7 @@ function frame(time){
   }
 }
 function bindPlans(){
+  const coach=bindCoach(prefs,s=>requestControl(false,false,s));
   const panel=$('plans'),check=$('adaptive');
   let weak,smart=false,ranked=[],summary,history,recap=false;
   const show=on=>{
@@ -417,7 +421,7 @@ function bindPlans(){
     if(!on){$('openPlan').focus();return}
     summary=lastPlan();recap=false;$('lastPlan').hidden=!summary;
     $('planTabs').style.setProperty('--n',summary?3:2);
-    const rows=recent();weak=recommend(rows);history=profile();ranked=history.ranked;smart=history.rounds>0;
+    const rows=recent();weak=recommend(rows);history=profile();ranked=coach.ranking();smart=history.rounds>0;
     check.disabled=!weak;check.checked=!!weak;
     $('weakDesc').textContent='最近 '+rows.length+' / 20 局 · '+weakLabel(weak);
     draw();$('closePlan').focus();
@@ -456,7 +460,7 @@ function bindPlans(){
       const slots=smart?smartPlan(minutes,ranked):schedule(minutes,check.checked?weak:null);
       const b=document.createElement('button');
       b.innerHTML='<b>'+minutes+' <small>分钟</small></b><span>'+['热身','基础','强化'][i]+'<small>'+describePlan(slots)+'</small></span><svg class="ic"><use href="#next"/></svg>';
-      b.onclick=()=>{show(false);requestControl(false,false,{slots})};
+      b.onclick=()=>{show(false);requestControl(false,false,{slots,personal:smart?coach.options():null})};
       return b;
     }));
   }

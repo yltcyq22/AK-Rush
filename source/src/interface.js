@@ -250,7 +250,7 @@ export class UI{
     $('seriesPick').classList.toggle('selected',!!run);
     $('seriesPick').title=runHelp(run,p.ballMode);
     put('seriesHelp',$('seriesPick').title);
-    this.match.noGuide=p.noGuide;
+    this.match.noGuide=this.match.exercise?.kind==='mixed'||!!this.match.exercise?.variant?.test||p.noGuide;
     document.body.classList.toggle('minimal',p.minimal);
     if(p.minimal&&$('feed').firstChild)$('feed').replaceChildren();
     if(this.rawRequested!==p.rawInput){
@@ -363,9 +363,9 @@ export class UI{
     put('volText',Math.round(p.volume*100)+'%');
     $('soundBtn').querySelector('use').setAttribute('href',p.volume?'#sound':'#muted');
     $('soundBtn').title=getHint(p);$('soundBtn').setAttribute('aria-label',getHint(p));
-    put('allies',p.practice===10?2:1);put('versusCount',special===1?'1–3':this.match.advanced?1:this.match.count);see('scopeHint',this.match.primary==='awp');
+    put('allies',p.practice===10?2:1);put('versusCount',this.match.exercise?.kind==='mixed'?'?':special===1?'1–3':this.match.advanced?1:this.match.count);see('scopeHint',this.match.primary==='awp');
     for(const key of ['count','primary','secondary'])for(const b of document.querySelectorAll('[data-'+key+']')){
-      const on=b.dataset[key]===String(this.match[key]);b.classList.toggle('on',on);b.setAttribute('aria-pressed',String(on));
+      const on=b.dataset[key]===String(key==='count'&&this.match.exercise?.kind==='mixed'?p.count:this.match[key]);b.classList.toggle('on',on);b.setAttribute('aria-pressed',String(on));
     }
     for(const b of $('difficulty').children){
       const on=Number(b.dataset.level)===p.level;
@@ -419,7 +419,7 @@ export class UI{
     const html=rows.map(([l,n])=>'<span><b>'+n+'</b>'+l+'</span>').join('');
     if(this.statHtml!==html){this.statHtml=html;$('sessionData').innerHTML=html}
     put('sessionLegend',m.practice===5?'每分钟击杀按本轮用时折算，爆头率按爆头击杀数计算。':m.run===3?runHelp(3,m.ballMode):m.ballMode?'命中 +100 分，失误 −25 分。'+(m.ballStop?'移动后地速回到稳定区即可得分，保持停稳可连续点击。':'每分钟命中数按本局已用时间折算。'):this.defaultLegend);
-    put('statDifficulty',m.practice===5?'站桩定位  /  '+m.count+' 人':m.ballMode?modeName(m)+(m.run===3?'  /  不限时':'  /  30 秒'):m.practice===2?difficulties[m.level].name+' · 预瞄  /  自由清点':m.loopFlash?'连续回拉  /  每组五闪':difficulties[m.level].name+'　/　'+(m.practice===10?2:1)+' V '+m.count+'　/　'+(m.practice===3?transferNames[m.transferGun]:guns[m.primary].name));
+    put('statDifficulty',m.exercise?.kind==='mixed'?'综合实战 · '+difficulties[m.level].name:m.practice===5?'站桩定位  /  '+m.count+' 人':m.ballMode?modeName(m)+(m.run===3?'  /  不限时':'  /  30 秒'):m.practice===2?difficulties[m.level].name+' · 预瞄  /  自由清点':m.loopFlash?'连续回拉  /  每组五闪':difficulties[m.level].name+'　/　'+(m.practice===10?2:1)+' V '+m.count+'　/　'+(m.practice===3?transferNames[m.transferGun]:guns[m.primary].name));
   }
   round(){
     const g=this.match;
@@ -428,7 +428,7 @@ export class UI{
     this.record=false;this.hitAt=this.hurtAt=this.feedbackAt=-100;
     $('feed').replaceChildren();
     if($('enemies').childElementCount!==g.count)$('enemies').innerHTML=Array.from({length:g.count},()=>'<span class="botMark">'+svg('bot')+'</span>').join('');
-    see('enemies',g.duelType!==2&&!g.ballMode&&!g.advanced&&!g.loopFlash&&g.practice!==2&&g.practice!==5);
+    see('enemies',g.exercise?.kind!=='mixed'&&g.duelType!==2&&!g.ballMode&&!g.advanced&&!g.loopFlash&&g.practice!==2&&g.practice!==5);
     see('placementScore',g.practice===5);this.rangeTick=-1;
     put('knifeReturn','1　切回 '+guns[g.primary].name);
     this.activeWeapon=null;see('scope',false);
@@ -458,7 +458,7 @@ export class UI{
         return row;
       }));
     }
-    const r=m.flick?.path?{flick:m.flick}:m.summary,enabled=!!(r&&(r.flick||this.prefs.review));
+    const r=m.ghostPage?m.ghost:m.flick?.path?{flick:m.flick}:m.summary,enabled=!!(r&&(r.ghost||r.flick||this.prefs.review));
     see('analysis',enabled);
     const last=m.lastBrake;
     see('brakeResult',this.prefs.coach&&last?.offset!=null);
@@ -539,7 +539,7 @@ export class UI{
     const alpha=d&&!g.ended?flashOpacity(d,g.clock):0;
     show(veil,alpha>0);
     if(alpha>0){style(veil,'opacity',String(alpha));veil.classList.toggle('dim',s.dimFlash)}
-    const hint=practiceHint(g)||drillHint(g);
+    const hint=g.exercise?.kind==='mixed'||g.exercise?.variant?.test?'':practiceHint(g)||drillHint(g);
     see('drillHint',hint);if(hint)put('drillHint',hint);
     const gate=g.practice===2&&!g.noGuide&&!g.ended&&!g.player.zoom;
     show(canvas,flight||gate);

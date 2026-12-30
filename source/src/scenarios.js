@@ -1,5 +1,6 @@
 // A challenge describes the independent round RNG streams and rule switches,
 // never a snapshot of the player, mouse settings or names.
+import {beginMixed,advanceMixed,finishMixed} from './mixed.js';
 import {isFree,dist,R} from './arena.js';
 const b36=n=>n.toString(36).toUpperCase();
 export function validLayout(q){
@@ -26,25 +27,26 @@ export function encode(g){
   const stopDir=g.stopSide===-1?1:g.stopSide===1?2:0;
   const values=[p,g.duelType||0,g.level??1,p===2?g.count-4:p===1?stopDir:!p&&!g.duelType&&!g.flashMode?g.count-3:0,g.behavior||0,
     (g.sideOverride||0)+1,(g.skipStart??-1)+1,+!!g.central,+(g.primary==='awp'),+!!g.headOnly,+!!g.infinite,
-    +!!g.burst,+!!g.flashMode,+(g.flashSide===-1),+!!g.flashRandom,+!!g.advanced,+(g.secondary==='usp'),+!!g.startPistol,+(p===2&&!g.exercise?.current?.opts?.classicCourse)];
+    +!!g.burst,+!!g.flashMode,+(g.flashSide===-1),+!!g.flashRandom,+!!g.advanced,+(g.secondary==='usp'),+!!g.startPistol,+(p===2&&!g.exercise?.current?.opts?.classicCourse),+!!g.exercise?.current?.opts?.mixedStart];
   const word=values.reduceRight((v,x,i)=>v*bases[i]+x,0);
   const body=['R1',b36(g.roundSeed>>>0),b36(word),...(p===12?g.layout.map(slot):[])].join('-');
   return body+'-'+check(body);
 }
-const bases=[13,3,3,3,3,3,7,2,2,2,2,2,2,2,2,2,2,2,2];
+const bases=[13,3,3,3,3,3,7,2,2,2,2,2,2,2,2,2,2,2,2,2];
 export function decode(raw){
   if(typeof raw!=='string'||raw.length>80)return null;
   const code=raw.trim().toUpperCase(),bits=code.split('-'),sum=bits.pop();
   if(bits.length<3||bits[0]!=='R1'||sum!==check(bits.join('-'))||!bits.every(v=>/^[A-Z0-9]{1,7}$/.test(v)))return null;
   const seed=parseInt(bits[1],36);
   let word=parseInt(bits[2],36);
-  const [practice,duelType,level,num,behavior,side,skip,central,awp,head,infinite,burst,flash,half,random,advanced,usp,startPistol,mixedCourse]=bases.map(b=>{const x=word%b;word=Math.floor(word/b);return x});
+  const [practice,duelType,level,num,behavior,side,skip,central,awp,head,infinite,burst,flash,half,random,advanced,usp,startPistol,mixedCourse,mixedStart]=bases.map(b=>{const x=word%b;word=Math.floor(word/b);return x});
   const layout=bits.slice(3).map(v=>position(parseInt(v,36)));
-  if(word||mixedCourse&&practice!==2||seed>0xffffffff||practice===5||practice&&flash||(practice||flash)&&duelType||
+  if(word||mixedStart&&!flash&&![6,7,8,11,12].includes(practice)||mixedCourse&&practice!==2||seed>0xffffffff||practice===5||practice&&flash||(practice||flash)&&duelType||
     (practice===12?!validLayout(layout):layout.length))return null;
   const opts={practice,duelType,layout,stopSide:practice===1&&num?(num===1?-1:1):0,level,behavior,count:3+num,preaimCount:4+num,primary:awp?'awp':'ak',secondary:usp?'usp':'deagle',startPistol:!!startPistol,
     headOnly:!!head,infinite:!!infinite,stopBurst:!!burst,flashMode:!!flash,flashSide:half?-1:1,flashRandom:!!random,advancedFlash:!!advanced};
   if(practice===2&&!mixedCourse)opts.classicCourse=true;
+  if(mixedStart)opts.mixedStart=true;
   return {opts,start:{roundSeed:seed,skipStart:skip-1,central:!!central,sideOverride:side-1}};
 }
 export function daily(date=new Date()){
@@ -56,22 +58,33 @@ export function editorCode(layout,p){
   return encode({practice:12,layout,level:p.level,primary:p.primary,secondary:p.secondary,startPistol:p.startPistol,infinite:p.infinite,headOnly:p.headOnly,central:true,roundSeed:12345});
 }
 export function exerciseOptions(g,p){
-  return {...g.exercise.current.opts,prep:p.prep,frameGraph:p.frameGraph,noGuide:p.noGuide,viewMode:p.viewMode};
+  return {...g.exercise.current.opts,prep:p.prep,frameGraph:p.frameGraph,noGuide:g.exercise.kind==='mixed'||!!g.exercise.variant?.test||p.noGuide,viewMode:p.viewMode};
 }
 export function startExercise(g,p,task){
+  if(task?.kind==='mixed')return beginMixed(g,p,task);
   if(!Array.isArray(task?.codes))return false;
   const codes=[...new Set(task.codes.filter(c=>{
     const item=decode(c);
     return item&&(task.kind!=='book'||item.opts.duelType!==2);
   }).map(c=>c.trim().toUpperCase()))].slice(0,40);
   if(!codes.length)return false;
+  const v=task.kind==='variant'?task.variant:null;
+  if(task.kind==='variant'&&(!decode(v?.source)||codes.length!==1||codes[0]===v.source))return false;
   g.resetSession();
   g.exercise={kind:task.kind,codes,turn:0,queue:codes.map(code=>({code,due:0})),current:decode(codes[0])};
+  if(v)g.exercise.variant={source:v.source,previous:v.previous??null,test:!!v.test};
   g.configure(exerciseOptions(g,p));
   return true;
 }
 export function advanceExercise(g,repeat){
   const a=g.exercise;
+  if(a?.kind==='mixed')return advanceMixed(g,repeat);
+  // Restarting after seeing the draw is practice, never a fresh blind retest.
+  if(a?.variant){
+    if(a.started)a.variant={...a.variant,spent:true};
+    a.started=true;
+    return;
+  }
   if(!a||a.kind!=='book'||!g.ended)return;
   // B and Y deliberately replay the situation. Enter and automatic
   // progression after a B retry must still respect the original due turn.
@@ -110,6 +123,7 @@ export function advanceExercise(g,repeat){
 export function finishExercise(g,win){
   const a=g.exercise;
   if(!a||g.retrying)return;
+  if(a.kind==='mixed')return finishMixed(g,win);
   if(a.kind!=='book'){g.pinned=true;return}
   a.turn++;
   if(!a.filler&&!a.done){
@@ -128,9 +142,43 @@ export function journal(){
   }catch{}
   return {book:[]};
 }
-export function remember({scenario:q,mode,m}){
+// Store compact codes, not a second copy of the map or any player inputs.
+// A cleared question may be practiced immediately, but is tested only on
+// a later local date. Same-day drills do not postpone that first retest.
+export const studyDate=t=>t.getFullYear()*10000+(t.getMonth()+1)*100+t.getDate();
+export function reviewPool(data){
+  if(!Array.isArray(data.review))return [];
+  return data.review.slice(0,40).filter(r=>{
+    const o=decode(r?.source)?.opts;
+    return o&&o.duelType!==2&&o.practice!==1&&Number.isSafeInteger(r.day)&&r.day>0&&
+      (r.previous==null||decode(r.previous));
+  });
+}
+function storeVariant(data,q,m,day){
+  const v=q.variant,rows=reviewPool(data);
+  const i=rows.findIndex(r=>r.source===v.source);
+  if(v.spent||i<0||q.code===v.source||q.code===v.previous)return;
+  const row=rows[i];
+  if((row.previous??null)!==(v.previous??null)||v.test&&day<=row.day)return;
+  const win=!!m.wins;
+  rows.splice(i,1);
+  // A failed retest is available for targeted practice now and due again
+  // tomorrow. Rotate a worked card behind all remaining cards.
+  if(!v.test||!win)rows.push({...row,day:v.test?day:row.day,previous:q.code,failed:v.test||!!row.failed});
+  data.review=rows;
+  const results=Array.isArray(data.reviewResults)?data.reviewResults.slice(-79):[];
+  results.push({test:!!v.test,win});
+  data.reviewResults=results;
+  data.last=q.code;
+}
+export function remember({scenario:q,mode,m},now=new Date()){
   if(!q||!decode(q.code))return;
-  const data=journal(),book=data.book;
+  const data=journal(),book=data.book,day=studyDate(now);
+  if(q.variant){
+    storeVariant(data,q,m,day);
+    localStorage.setItem(key,JSON.stringify(data));
+    return;
+  }
   data.last=q.code;
   if(q.daily){
     if(data.day!==q.daily){data.day=q.daily;data.best=null}
@@ -139,6 +187,13 @@ export function remember({scenario:q,mode,m}){
   if(!q.filler&&mode!=='survival'){
     const i=book.findIndex(r=>r.code===q.code);
     if(i>=0)book.splice(i,1);
+    if(i>=0||!m.wins&&data.review?.length){
+      const rows=reviewPool(data).filter(r=>r.source!==q.code);
+      // The fixed counter-strafe lane has no alternate marks on its
+      // prescribed side. Reseeding it would masquerade as a novel layout.
+      if(i>=0&&m.wins&&decode(q.code).opts.practice!==1)rows.unshift({source:q.code,day});
+      data.review=rows.slice(0,40);
+    }
     if(!m.wins)book.unshift({code:q.code,mode});
     book.length=Math.min(book.length,40);
   }

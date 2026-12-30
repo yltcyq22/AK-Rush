@@ -287,7 +287,7 @@ export class HUD{
       this.rect(x-183,54,366,2,0x439dff);
       this.label(placementLine(g),x,37,16,white,.5);
     }
-    for(let j=0;!g.advanced&&g.duelType!==2&&g.practice!==2&&g.practice!==5&&j<g.count;j++){
+    for(let j=0;g.exercise?.kind!=='mixed'&&!g.advanced&&g.duelType!==2&&g.practice!==2&&g.practice!==5&&j<g.count;j++){
       const q=x+(j-(g.count-1)/2)*41,dead=g.bots[j].hp<=0||this.deadMask&(1<<j);
       this.poly(q-15,21,q+19,21,q+15,55,q-19,55,ink,dead?.52:.83);
       if(!dead){this.helmet(q,38,0xff6868);this.rect(q-19,54,34,2.3,0xff6868)}
@@ -401,14 +401,14 @@ export class HUD{
       if(g.duel||g.drill||g.retrying||g.checkpoint||g.stopFeedback){
         const opacity=flashOpacity(g.duel,g.clock);
         if(opacity>0)this.rect(0,0,w,h,s.dimFlash?0x131c27:0xffe5c1,opacity);
-        const tip=practiceHint(g)||drillHint(g);
+        const tip=g.exercise?.kind==='mixed'||g.exercise?.variant?.test?'':practiceHint(g)||drillHint(g);
         if(tip){
           this.rect(x-171,140,342,32,ink,.85);
           this.label(tip,x,156,16,0xa6d4ff,.5);
         }
       }
     }else{
-      const r=g.flick?.path?{flick:g.flick}:s.review&&g.summary,wall=s.marker&&g.pierce,notes=resultNotes(g);
+      const r=g.ghostPage?g.ghost:g.flick?.path?{flick:g.flick}:s.review&&g.summary,wall=s.marker&&g.pierce,notes=resultNotes(g);
       const tip=g.ballMode?null:coachTip(g);
       if(tip&&!g.drill?.fault)notes.unshift('下次 · '+tip);
       const brake=s.coach&&g.lastBrake?.offset!=null;
@@ -434,7 +434,7 @@ export class HUD{
     }
     if(this.tab){
       this.rect(x-262,y-235,524,470,ink,.975);
-      this.label(g.practice===5?'站桩定位  /  '+g.count+' 人':g.ballMode?modeName(g)+(g.run===3?'  /  不限时':'  /  30 秒'):g.practice===2?difficulties[g.level].name+' · 预瞄  /  自由清点':g.loopFlash?'连续回拉   /   每组五闪':difficulties[g.level].name+'   /   '+(g.practice===10?2:1)+' V '+g.count+'   /   '+(g.practice===3?transferNames[g.transferGun]:guns[g.primary].name),x-225,y-205,19,gold);
+      this.label(g.exercise?.kind==='mixed'?'综合实战 · '+difficulties[g.level].name:g.practice===5?'站桩定位  /  '+g.count+' 人':g.ballMode?modeName(g)+(g.run===3?'  /  不限时':'  /  30 秒'):g.practice===2?difficulties[g.level].name+' · 预瞄  /  自由清点':g.loopFlash?'连续回拉   /   每组五闪':difficulties[g.level].name+'   /   '+(g.practice===10?2:1)+' V '+g.count+'   /   '+(g.practice===3?transferNames[g.transferGun]:guns[g.primary].name),x-225,y-205,19,gold);
       this.rect(x-224,y-178,448,1,white,.23);
       const rows=statRows(g);
       rows.forEach(([k,n],i)=>{

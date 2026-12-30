@@ -1,6 +1,7 @@
 import {resumePlacement} from './placement.js';
 import {autoAdvance,keepReview} from './series.js';
 import {exerciseOptions,startExercise} from './scenarios.js';
+import {attachCoach} from './adaptive.js';
 import {beginPlan,planOptions} from './plan.js';
 import {trainingRecord} from './analysis.js';
 import {InputMeter,FrameMeter,mergeBest,recordCount,roundDelay} from './training.js';
@@ -76,11 +77,12 @@ function begin(json,reset,newSession,now){
   prefs.reticle=crossShape(prefs);scene.setLean(prefs.leanMode);meter.reset();timing.reset();
   if(newSession&&prefs.task&&startExercise(game,prefs,prefs.task)){reset=true}
   else if(newSession&&prefs.slots){
-    beginPlan(game,prefs,prefs.slots);reset=true;
+    beginPlan(game,prefs,prefs.slots);attachCoach(game,prefs.personal);reset=true;
   }else{
     if(newSession)game.resetSession();
     if(game.plan)game.planBase=prefs;
     const options=game.exercise?exerciseOptions(game,prefs):planOptions(game.plan,prefs);
+    if(game.plan?.coach)options.level=game.level;
     if(started&&!newSession&&options.practice===5)resumePlacement(game,options.placementCount);
     if(game.configure(options)||newSession||!started){
       game.resetSession();reset=true;

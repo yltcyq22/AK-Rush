@@ -79,7 +79,7 @@ export function checkPreaim(g){
     if(b.hidden||!b.hp||q.ms!=null)continue;
     if(q.seen==null){
       if(!guardSight(p,b)||!g.inView(b))continue;
-      q.seen=g.clock;q.error=aimError(p,b);
+      q.seen=g.clock;q.pose=b.stance;q.error=aimError(p,b);
       q.entryYaw=p.yaw;q.entryPitch=p.pitch;q.fireStart=g.stats.shots;
     }
     q.adjust=Math.max(q.adjust,Math.hypot(wrap(p.yaw-q.entryYaw),p.pitch-q.entryPitch)/DEG);

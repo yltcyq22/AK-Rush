@@ -1,3 +1,4 @@
+import {resetGhost} from './ghost.js';
 import {R,X,Z,U,clamp,cover,circleBox,isFree,dist,canSee,pathFree,randomStream} from './arena.js';
 import {speed,steady,eye,move,STEP} from './physics.js';
 
@@ -178,7 +179,7 @@ export function strafeGuard(g,b,visible){
 const courseStreams=['rng','aiRandom','botRandom','peekRandom'];
 export function courseCheckpoint(g){
   const {leg,spots,home,entryStreams}=g.drill;
-  return {leg,spots,home,entryStreams};
+  return {leg,spots,home,entryStreams,ghost:g.ghostOrigin};
 }
 export function startCourse(g,rng){
   const d=g.drill,p=g.player;
@@ -201,9 +202,10 @@ export function startCourse(g,rng){
     const start=l===1?0:g.count,side=d.home*l;
     return d.spots.slice(start,start+g.count).map((q,i)=>postGuard(g,q,side,l,i));
   });
-  enter(g,leg,saved?.entryStreams);
+  enter(g,leg,saved?.entryStreams,saved?.ghost);
 }
-function enter(g,leg,restore){
+function enter(g,leg,restore,ghost){
+  resetGhost(g,ghost);
   const d=g.drill,p=g.player;
   d.entryStreams={};
   for(const key of courseStreams){

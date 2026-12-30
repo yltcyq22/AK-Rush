@@ -44,6 +44,10 @@ export function orbAt(d,t){
 }
 export function inLane(g){
   const p=g.player,x=p.x*g.flashSide;
+  if(g.exercise?.current?.opts?.mixedStart){
+    const pop=g.duel.arc[2];
+    return dist(p,g.origin)>.32&&canSee(p,eye(p),pop,2.15);
+  }
   return x>FIRST_EDGE+.32&&p.z<11.5&&dist(p,g.origin)>.32&&
     canSee(p,eye(p),{x:6.95*g.flashSide,z:-6.5},1.58);
 }
