@@ -28,7 +28,7 @@ const reference=run(process.argv[2]||'mac/core.js',1);
 const half=run('mac/core.js',undefined);
 const fine=run('mac/core.js',.65);
 const scaled=['rx','ry','camX','camY','kick','goalX','goalY'];
-for(const [factor,test] of [[.50,half],[.65,fine]]){
+for(const [factor,test] of [[1,half],[1,fine]]){
  for(let i=0;i<reference.length;i++){
    const a=reference[i],b=test[i];
    for(const k of ['pitch','yaw','seq','phase','bloom','mag','cool','idle'])assert.equal(a[k],b[k]);
@@ -38,12 +38,6 @@ for(const [factor,test] of [[.50,half],[.65,fine]]){
 }
 const profile=frames=>['rx','ry','camY'].map(key=>Math.max(...frames.filter((_,j)=>j%10===0).map(p=>Math.abs(p[key])))*180/Math.PI);
 console.log('Angular peak at shot time (x,y,vertical camera), deg',profile(reference),profile(half));
-const m=new Match(()=>{},977);while(m.freeze)m.step();
-m.triggerDown();for(let j=0;j<570;j++)m.step();
-const p=m.player,before={...p};
-m.setRecoil(.75);
-for(const k of scaled)assert(Math.abs(p[k]-1.5*before[k])<1e-10);
-for(const k of ['phase','seq','bloom','mag'])assert.equal(p[k],before[k]);
-m.reset();assert.equal(m.player.recoil,.75);
-assert(m.bots.every(b=>b.recoil===1));
-console.log('PASS 30-shot matched mouse inputs, recovery phase, same spread/aim, scaling mid-burst and on reset');
+assert(Math.abs(profile(reference)[1]-11.4)<.001);
+assert(Math.abs(profile(reference)[0]-4.46)<.001);
+console.log('PASS 30-shot full pattern at fixed strength, ignores legacy scaling');

@@ -23,8 +23,8 @@ const open=()=>{
 };
 const reverse=(g,d)=>{
   const p=g.player;g.input.s=d;let t=0;
-  while(!steady(p)&&t<350){assert(spread(p)>.0028);g.step();t++}
-  assert(steady(p));near(spread(p),.0028);
+  while(!steady(p)&&t<350){assert(spread(p)>.00701);g.step();t++}
+  assert(steady(p));near(spread(p),.00701);
   return t;
 };
 for(const [duration,release,brake] of [[45,0,0],[90,0,0],[150,81,24],[260,153,50],[700,207,75]]){
@@ -42,7 +42,7 @@ for(const [duration,release,brake] of [[45,0,0],[90,0,0],[150,81,24],[260,153,50
     for(let j=0;j<250;j++){
       g.step();const p=g.player;
       if(!was&&steady(p))windows++;
-      assert.equal(spread(p)===.0028,steady(p));was=steady(p);
+      assert.equal(spread(p)===.00701,steady(p));was=steady(p);
     }
   }
   assert.equal(windows,23);
@@ -95,7 +95,7 @@ for(let kind=1;kind<=4;kind++){
 }
 console.log('PASS 192 drill rounds, routes, hit tests, replay, early and late shot rejection');
 for(const compensate of [false,true]){
-  const g=open(),p=g.player;assert.equal(p.recoil,.5);
+  const g=open(),p=g.player;assert(!('recoil' in p));
   Object.assign(g.bots[0],{x:6,z:-10,hp:10000,hidden:false,yaw:Math.PI});
   for(let i=0;i<30;i++){
     if(compensate){p.yaw=-p.rx;p.pitch=-p.ry}
@@ -105,7 +105,7 @@ for(const compensate of [false,true]){
   if(compensate){assert.deepEqual(q.groups,['0.00','0.00','0.00']);assert(g.stats.hits>20)}
   else assert(q.groups[0]>0&&+q.groups[0]<+q.groups[1]);
   const actual=[0,10,20].map(i=>(q.points.slice(i,i+10).reduce((r,b)=>r+Math.hypot(b.x,b.y),0)/10).toFixed(3));
-  console.log('PASS AK 0.50',compensate?'compensated':'untouched','mean degrees per ten',q.groups,'with spread',actual,'hits',g.stats.hits);
+  console.log('PASS AK full pattern',compensate?'compensated':'untouched','mean degrees per ten',q.groups,'with spread',actual,'hits',g.stats.hits);
 }
 {
   const g=run(2);assert(!g.ranked);assert.equal(g.drill.spots.length,8);

@@ -74,7 +74,6 @@ function begin(json,reset,newSession,now){
   prefs=JSON.parse(json);sound.custom.awp=prefs.customAWP;sound.custom.rifle=prefs.customAK;
   prefs.viewMode=prefs.viewMode===0?0:1;
   prefs.reticle=crossShape(prefs);scene.setLean(prefs.leanMode);meter.reset();timing.reset();
-  game.setRecoil(prefs.recoil);
   if(newSession&&prefs.task&&startExercise(game,prefs,prefs.task)){reset=true}
   else if(newSession&&prefs.slots){
     beginPlan(game,prefs,prefs.slots);reset=true;

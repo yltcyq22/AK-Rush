@@ -4,9 +4,9 @@ import {person,STEP,DEG,fire,spread,trace,eye,updateGun,accelerate,steady,sight}
 import {Match} from '../src/match.js';
 import {FlatScene} from '../src/flat.js';
 import {vec3} from 'gl-matrix';
-// Reference angles in degrees, scaled to the half-strength training preset
+// Reference angles in degrees, unscaled
 // https://fpstools.net/cs2/spray-patterns/ak47
-const reference=[[0,0],[0.11,0.21],[0,1.27],[0.15,2.87],[0.2,4.62],[-0.46,6.27],[-0.9,7.76],[-1.61,8.88],[-0.8,9.74],[1.49,9.53],[2.71,9.75],[2.08,10.28],[2.85,10.37],[4.22,10.03],[4.46,10.23],[2.47,10.46],[1.3,10.79],[0.47,11.12],[-0.92,11.15],[-2.77,10.67],[-1.78,10.69],[-1.99,10.81],[-1.61,11.1],[-1.17,11.37],[-2.15,11.22],[-2.5,11.28],[-1.45,11.4],[0.36,11.24],[2.74,10.38],[3.65,10.29]].map(([x,y])=>[x*.5*DEG,y*.5*DEG]);
+const reference=[[0,0],[0.11,0.21],[0,1.27],[0.15,2.87],[0.2,4.62],[-0.46,6.27],[-0.9,7.76],[-1.61,8.88],[-0.8,9.74],[1.49,9.53],[2.71,9.75],[2.08,10.28],[2.85,10.37],[4.22,10.03],[4.46,10.23],[2.47,10.46],[1.3,10.79],[0.47,11.12],[-0.92,11.15],[-2.77,10.67],[-1.78,10.69],[-1.99,10.81],[-1.61,11.1],[-1.17,11.37],[-2.15,11.22],[-2.5,11.28],[-1.45,11.4],[0.36,11.24],[2.74,10.38],[3.65,10.29]].map(([x,y])=>[x*DEG,y*DEG]);
 function tick(p,n=100){for(let i=0;i<n;i++)updateGun(p,STEP)}
 const prop=person(0,'probe',6,12,0);
 for(const [x,y] of reference){
@@ -41,7 +41,7 @@ assert.deepEqual(feedback.map(s=>s.ok),[false,true,false,true]);
 for(const {ok,bullet,ray} of frames){
   const [x,y]=reference[bullet-1];
   const err=Math.hypot(Math.atan2(ray.dx,-ray.dz)-x,Math.asin(ray.dy)-y);
-  if(ok)assert(err<.0063);
+  if(ok)assert(err<.021);
 }
 console.log('held LMB',feedback.map(a=>[a.bullet,a.ok,a.ms]));
 // Confirm follow reticle matches the gun's physical axis in the actual camera.
@@ -84,7 +84,7 @@ for(const mode of ['uncontrolled','running','still','brake']){
 console.table(results);
 assert(results.brake.hits>results.running.hits*4);
 assert(results.brake.hits>results.uncontrolled.hits*4);
-assert(results.brake.meanCm>2.5&&results.brake.meanCm<4.5);
+assert(results.brake.meanCm>12&&results.brake.meanCm<17);
 assert.deepEqual(results.brake,results.still);
 console.log('PASS graph alignment, continuous spray recovery, reticle, nonzero residual dispersion and 15 m trace');
 
@@ -128,8 +128,8 @@ assert.deepEqual(table.still,table.brake);
 assert(table.imperfect.hits>table.run.hits*4);
 
 
-assert(table.brake.mean/full>5/29.9&&table.brake.mean/full<8.5/29.9&&table.brake.p95/full<15/29.9);
-assert(table.imperfect.hits/table.imperfect.count>.87&&table.imperfect.wall>0);
+assert(table.brake.mean/full>.95&&table.brake.mean/full<1.05&&table.brake.p95/full<2.0);
+assert(table.imperfect.hits/table.imperfect.count>.65&&table.imperfect.wall>0);
 // End-to-end run. Both teams start at their real positions with normal AI.
 // All inputs use a fixed script. Never read the target position to aim.
 for(const strafe of [false,true]){

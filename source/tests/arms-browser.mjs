@@ -24,7 +24,7 @@ try{
  }
  await page.click('[data-primary="awp"]');await page.click('[data-level="0"]');
  await page.reload();await ready();
- assert.deepEqual(await state(),['awp',10,3,0,0]);
+ assert.deepEqual(await state(),['awp',5,3,0,0]);
  await shot('10awpmenu');
  await page.click('#start');await page.waitForFunction(()=>D.owned());
  await page.evaluate(()=>{for(const b of D.game.bots)b.ai.wake=100});
@@ -32,13 +32,13 @@ try{
  await page.mouse.click(650,365,{button:'right'});await page.waitForTimeout(220);
  assert.equal((await state())[3],1);await scopeCheck();await shot('10scope');
  await page.keyboard.press('KeyV');await page.waitForTimeout(220);assert.equal((await state())[3],2);await scopeCheck();await shot('10scope2');
- await page.mouse.click(650,365);await page.waitForTimeout(170);assert.deepEqual(await state(),['awp',9,3,0,1]);
+ await page.mouse.click(650,365);await page.waitForTimeout(170);assert.deepEqual(await state(),['awp',4,3,0,1]);
  await page.waitForFunction(()=>D.user.zoom===2,null,{timeout:2700});
- await page.keyboard.press('2');await page.waitForTimeout(550);
+ await page.keyboard.press('2');await page.waitForFunction(()=>D.user.weapon==='deagle'&&!D.user.draw);
  assert.deepEqual(await state(),['deagle',7,3,0,1]);await shot('10deagle');
  await page.mouse.down();await page.waitForTimeout(550);await page.mouse.up();
  assert.deepEqual(await state(),['deagle',6,3,0,2]);
- await page.keyboard.press('q');assert.deepEqual(await state(),['awp',9,3,0,2]);
+ await page.keyboard.press('q');assert.deepEqual(await state(),['awp',4,3,0,2]);
  await page.keyboard.press('3');await page.keyboard.press('1');assert.equal((await state())[0],'awp');
  await page.keyboard.press('p');await page.waitForFunction(()=>D.mode==='paused');await shot('10pause');
  await page.click('[data-count="4"]');await page.click('[data-primary="ak"]');

@@ -149,13 +149,13 @@ for(const weapon of weapons){
   if(weapon==='awp')p.zoom=2;
   for(let i=0;i<n;i++){
     assert(fire(p,()=>0));assert.equal(fire(p,()=>0),null);
-    assert.equal(p.mag,guns[weapon].size);assert(!reload(p));assert.equal(p.reserve,3);
+    assert.equal(p.mag,guns[weapon].size);assert(!reload(p));assert.equal(p.reserve,guns[weapon].spares);
     for(let j=0;j<Math.ceil(guns[weapon].interval*1000);j++)updateGun(p,STEP);
     assert(Number.isFinite(p.ry)&&Number.isFinite(p.rx));
-    if(weapon==='ak'&&i>=30)assert(p.ry>.075&&p.ry<.11&&Math.abs(p.rx)<.045);
+    if(weapon==='ak'&&i>=30)assert(p.ry>.15&&p.ry<.22&&Math.abs(p.rx)<.09);
     if(weapon==='awp')assert.equal(p.zoom,2);
   }
-  for(let i=0;i<800;i++)updateGun(p,STEP);
+  for(let i=0;i<812;i++)updateGun(p,STEP);
   assert.equal(p.seq,0);assert.equal(p.ry,0);
 }
 {

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {Match,FREEZE_TICKS} from '../src/match.js';
 import {MAX,spawn,GAP,R,FIRST_EDGE,FIRST_FACE,isFree,canSee,randomStream} from '../src/arena.js';
-import {damage,eye,person,updateGun,move,STEP,speed,BOT_NEAR} from '../src/physics.js';
+import {damage,eye,person,updateGun,move,STEP,speed} from '../src/physics.js';
 const ticks=(g,n)=>{for(let i=0;i<n;i++)g.step()};
 const opening=g=>{assert.equal(g.freeze,3000);ticks(g,3000);assert.equal(g.freeze,0);assert.equal(g.clock,0)};
 const cues=[],g=new Match((t,v)=>{if(t==='countdown')cues.push(v)},123);
@@ -53,15 +53,15 @@ for(const byPlayer of [true,false])for(const distance of [4,15,15.001,29.9]){
     from.x=to.x=6.55;from.z=15;to.z=15-distance;to.yaw=Math.PI;
     from.yaw=Math.atan2(dx,distance);from.pitch=Math.atan2(y-eye(from),Math.hypot(dx,distance));
     m.rng=m.botRandom=()=>0;
-    const perHit=part==='head'?(byPlayer?108:87):byPlayer?27:distance<=15?25:20;
-    const required=part==='head'?(byPlayer?1:2):byPlayer||distance<=15?4:5;
+    let perHit;
+    
     let n=0;
-    m.emit=(t,who,hit,ray,d)=>{if(t==='shot'){assert.equal(hit.zone,part,JSON.stringify({part,distance,byPlayer,zone:hit.zone}));assert.equal(d,perHit)}};
+    m.emit=(t,who,hit,ray,d)=>{if(t==='shot'){assert.equal(hit.zone,part,JSON.stringify({part,distance,byPlayer,zone:hit.zone}));perHit=damage(part,hit.t,byPlayer);assert.equal(d,perHit)}};
     while(to.hp>0&&n<7){
       m.shoot(from);n++;assert.equal(to.hp,Math.max(0,100-n*perHit));
       for(let j=0;j<530;j++)updateGun(from,STEP);
     }
-    assert.equal(n,required);
+    assert.equal(n,Math.ceil(100/perHit));
   }
 }
 console.log('PASS 40 shot sequences, 5 hit zones x 4 ranges x 2 sides');

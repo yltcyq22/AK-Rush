@@ -12,7 +12,7 @@ const rng=randomStream(57896);
 const sample=Array.from({length:100},(_,i)=>({
   fps:[60,144,240,360][i%4],poll:[2,4,8,4,2][i%5],
   delay:120+(rng()-.5)*32,
-  rate:.0079*(.95+rng()*.1),
+  rate:.0158*(.95+rng()*.1),
   // Chest height at the new 864-unit baseline. The two marks differ by
   // 16 lateral units. At 1.20 sensitivity that takes 40 mouse counts.
   x:Math.round((rng()-.5)*5),y:42+Math.round((rng()-.5)*5)
@@ -27,7 +27,7 @@ function run(input,mode){
     if(t===begin)e.input('click',1,0,t/1000);
     const elapsed=t-begin;
     if(mode!=='none'&&elapsed>0&&elapsed%poll===0){
-      const nextY=Math.round((mode==='linear'?elapsed*.00625:Math.max(0,elapsed-delay)*rate)/.0264);
+      const nextY=Math.round((mode==='linear'?elapsed*.0125:Math.max(0,elapsed-delay)*rate)/.0264);
       if(nextY!==oldY)e.input('move',0,nextY-oldY,t/1000);
       oldY=nextY;
     }
@@ -54,16 +54,11 @@ for(const mode of ['none','linear','delayed']){
   table[mode]=summary;
 }
 console.table(table);
-assert(table.linear.bodyKills>85);
-assert(table.delayed.bodyKills>50);
-// The half-height third shot can rise from chest to head. Count body
-// kills and actual contacts to distinguish recoil control from headshots.
-assert(table.delayed.bodyKills>table.none.bodyKills+30);
-// At 21.95 m many uncorrected bursts finish with a fourth-shot headshot.
-// Require near-perfect four-hit body sequences as well as a direct gain.
+// Replayed vertical input should beat the uncompensated group even
+// though CS2 firing dispersion and lethal bot headshots now apply.
 for(const mode of [table.linear,table.delayed]){
-  assert(mode.hits>table.none.hits&&mode.hits>=3.8*mode.trials);
-  assert(mode.kills>=.95*mode.trials&&mode.bodyKills>=.85*mode.trials);
+  assert(mode.hits>table.none.hits*1.4&&mode.hits>=3.7*mode.trials);
+  assert(mode.kills>table.none.kills+30&&mode.bodyKills>=.75*mode.trials);
 }
 console.log('PASS spawn to spawn, first six, vertical mouse input with no horizontal corrections');
 
@@ -93,7 +88,7 @@ function runBrake({x,y,fps,poll},steer){
     const dt=t-3940;
     if(dt>0&&dt%poll===0){
       let [a,b]=aimAtTime(dt);
-      const dx=steer?Math.round(a):0,dy=Math.round(b);
+      const dx=steer?Math.round(a*2):0,dy=Math.round(b*2);
       if(dx!==lastX||dy!==lastY)e.input('move',dx-lastX,dy-lastY,t/1000);
       lastX=dx;lastY=dy;
     }

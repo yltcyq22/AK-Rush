@@ -12,7 +12,7 @@ import {DODGE_ANGLE,paintOrb,flashOpacity,drillHint} from './flash.js';
 import {bindShots} from './shotFiles.js';
 import {clamp,angle,wrap,MAX} from './arena.js';
 import {FEED_LIMIT,gpuLabel,loopScore,resultNotes,resultTitle,roundDelay,turnTip,statRows,modeName,recordCount,transferRecord,transferNames,shotTip,shotColor,pierceTip,plotReview,reviewText,reviewColor,endNote} from './training.js';
-import {boltProgress,centerRatio,speed,speedLimit,readyToAim,scopeBlur,stanceLabel,sight,guns,DEFAULT_RECOIL} from './physics.js';
+import {boltProgress,centerRatio,speed,speedLimit,readyToAim,scopeBlur,stanceLabel,sight,guns} from './physics.js';
 import {difficulties} from './match.js';
 import {aimScale,horizontalScale,crossShape} from './view.js';
 export const $=id=>document.getElementById(id);
@@ -28,7 +28,7 @@ const svg=(id,cls='')=>'<svg class="ic '+cls+'"><use href="#'+id+'"/></svg>';
 const palette=['#78ff79','#72f5ff','#fff','#ffe345','#ff699c'];
 const options=['noGuide','minimal','loopFlash','advancedFlash','stopBurst','frameGraph','inputMeter','dimFlash','rawInput','airCoach','wheelJump','headOnly','leanMode','review','infinite','tracers','linkCross','coach','autoNext','leftHand','follow','marker','fps'];
 const inputLabels={ready:'开始时尝试绕过系统加速',raw:'上次训练已使用原始输入',system:'使用系统鼠标输入',fallback:'暂不可用，已切回系统输入',standard:'已锁定 · 系统输入',compat:'已锁定 · 原始输入不可用，使用系统输入',unknown:'已锁定 · 浏览器未确认原始输入',unlocked:'未锁定 · 继续训练时重试'};
-export const defaults={...seriesPrefs,...ballOptions({}),preaimCount:4,placementCount:5,placementGoal:0,noGuide:false,minimal:false,loopFlash:false,advancedFlash:false,stopBurst:false,prep:3,dpi:800,frameGraph:false,duelType:0,practice:0,lastPractice:1,flashMode:false,flashSide:1,flashRandom:false,dimFlash:false,inputMeter:false,rawInput:true,scope1:1,scope2:1,airCoach:true,wheelJump:false,behavior:0,headOnly:false,leanMode:false,review:true,count:5,primary:'ak',secondary:'deagle',startPistol:false,infinite:true,recoil:DEFAULT_RECOIL,tracers:true,viewMode:1,sensitivity:1.20,volume:.52,msaa:4,quality:window.akMetal?2:1,fpsCap:360,cross:5,crossY:5,crossBase:5,linkCross:true,color:0,level:1,coach:true,autoNext:true,marker:true,leftHand:false,follow:false,fps:true};
+export const defaults={...seriesPrefs,...ballOptions({}),preaimCount:4,placementCount:5,placementGoal:0,noGuide:false,minimal:false,loopFlash:false,advancedFlash:false,stopBurst:false,prep:3,dpi:800,frameGraph:false,duelType:0,practice:0,lastPractice:1,flashMode:false,flashSide:1,flashRandom:false,dimFlash:false,inputMeter:false,rawInput:true,scope1:1,scope2:1,airCoach:true,wheelJump:false,behavior:0,headOnly:false,leanMode:false,review:true,count:5,primary:'ak',secondary:'deagle',startPistol:false,infinite:true,tracers:true,viewMode:1,sensitivity:1.20,volume:.52,msaa:4,quality:window.akMetal?2:1,fpsCap:360,cross:5,crossY:5,crossBase:5,linkCross:true,color:0,level:1,coach:true,autoNext:true,marker:true,leftHand:false,follow:false,fps:true};
 const key='akRush.warehouse.01';
 export function load(){
   let saved={};
@@ -49,7 +49,6 @@ function normalized(saved){
   if(![1,2,3,4,5,6,7,8,9,10,11].includes(prefs.lastPractice))prefs.lastPractice=1;
   prefs.flashSide=prefs.flashSide===-1?-1:1;
   prefs.viewMode=prefs.viewMode===0?0:1;
-  prefs.recoil=clamp(Math.round(prefs.recoil*20)/20,.25,1);
   for(const k of ['scope1','scope2'])prefs[k]=clamp(prefs[k],.01,3);
   prefs.sensitivity=clamp(prefs.sensitivity,.01,15);prefs.level=clamp(Math.round(prefs.level),0,2);
   if(![0,180,240,360].includes(prefs.fpsCap))prefs.fpsCap=360;
@@ -81,6 +80,14 @@ export class UI{
     this.prefs=prefs;this.match=match;this.display=display;this.sound=sound;
     this.hitAt=-5;this.hurtAt=-5;this.lastVol=prefs.volume||.52;this.hitAngle=0;this.record=false;
     this.openTab=false;this.mode='menu';
+    for(const key of ['ak','usp','deagle','awp']){
+      const gun=guns[key],row=$('gunRows').insertRow();
+      const limit=v=>+(v*.34).toFixed(1);
+      for(const value of [gun.name,gun.size+' + '+gun.size*gun.spares,Math.round(gun.interval*1000)+' ms',
+        +gun.reload.toFixed(3)+' s',limit(gun.speed)+(key==='awp'?' / '+limit(100):'')+' u/s']){
+        row.insertCell().textContent=value;
+      }
+    }
     this.els=Object.fromEntries([...document.querySelectorAll('[id]')].map(x=>[x.id,x]));
 
     const names=['绿','青','白','黄','粉'];
@@ -125,7 +132,7 @@ export class UI{
     };
     $('sensNumber').oninput=e=>{if(+e.target.value>0){prefs.sensitivity=clamp(+e.target.value,.01,15);$('sensitivity').value=prefs.sensitivity;save(prefs)}};
     $('sensNumber').onchange=e=>{prefs.sensitivity=clamp(+e.target.value||prefs.sensitivity,.01,15);this.refresh()};
-    for(const k of ['sensitivity','recoil','volume','cross','crossY','quality','msaa','fpsCap','viewMode'])$(k).oninput=e=>{prefs[k]=Number(e.target.value);if(k==='crossY'&&prefs.linkCross)prefs.cross=prefs.crossY;this.refresh()};
+    for(const k of ['sensitivity','volume','cross','crossY','quality','msaa','fpsCap','viewMode'])$(k).oninput=e=>{prefs[k]=Number(e.target.value);if(k==='crossY'&&prefs.linkCross)prefs.cross=prefs.crossY;this.refresh()};
     for(const k of options)$(k).onchange=e=>{prefs[k]=e.target.checked;this.refresh()};
     for(const key of ['scope1','scope2']){
       $(key).onchange=()=>{
@@ -274,7 +281,7 @@ export class UI{
     for(const b of $('duelTypes').children){
       b.classList.toggle('on',+b.value===p.duelType);b.setAttribute('aria-pressed',String(+b.value===p.duelType));
     }
-    put('specialInfo',special===1?'27–40 HP · 随机弹量 · 1–3 名敌人。主武器仅一份备用弹匣。':'场上 3 人，击杀回复 12 HP。每 10 杀提升难度，阵亡结算。');
+    put('specialInfo',special===1?'28–40 HP · 随机弹量 · 1–3 名敌人。主武器仅一份备用弹匣。':'场上 3 人，击杀回复 12 HP。每 10 杀提升难度，阵亡结算。');
     see('countLabel',!custom&&!special);see('opponents',!custom&&!special);see('drillOpts',p.flashMode);see('briefing',custom);
     see('guardRow',p.practice===2);
     put('mapCaption',p.practice===5?'01 号仓库 · 开阔靶场':'01 号仓库 · 1.5 白箱');
@@ -347,12 +354,10 @@ export class UI{
     put('practiceLabel',modeName(this.match));
     this.display.fx.setLean(p.leanMode);
     document.body.classList.toggle('leanMode',p.leanMode);
-    for(const k of ['sensitivity','recoil','volume','cross','crossY','quality','msaa','fpsCap','viewMode'])$(k).value=p[k];
+    for(const k of ['sensitivity','volume','cross','crossY','quality','msaa','fpsCap','viewMode'])$(k).value=p[k];
     $('sensNumber').value=p.sensitivity.toFixed(2);
     for(const k of ['scope1','scope2'])$(k).value=p[k].toFixed(3);
     put('scopeValues','一档 '+p.scope1.toFixed(3)+' · 二档 '+p.scope2.toFixed(3));
-    put('recoilText',p.recoil.toFixed(2)+'×');
-    this.match.setRecoil(p.recoil);
     if(!this.match.exercise)this.match.setInfinite(p.infinite);
     if(this.match.ended)this.drawReview(this.match);
     put('volText',Math.round(p.volume*100)+'%');

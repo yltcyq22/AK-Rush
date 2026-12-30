@@ -65,7 +65,7 @@ test('B section prep: scope alone has the standard 100 ms focus time',()=>{
 test('late draws do not become instant when prep ends',()=>{
   const g=retry();g.weaponKey('Digit3');ticks(g,2900);
   g.weaponKey('Digit1');ticks(g,100);
-  assert(Math.abs(g.player.draw-.85)<1e-8);g.scope();assert.equal(g.player.zoom,0);
+  assert(Math.abs(g.player.draw-1.166667)<1e-8);g.scope();assert.equal(g.player.zoom,0);
 });
 test('B checkpoint keeps original timers until the user actually changes weapon',()=>{
   const g=start({prep:3,primary:'awp'});

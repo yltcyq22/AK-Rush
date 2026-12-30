@@ -48,7 +48,7 @@ for(const level of [0,1,2])for(const headOnly of [true,false]){
     if(gun==='deagle')g.weaponKey('Digit2');
     tick(g,3000);
     for(const [i,b] of g.bots.entries()){
-      if(i===1&&gun==='mixed'){g.weaponKey('Digit2');tick(g,460)}
+      if(i===1&&gun==='mixed'){g.weaponKey('Digit2');tick(g,1000)}
       aim(g,b);fire(g);tick(g,g.player.weapon==='ak'?100:g.player.weapon==='awp'?1455:225);
     }
     assert(g.win);assert.equal(g.recordIndex,transferRecord(g,gun));keys.add(g.recordIndex);

@@ -82,7 +82,7 @@ for(const zoom of [1,2]){
     near(mouseGain(p,{}),1-(1-before/(zoom===1?opts.scope1:opts.scope2))*(1-n/50)**2*(1+2*n/50));
     g.step();
   }
-  near(mouseGain(p,opts),1);near(zoomScale(p),1);assert.equal(p.mag,10);
+  near(mouseGain(p,opts),1);near(zoomScale(p),1);assert.equal(p.mag,5);
 }
 console.log('PASS equal centre sensitivity, both zooms, flinch alignment, click ray and smooth unzoom');
 // Shooting automatically unscopes the AWP. Score and time the stop against

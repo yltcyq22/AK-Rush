@@ -46,7 +46,7 @@ run(mover,-1,0,false,185);assert(!steady(mover)&&spread(mover)>.04);
 move(target,1,0,false,true,true,STEP);
 assert(!steady(target)&&spread(target)>.1&&stanceLabel(target)==='空中');
 run(target,0,0,true,760);assert(target.ground&&target.land>0&&spread(target)>.01);
-run(target,0,0,true,200);assert(spread(target)<.003);
+run(target,0,0,true,200);assert(target.land>0);run(target,0,0,true,1700);close(spread(target),.00541);
 const g=new Match(()=>{},2626);
 while(g.freeze)g.step();
 for(const b of g.bots)b.ai.wake=60;

@@ -96,7 +96,7 @@ for(const z of [1,2]){
   }
   assert.equal(boltProgress(p),-1);assert.equal(p.zoom,z);
   tick(g,99);assert(!readyToAim(p));g.step();assert(readyToAim(p));
-  assert.equal(p.mag,10);
+  assert.equal(p.mag,5);
 }
 console.log('PASS projection during interrupted zooms, 1455 ms bolt and 100 ms recovery');
 
@@ -120,7 +120,7 @@ for(const primary of ['awp','ak'])for(const side of [false,true]){
   for(const type of ['empty','spare','win','ordinary','infinite']){
     const g=arena({headOnly:type!=='ordinary',infinite:type==='infinite',primary});
     const p=g.player;
-    if(side){g.weaponKey('Digit2');tick(g,500)}
+    if(side){g.weaponKey('Digit2');tick(g,1000)}
     const other=side?primary:'deagle';
     if(type!=='infinite'){
       p.mag=1;p.reserve=0;

@@ -42,15 +42,15 @@ for(const [dt,offset] of [[60,-15],[75,0],[125,50],[175,100],[245,170]]){
   const g=quiet(),p=g.player;
   g.input.jump=true;do g.step();while(!p.ground&&g.clock<1);
   assert(steady(p)&&!readyToAim(p)&&stanceLabel(p)==='落地恢复');
-  tick(g,185);assert(readyToAim(p));
+  tick(g,368);assert(readyToAim(p));
   g.weaponKey('Digit2');tick(g,500);assert.equal(speedLimit(p),78.2);
 }
 {
   const g=quiet({primary:'awp'}),p=g.player;
   assert.equal(speedLimit(p),68);g.scope();assert.equal(currentFov(p),90);
   tick(g,50);assert.equal(currentFov(p),40);assert.equal(speedLimit(p),34);
-  tick(g,49);assert(!readyToAim(p)&&spread(p)>.00064);
-  tick(g,1);assert(readyToAim(p)&&spread(p)===.00064);
+  tick(g,49);assert(!readyToAim(p)&&spread(p)>.0022);
+  tick(g,1);assert(readyToAim(p)&&spread(p)===.0022);
   g.scope();tick(g,100);assert.equal(currentFov(p),10);
   p.vx=35;assert(!steady(p));p.vx=0;
   g.triggerDown();g.input.shoot=false;tick(g,1455);
@@ -84,7 +84,7 @@ console.log('PASS identical retries, three strategies, two-sided head-only and s
   const g=quiet();g.rng=()=>0;const p=g.player;
   Object.assign(p,{x:.24,z:5});Object.assign(g.bots[2],{x:.24,z:0});
   g.triggerDown();g.input.shoot=false;
-  assert(g.pierce.coverDepth>0&&g.pierce.dealt===40&&g.pierce.lost===68);
+  assert(g.pierce.coverDepth>0&&g.pierce.dealt===40&&g.pierce.lost===70);
   assert(pierceTip(g.pierce).includes('cm'));assert.equal(g.stats.wallHits,1);
   tick(g,500);p.x=6;
   for(let j=0;j<35;j++){
@@ -125,7 +125,7 @@ console.log('PASS automatic countdown retry, reject 1ms tap followed by coasting
   s.triggerDown();s.input.shoot=false;tick(s,1);s.input.s=0;tick(s,210);
   assert.equal(s.stats.moving,0);assert.equal(s.lastBrake,null);
   const j=quiet();j.input.jump=true;do j.step();while(!j.player.ground);
-  j.triggerDown();assert.equal(j.stats.good,0);assert.equal(j.lastShot.remaining,185);
+  j.triggerDown();assert.equal(j.stats.good,0);assert.equal(j.lastShot.remaining,368);
   const a=quiet({primary:'awp'});a.scope();tick(a,99);a.triggerDown();
   assert.equal(a.lastShot.remaining,1);assert.equal(a.stats.good,0);
 }

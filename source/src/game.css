@@ -232,10 +232,10 @@ select#behavior{width:152px;text-align:left;padding:0 12px;cursor:pointer}
 
 #airGuide{margin-bottom:1.22em;padding:.38em .88em;background:#0b151edb;color:var(--goldHi);font-weight:700;font-size:.98em;font-variant-numeric:tabular-nums;border-radius:3px;white-space:nowrap}
 #scopeOptions{font-size:14px;font-weight:580}
-#scopeOptions summary{display:flex;align-items:center;height:46px;list-style:none;cursor:pointer}
-#scopeOptions summary::-webkit-details-marker{display:none}
-#scopeOptions summary:after{content:"";width:7px;height:7px;border-bottom:2px solid var(--gold);border-right:2px solid var(--gold);transform:rotate(45deg);margin:0 6px 4px 12px}
-#scopeOptions[open] summary:after{transform:rotate(225deg);margin-top:7px}
+:is(#scopeOptions,#weaponData) summary{display:flex;align-items:center;height:46px;list-style:none;cursor:pointer}
+:is(#scopeOptions,#weaponData) summary::-webkit-details-marker{display:none}
+:is(#scopeOptions,#weaponData) summary:after{content:"";width:7px;height:7px;border-bottom:2px solid var(--gold);border-right:2px solid var(--gold);transform:rotate(45deg);margin:0 6px 4px 12px}
+:is(#scopeOptions,#weaponData)[open] summary:after{transform:rotate(225deg);margin-top:7px}
 #scopeValues{margin-left:auto;font-size:13px;color:var(--gold);font-variant-numeric:tabular-nums}
 .scopeInputs{display:flex;align-items:center;justify-content:space-between;gap:9px;flex-wrap:wrap;padding:10px;background:#0d131d9e;border-radius:5px}
 .scopeInputs label{font-size:13px;color:#c9d7df}

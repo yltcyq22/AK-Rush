@@ -52,42 +52,42 @@ for(const b of g.bots)b.ai.wake=100;
 const p=g.player;
 const wait=n=>{for(let i=0;i<n;i++)g.step()};
 const loose=spread(p);g.scope();const justScoped=spread(p);wait(155);
-assert(loose>justScoped&&justScoped>spread(p)*20);
+assert(loose===justScoped&&justScoped>spread(p)*20);
 p.vx=100;assert(spread(p)>justScoped);p.vx=0;
 g.scope();wait(160);g.triggerDown();assert.equal(p.zoom,0);wait(1600);
-assert.equal(p.zoom,2);assert.equal(p.mag,9);assert.equal(g.stats.shots,1);
-g.triggerDown();g.weaponKey('Digit2');wait(450);assert.equal(p.zoom,0);
+assert.equal(p.zoom,2);assert.equal(p.mag,4);assert.equal(g.stats.shots,1);
+g.triggerDown();g.weaponKey('Digit2');wait(1000);assert.equal(p.zoom,0);
 g.triggerDown();wait(460);assert.equal(p.mag,6);assert.equal(g.stats.shots,3);
-assert(reload(p));wait(850);g.weaponKey('KeyQ');assert.equal(p.mag,8);assert.equal(p.reload,0);
-wait(999);g.weaponKey('Digit2');wait(455);assert.equal(p.mag,6);
-assert(reload(p));wait(2200);assert.equal(p.mag,7);assert.equal(p.reserve,2);
-g.weaponKey('Digit1');wait(1000);assert.equal(p.mag,8);assert.equal(p.reserve,3);
-assert(reload(p));wait(3700);assert.equal(p.mag,10);assert.equal(p.reserve,2);
-g.triggerDown();assert(p.cool>1.4);g.weaponKey('Digit3');g.weaponKey('Digit1');wait(1000);
-assert(!p.draw&&p.cool>0);g.triggerDown();assert.equal(p.mag,9);
+assert(reload(p));wait(850);g.weaponKey('KeyQ');assert.equal(p.mag,3);assert.equal(p.reload,0);
+wait(999);g.weaponKey('Digit2');wait(1000);assert.equal(p.mag,6);
+assert(reload(p));wait(2201);assert.equal(p.mag,7);assert.equal(p.reserve,2);
+g.weaponKey('Digit1');wait(1267);assert.equal(p.mag,3);assert.equal(p.reserve,2);
+assert(reload(p));wait(3700);assert.equal(p.mag,5);assert.equal(p.reserve,1);
+g.triggerDown();assert(p.cool>1.4);g.weaponKey('Digit3');g.weaponKey('Digit1');wait(1267);
+assert(!p.draw&&p.cool>0);g.triggerDown();assert.equal(p.mag,4);
 assert(damage('chest',30,true,'awp')>=100&&damage('leg',8,true,'awp')<100);
 assert(damage('head',30,true,'deagle')>100);
 console.log('PASS zoom, cooldown, held trigger, reload interruption and independent ammo');
-// The tenth shot empties the AWP. Only this shot should trigger an
+// The fifth shot empties the AWP. Only this shot should trigger an
 // automatic reload. The pistol and earlier rounds keep their own state.
 const ten=new Match(()=>{},161);
 ten.configure({primary:'awp',count:3});ten.reset();ten.freeze=0;
 for(const bot of ten.bots)bot.ai.wake=99;
 const awp=ten.player;
 awp.pitch=.4;
-for(let i=0;i<10;i++){
-  assert.equal(awp.mag,10-i);assert.equal(awp.reload,0);
-  assert.equal(awp.reserve,3);ten.triggerDown();ten.input.shoot=false;
+for(let i=0;i<5;i++){
+  assert.equal(awp.mag,5-i);assert.equal(awp.reload,0);
+  assert.equal(awp.reserve,2);ten.triggerDown();ten.input.shoot=false;
   assert.equal(ten.stats.shots,i+1);
-  assert.equal(awp.mag,9-i);
+  assert.equal(awp.mag,4-i);
   for(let tick=0;tick<1500;tick++)ten.step();
 }
 assert(awp.reload>0);assert.equal(awp.mag,0);
 for(let tick=0;tick<2400;tick++)ten.step();
-assert.equal(awp.mag,10);assert.equal(awp.reserve,2);
+assert.equal(awp.mag,5);assert.equal(awp.reserve,1);
 assert.equal(awp.holster.deagle.mag,7);
-ten.reset();assert.equal(ten.player.mag,10);assert.equal(ten.player.reserve,3);
-console.log('PASS AWP 10 shots, automatic reload to 10, full new round');
+ten.reset();assert.equal(ten.player.mag,5);assert.equal(ten.player.reserve,2);
+console.log('PASS AWP 5 shots, automatic reload to 5, full new round');
 await import('../mac/core.js');
 const c=globalThis.core;
 let high=0;
@@ -99,7 +99,7 @@ for(const count of [3,4,5]){
     if(i===65)c.input('key','Tab',1,t);
     if(i===181)c.input('click',1,0,t);
     if(i===183)c.input('key','Digit2',1,t);
-    if(i===229)c.input('click',1,0,t);
+    if(i===248)c.input('click',1,0,t);
     const n=c.tick(t,1680,1050,60);
     assert(n>0&&n<8192);high=Math.max(high,n);
     if(i%10===0){
@@ -111,7 +111,7 @@ for(const count of [3,4,5]){
   }
   const record=JSON.parse(c.state());
   assert.equal(record.bots.length,count);assert.equal(record.player.mag,6);
-  assert.equal(record.player.holster.awp.mag,9);assert.equal(record.stats.shots,2);
+  assert.equal(record.player.holster.awp.mag,4);assert.equal(record.stats.shots,2);
 }
 console.log('PASS native core, all counts, HUD high water mark',high);
 
@@ -160,7 +160,7 @@ for(const customAWP of [false,true]){
   if(!customAWP)assert.equal(c.channels[7*voices().indexOf(16)+7],1);
   c.clearSounds();c.input('key','Digit2',1,.05);
   assert(voices().includes(-2));
-  for(let i=1;i<=6;i++)c.input('move',0,0,.05+i*.1);
-  c.clearSounds();c.input('click',1,0,.65);assert(voices().includes(15));
+  for(let i=1;i<=10;i++)c.input('move',0,0,.05+i*.1);
+  c.clearSounds();c.input('click',1,0,1.05);assert(voices().includes(15));
 }
 console.log('PASS AWP shot and bolt, cancel on swap, no double bolt with custom recording');

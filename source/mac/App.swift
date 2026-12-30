@@ -569,9 +569,9 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
                     self.panel?.loop.check{str,_ in
                         guard let g=try? JSONSerialization.jsonObject(with:Data(str.utf8)) as? [String:Any],
                               let p=g["player"] as? [String:Any],p["weapon"] as? String=="usp",
-                              p["mag"] as? Int==11,p["reserve"] as? Int==2,
+                              p["mag"] as? Int==11,p["reserve"] as? Int==2,(p["bloom"] as? Double ?? 0)>0,
                               let stats=g["stats"] as? [String:Any],stats["shots"] as? Int==1 else{print("FAIL USP-S");exit(92)}
-                        print("PASS Mac USP-S picker to Metal, finite magazine, secondary click ignored and semi-auto hold")
+                        print("PASS Mac USP-S picker to Metal and recovery tail, finite magazine, secondary click ignored and semi-auto hold")
                         exit(0)
                     }
                 }
@@ -800,11 +800,11 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
                   let g=try? JSONSerialization.jsonObject(with:data) as? [String:Any],
                   let p=g["player"] as? [String:Any],let stats=g["stats"] as? [String:Any],
                   (g["freeze"] as? Int)==0,(p["weapon"] as? String)=="awp",
-                  (p["zoom"] as? Int)==zoom,(p["mag"] as? Int)==10,
+                  (p["zoom"] as? Int)==zoom,(p["mag"] as? Int)==5,
                   p["infinite"] as? Bool==true,(stats["shots"] as? Int)==shots else{
                 print("FAIL button routing",state.prefix(720));exit(52)
             }
-            print("AWP zoom",zoom,"shots",shots,"ammo 10")
+            print("AWP zoom",zoom,"shots",shots,"ammo 5")
             then()
         }
     }

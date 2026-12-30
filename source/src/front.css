@@ -556,3 +556,12 @@ body.clutch #game{cursor:default}
 #front .sidegun .ic{width:24px;height:13px}
 @media(max-height:770px){#front .sidegun{margin-block:-4px}#sidearms button,#startPistol{height:22px}}
 @media(max-width:1080px),(max-height:635px){#front .sidegun .ic{display:none}#sidearms button{padding:0 8px}#front .sidegun{font-size:11px;gap:7px}}
+
+#weaponData summary{min-height:49px;gap:10px;font-size:14px;font-weight:570}
+#weaponData summary span{margin-left:auto;color:var(--tint);font-size:13px}
+#weaponData summary:after{border-color:#9999a0;margin-left:3px;margin-right:5px;transition:transform .22s var(--ease)}
+#weaponData table{width:100%;font-size:clamp(10px,2.6vw,13px);font-variant-numeric:tabular-nums;border-collapse:collapse;text-align:right}
+#weaponData :is(th,td){padding:7px 0;border-bottom:1px solid #eeeef3;white-space:nowrap}
+#weaponData th,#weaponData p{color:var(--secondary);font-weight:450}
+#weaponData :is(th,td):first-child{text-align:left;font-weight:650}
+#weaponData p{font-size:12px;line-height:1.55;margin:10px 0 13px}

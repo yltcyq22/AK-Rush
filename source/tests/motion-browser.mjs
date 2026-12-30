@@ -35,7 +35,7 @@ try{
   const s=await page.evaluate(()=>({aim:D.game.lastShot?.aim,shots:D.game.stats.shots,mag:D.user.mag}));
   console.log('browser shot',s,{yaw,pitch,sens});
   const k=.022*Math.PI/180*sens*40/90*one;
-  assert.equal(s.shots,1);assert.equal(s.mag,10);assert.equal(s.aim.zoom,1);
+  assert.equal(s.shots,1);assert.equal(s.mag,5);assert.equal(s.aim.zoom,1);
   near(s.aim.yaw-yaw,180*k);near(s.aim.pitch-pitch,50*k);
   await page.mouse.wheel(0,120);await page.waitForFunction(()=>D.user.y>0,null,{timeout:2500});
   await page.keyboard.press('y');

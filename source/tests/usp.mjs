@@ -21,16 +21,16 @@ const tap=g=>{g.triggerDown();g.input.shoot=false};
  assert.deepEqual([p.weapon,p.mag,p.reserve,p.previous,p.draw],['usp',12,2,'ak',0]);
  assert.equal(topSpeed(p),240);assert(Math.abs(speedLimit(p)-81.6)<.001);
  const calm=spread(p);p.vx=81.6;assert(steady(p));assert.equal(spread(p),calm);
- p.vx=240;assert(spread(p)>10*calm);p.vx=0;p.duck=1;assert(spread(p)<calm);p.duck=0;
+ p.vx=240;assert(Math.abs(spread(p)-.02027)<1e-9);p.vx=0;p.duck=1;assert(spread(p)<calm);p.duck=0;
  p.pitch=.4;const ray=fire(p,()=>0);assert(ray&&p.mag===11&&p.flash===0);
  for(let n=0;n<169;n++)updateGun(p,STEP);
  assert.equal(fire(p,()=>0),null);updateGun(p,STEP);assert(fire(p,()=>0));assert(spread(p)>calm);
- tick(g,300);assert.equal(spread(p),calm);g.triggerDown();tick(g,400);assert.equal(p.mag,9);g.input.shoot=false;
- g.input.reload=true;tick(g,90);assert(p.reload>0);g.weaponKey('Digit3');g.weaponKey('KeyQ');tick(g,500);
+ tick(g,300);assert(spread(p)>calm);g.triggerDown();tick(g,400);assert.equal(p.mag,9);g.input.shoot=false;
+ g.input.reload=true;tick(g,90);assert(p.reload>0);g.weaponKey('Digit3');g.weaponKey('KeyQ');tick(g,1000);
  assert.deepEqual([p.mag,p.reserve,p.reload],[9,2,0]);
- g.input.reload=true;tick(g,2200);assert.deepEqual([p.mag,p.reserve],[12,1]);
+ g.input.reload=true;tick(g,2201);assert.deepEqual([p.mag,p.reserve],[12,1]);
  g.setInfinite(true);tap(g);assert.equal(p.mag,12);assert(g.quietShot&&g.lastNoise===null);
- assert.equal(damage('head',0,true,'usp'),140);assert(damage('head',32,true,'usp')>=100);
+ assert.equal(damage('head',0,true,'usp'),70);assert(damage('head',32,true,'usp')===55);
  assert(damage('body',20,true,'usp')<damage('body',1,true,'usp'));
  assert(through(ballistics.usp,35,.1,'concrete')>0);assert.equal(through(ballistics.usp,35,.55,'concrete'),0);
 }
@@ -43,7 +43,7 @@ for(const primary of ['ak','awp'])for(const secondary of ['usp','deagle']){
  const c=decode(encode(g));assert.equal(c.opts.secondary,secondary);assert(c.opts.startPistol);
  const next=init({primary,secondary,practice:5}),q=next.player;
  q.mag=1;q.reserve=0;q.pitch=.5;tap(next);tick(next,1500);assert.equal(q.weapon,primary);
- q.mag=1;q.reserve=0;tick(next,1200);tap(next);assert(next.ended&&!next.win);
+ q.mag=1;q.reserve=0;tick(next,1300);tap(next);assert(next.ended&&!next.win);
 }
 for(const o of [{practice:4},{practice:1,stopBurst:true},{ballMode:true},{flashMode:true,loopFlash:true}]){
  const g=init(o);g.weaponKey('Digit2');assert(!g.startPistol);assert.equal(g.player.weapon,o.practice===4?'awp':'ak');
@@ -60,12 +60,12 @@ for(const o of [{practice:4},{practice:1,stopBurst:true},{ballMode:true},{flashM
  g.reset(true);assert.equal(g.roundSeed,previous);assert.equal(g.player.weapon,'usp');
  for(const b of [...g.bots]){
   const a=g.player;a.yaw=angle(a,b)-a.rx;a.pitch=Math.atan2(eye(b)-eye(a),dist(a,b))-a.ry;
-  tap(g);tick(g,370);
+  tap(g);tick(g,370);if(b.hp>0){a.yaw=angle(a,b)-a.rx;a.pitch=Math.atan2(eye(b)-eye(a),dist(a,b))-a.ry;tap(g);tick(g,370)}
  }
  assert(g.win);assert.equal(g.stats.kills,4);assert.equal(g.transferGun,'usp');assert.equal(roundData(g).mode,'transfer_usp');
  const best=Array(recordCount).fill(0);
  const i=g.recordIndex;assert(i>=276);assert(mergeBest(best,i,2));assert(mergeBest(best,i,1));assert(!mergeBest(best,i,3));assert(mergeBest(best,275,500));assert(!mergeBest(best,275,499));assert.equal(transferRecord({level:2,headOnly:true},'mixed'),257);
- const m=init({practice:3});tap(m);m.weaponKey('Digit1');tick(m,650);tap(m);assert.equal(m.transferGun,'mixed');
+ const m=init({practice:3});tap(m);m.weaponKey('Digit1');tick(m,1000);tap(m);assert.equal(m.transferGun,'mixed');
 }
 {
  const g=init(),p=g.player,b=g.bots[0];g.think=()=>{};p.pitch=.37;

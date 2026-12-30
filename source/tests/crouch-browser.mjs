@@ -17,10 +17,10 @@ try{
     await page.waitForTimeout(118);
     await page.keyboard.down('KeyA');
     await page.waitForTimeout(180);
-    const check=await page.evaluate(()=>[D.game.lastShot,document.querySelector('#speedState').textContent,document.querySelector('#v').textContent,D.user.recoil]);
+    const check=await page.evaluate(()=>[D.game.lastShot,document.querySelector('#speedState').textContent,document.querySelector('#v').textContent]);
     console.log(key,check);
     assert(check[0].ok&&check[0].crouched&&check[0].bullet>=4);
-    assert.deepEqual(check.slice(1),['蹲姿稳定','73',.5]);
+    assert.deepEqual(check.slice(1),['蹲姿稳定','73']);
     await page.mouse.up();
     await page.keyboard.up(key);await page.keyboard.up('KeyW');await page.keyboard.up('KeyA');
     await page.waitForTimeout(430);

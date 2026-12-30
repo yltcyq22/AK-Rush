@@ -1,6 +1,6 @@
 import {rangeTitle} from './plan.js';
 import {angle,canSee,dist,searchSpots,isFree,R} from './arena.js';
-import {person,STEP,move,speed,brake,updateGun,fire,traceBullet,eye} from './physics.js';
+import {person,STEP,move,speed,brake,updateGun,fire,traceBullet,damage,eye} from './physics.js';
 import {guardSight} from './course.js';
 
 export function specialStart(g,rng){
@@ -8,7 +8,7 @@ export function specialStart(g,rng){
   if(g.duelType!==1)return;
   const p=g.player;
   g.count=1+Math.floor(rng()*3);
-  p.hp=27+Math.floor(rng()*14);
+  p.hp=28+Math.floor(rng()*13);
   p.mag=g.primary==='ak'?4+Math.floor(rng()*11):1+Math.floor(rng()*4);
   p.reserve=1;p.holster[p.secondary].reserve=0;
   g.woundStart={hp:p.hp,mag:p.mag,count:g.count};
@@ -81,8 +81,9 @@ function coverFire(g,a,b,d){
   const {contacts,end,marks}=traceBullet(ray,[b],'ak',true);
   // Cover fire can wound but never complete the player's assignment.
   const hit=contacts[0];
-  if(hit&&!g.headOnly){b.hp=Math.max(1,b.hp-27);b.hurt=1}
-  g.emit('shot',a,{...(hit||end),end,marks},ray,hit&&!g.headOnly?27:0);
+  const dealt=hit&&(!g.headOnly||hit.zone==='head')?Math.min(b.hp-1,hit.penetratedDamage??damage(hit.zone,hit.t,true,'ak')):0;
+  if(dealt){b.hp-=dealt;b.hurt=1}
+  g.emit('shot',a,{...(hit||end),end,marks},ray,dealt);
 }
 export function tickTactics(g){
   const d=g.drill,t=g.clock,p=g.player,b=g.bots[0];

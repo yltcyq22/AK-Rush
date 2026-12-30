@@ -1,16 +1,32 @@
 import {hulls,X,Z,U,R,EYE,MAX,LIMIT,clamp,lerp,hypot,polygonContact,circleBox,rayWorld,surfaceNormal,impactMaterial} from './arena.js';
 import {ballistics,MAX_PASSES,downrange,through,armoredHit} from './ballistics.js';
-export const STEP=.001, DEG=Math.PI/180, RELOAD=2.467, ROUND=30;
-export const DEFAULT_RECOIL=.5;
-export const KNIFE_SPEED=250,KNIFE_DRAW=.32,AK_DRAW=.55,SLASH=.44;
+export const STEP=.001, DEG=Math.PI/180, RELOAD=2.466667, ROUND=30;
+export const KNIFE_SPEED=250,KNIFE_DRAW=.32,AK_DRAW=1,SLASH=.44;
 export const TURN_THRESHOLD=10*DEG;
+// Firearms use seconds, units/s and tangent-space radii from
+// GameTracking-CS2 game/csgo/pak01_dir/scripts/weapons.vdata.
+// Paired fields use index 1 for suppressed USP-S and scoped AWP.
 export const guns={
-  ak:{name:'AK-47',size:30,reload:RELOAD,interval:.100,draw:AK_DRAW,speed:MAX,tip:[0,.012,-.586]},
-  usp:{name:'USP-S',size:12,reload:2.17,interval:.170,draw:.36,speed:240,tip:[0,.028,-.405]},
-  deagle:{name:'沙鹰',size:7,reload:2.18,interval:.225,draw:.42,speed:230,tip:[0,.028,-.275]},
-  awp:{name:'AWP',size:10,reload:3.65,interval:1.455,draw:.95,speed:200,tip:[0,.016,-.865]},
+  ak:{name:'AK-47',size:30,spares:3,reload:RELOAD,interval:.100,draw:AK_DRAW,speed:MAX,tip:[0,.012,-.586],
+    spread:.0006,stand:.00641,crouch:.00481,move:.17506,fire:.0078,recover:.368,lowRecover:.305257,
+    jump:.14076,takeoff:.10094,land:.000242,tag:[.4,.55]},
+  usp:{name:'USP-S',size:12,spares:2,reload:2.2,interval:.170,draw:1,speed:240,tip:[0,.028,-.405],
+    spread:.0015,stand:.0049,crouch:.00368,move:.01387,fire:.052,recover:.349532,lowRecover:.291277,
+    jump:.09448,takeoff:.0966,land:.000198,kick:23,variance:0,angle:0,tag:[.5,.65]},
+  deagle:{name:'沙鹰',size:7,spares:3,reload:2.2,interval:.225,draw:1,speed:230,tip:[0,.028,-.275],
+    spread:.002,stand:.0042,crouch:.00218,move:.0481,fire:.07223,recover:.8112,lowRecover:.449927,
+    jump:.04055,takeoff:.54882,apex:.33155,land:.000043,kick:48.2,variance:18,angle:60,tag:[.4,.55]},
+  awp:{name:'AWP',size:5,spares:2,reload:3.666667,interval:1.455,draw:1.266667,speed:200,tip:[0,.016,-.865],
+    spread:.0002,stand:.0808,crouch:.0606,move:.17648,fire:.05385,recover:.34539,lowRecover:.24671,
+    jump:.13383,takeoff:.17286,land:.000307,kick:78,variance:15,angle:20,tag:[.35,.4]},
   knife:{name:'匕首',size:0,reload:0,draw:KNIFE_DRAW,speed:KNIFE_SPEED}
 };
+export function recoveryTime(p){
+  const gun=guns[p.weapon];
+  if(!p.ground)return gun.lowRecover*4;
+  const base=lerp(gun.recover,gun.lowRecover,p.duck);
+  return p.weapon!=='ak'||p.seq<=2?base:lerp(base,lerp(.506,.419728,p.duck),Math.min(1,(p.seq-2)/3));
+}
 // Scope projection and mouse gain use the same instantaneous 4:3 FOV.
 export const FOCUS=.100;
 export const scopeFov=p=>p.zoom===2?10:p.zoom===1?40:90;
@@ -70,17 +86,20 @@ export const overLimit=(v,p)=>v>(p?speedLimit(p):LIMIT)+1e-8;
 export const steady=p=>p.ground&&!overLimit(speed(p),p);
 export const scopeBlur=p=>clamp(Math.max(p.focus/FOCUS,p.land/.185,
   p.ground?(speed(p)-speedLimit(p))/(topSpeed(p)-speedLimit(p)):1),0,1);
-export const readyToAim=p=>steady(p)&&!p.land&&!p.focus;
-export const stanceLabel=p=>!p.ground?'空中':p.land?'落地恢复':p.focus?'开镜恢复':!steady(p)?'移动中':p.duck===1?'蹲姿稳定':'已停稳';
+// A cadence cue only. Never mark a valid movement stop as failed because of a previous tap.
+const settling=p=>(p.weapon==='usp'||p.weapon==='deagle')&&p.bloom>guns[p.weapon].fire*.1;
+export const readyToAim=p=>steady(p)&&!p.land&&!p.focus&&!settling(p);
+export const stanceLabel=p=>!p.ground?'空中':p.land?'落地恢复':p.focus?'开镜恢复':!steady(p)?'移动中':settling(p)?'点射恢复':p.duck===1?'蹲姿稳定':'已停稳';
 // Bolt readiness and scope accuracy are separate. A negative value hides
 // the strip, including while reloading or looking at the round summary.
 export const boltProgress=p=>p.weapon==='awp'&&p.cool>0&&p.mag>0&&!p.reload&&!p.draw
   ?clamp(1-p.cool/guns.awp.interval,0,1):-1;
 export function person(id,name,x,z,yaw,primary='ak',secondary='deagle'){
-  return {id,name,x,z,y:0,vx:0,vz:0,vy:0,yaw,pitch:0,ground:true,duck:0,hp:100,tag:0,land:0,
-    recoil:id===0?DEFAULT_RECOIL:1,weapon:primary,primary,previous:'knife',zoomTime:0,zoom:0,rescope:0,focus:0,
-    secondary,holster:id===0?{[secondary]:{mag:guns[secondary].size,reserve:secondary==='usp'?2:3,cool:0}}:null,draw:0,slash:0,strike:false,hand:1,
-    mag:guns[primary].size,reserve:3,reload:0,cool:0,idle:3,seq:0,phase:0,startX:0,startY:0,goalX:0,goalY:0,rx:0,ry:0,camX:0,camY:0,bloom:0,flash:0,bob:0,
+  const primaryGun=guns[primary];
+  return {id,name,x,z,tagScale:.4,walk:false,impact:0,y:0,vx:0,vz:0,vy:0,yaw,pitch:0,ground:true,duck:0,hp:100,tag:0,land:0,
+    weapon:primary,primary,previous:'knife',zoomTime:0,zoom:0,rescope:0,focus:0,
+    secondary,holster:id===0?{[secondary]:{mag:guns[secondary].size,reserve:guns[secondary].spares,cool:0}}:null,draw:0,slash:0,strike:false,hand:1,
+    mag:primaryGun.size,reserve:primaryGun.spares,reload:0,cool:0,idle:3,seq:0,phase:0,startX:0,startY:0,goalX:0,goalY:0,rx:0,ry:0,camX:0,camY:0,bloom:0,flash:0,bob:0,
     stride:0,facing:0,lean:0,step:0,kick:0,hurt:0,dead:0,moveHeat:0,jumpWait:0,carry:0,airTurn:null,trigger:false};
 }
 export function clearScope(p){p.zoom=p.rescope=p.focus=p.zoomTime=0}
@@ -95,7 +114,7 @@ export function equip(p,next){
     delete p.holster[next];
   }else p.cool=0;
   clearScope(p);
-  p.previous=prev;p.weapon=next;p.draw=guns[next].draw;
+  p.previous=prev;p.weapon=next;p.draw=guns[p.weapon].draw;
   p.strike=false;p.trigger=false;p.idle=3;
   for(const key of ['reload','slash','flash','kick','seq','phase','bloom','rx','ry','camX','camY','startX','startY','goalX','goalY'])p[key]=0;
 }
@@ -130,8 +149,13 @@ export function updateGun(p,dt){
     p.reload=Math.max(0,p.reload-dt);
     if(p.reload<1e-9){p.reload=0;p.mag=guns[p.weapon].size;p.reserve--}
   }
-  const rec=p.weapon==='usp'?.285*(1-.19*p.duck):p.weapon==='deagle'?.55*(1-.25*p.duck):p.weapon==='awp'?.68:lerp(.368,.506,clamp((p.seq-2)/3,0,1))*(1-p.duck*.17);
-  p.bloom*=Math.exp(-dt*2.42/rec);
+  if(p.weapon==='knife'||!p.seq&&!p.bloom&&!p.impact)return;
+  // One recovery interval removes 90% of the extra firing penalty.
+  // Decay separately from the recoil animation and instantaneous movement.
+  const rec=recoveryTime(p),decay=Math.exp(-dt*Math.LN10/rec);
+  p.bloom*=decay;p.impact*=decay;
+  if(p.bloom<1e-7)p.bloom=0;
+  if(p.impact<1e-7)p.impact=0;
   if(p.seq&&p.idle<=.122){
     // The view and bore move during the interval BETWEEN shots. Don't
     // jump straight to the following bullet while displaying the last one.
@@ -140,7 +164,7 @@ export function updateGun(p,dt){
   }else if(p.seq){
     const decay=Math.exp(-dt*4.55/rec);
     p.rx*=decay;p.ry*=decay;p.phase*=decay;
-    if(p.idle>=rec){p.seq=0;p.phase=0;p.rx=0;p.ry=0;p.bloom=0}
+    if(p.idle>=rec){p.seq=0;p.phase=0;p.rx=0;p.ry=0}
   }
   // Mouse motion is applied immediately and independently of the kick.
   p.camX=.46*p.rx;p.camY=.46*p.ry;
@@ -168,7 +192,7 @@ export function accelerate(p,dx,dz,walking,dt){
   // At full crouch the AK's *vector* speed may reach the accuracy boundary.
   const cap=duckCap?lerp(limit,speedLimit(p),p.duck):limit*(p.pace||1);
   const wish=duckCap?Math.min(cap,walking?limit*.52:limit):cap*(walking?.52:1)*(1-.66*p.duck);
-  const top=wish*(1-.62*clamp(p.tag/.24,0,1));
+  const top=wish*(1-(1-p.tagScale)*clamp(p.tag/.24,0,1));
   const len=hypot(dx,dz);
   if(len>0){dx/=len;dz/=len}
   if(p.ground){
@@ -276,6 +300,7 @@ function resolveNearby(p){
   return angled;
 }
 export function move(p,dx,dz,walk,duck,jump,dt,emit){
+  p.walk=walk;
   p.duck=clamp(p.duck+(duck?1:-1)*dt*6.3,0,1);
   if(jump&&p.ground&&p.jumpWait<=0){
     // Repeated jumps cannot stack an unlimited take-off boost.
@@ -297,7 +322,15 @@ export function move(p,dx,dz,walk,duck,jump,dt,emit){
   }
   const wasAir=!p.ground;
   if(p.y<=floor){
-    if(!p.ground&&p.vy<-80){p.land=.185;emit?.('land',p)}
+    if(!p.ground&&p.vy<-80){
+      p.land=.185;
+      if(p.weapon!=='knife'){
+        const gun=guns[p.weapon];
+        p.impact=Math.min(1,p.impact-p.vy*(p.zoom?.0001:gun.land));
+        p.land=lerp(gun.recover,gun.lowRecover,p.duck);
+      }
+      emit?.('land',p);
+    }
     p.y=floor;p.vy=0;p.ground=true;
   }else p.ground=false;
   constrain(p);
@@ -357,12 +390,12 @@ export function separate(actors,playerOnly=false){
 // https://op.gg/zh-cn/cs2/spray-patterns/ak47
 // +X right, +Y up. Entry 0 is the first shot. Entry 30 is follow-through.
 const climbs=[
-  [0,0],[.08,.25],[0,1.3],[.12,2.9],[.15,4.65],
-  [-.45,6.3],[-.93,7.8],[-1.6,8.9],[-.8,9.7],[1.5,9.55],
-  [2.7,9.75],[2.1,10.3],[2.85,10.35],[4.2,10.05],[4.45,10.2],
-  [2.45,10.45],[1.3,10.8],[.45,11.1],[-.9,11.15],[-2.75,10.65],
-  [-1.8,10.7],[-2,10.8],[-1.6,11.1],[-1.2,11.35],[-2.15,11.2],
-  [-2.5,11.3],[-1.45,11.4],[.35,11.25],[2.75,10.4],[3.65,10.3],
+  [0,0],[.11,.21],[0,1.27],[.15,2.87],[.20,4.62],
+  [-.46,6.27],[-.90,7.76],[-1.61,8.88],[-.80,9.74],[1.49,9.53],
+  [2.71,9.75],[2.08,10.28],[2.85,10.37],[4.22,10.03],[4.46,10.23],
+  [2.47,10.46],[1.30,10.79],[.47,11.12],[-.92,11.15],[-2.77,10.67],
+  [-1.78,10.69],[-1.99,10.81],[-1.61,11.10],[-1.17,11.37],[-2.15,11.22],
+  [-2.50,11.28],[-1.45,11.40],[.36,11.24],[2.74,10.38],[3.65,10.29],
   [3.83,10.42]
 ];
 const loopStart=14,loopLength=climbs.length-loopStart;
@@ -370,17 +403,14 @@ const recoilStep=i=>climbs[i>=climbs.length?i-loopLength:i];
 // Speed at the instant of the shot. Never store movement in the burst penalty.
 export function spread(p){
   const v=speed(p),run=overLimit(v,p)?clamp((v-speedLimit(p))/(topSpeed(p)*.95-speedLimit(p)),0,1):0;
-  const air=p.ground?0:.022+.112*Math.sqrt(Math.abs(p.vy)/302);
-  // At the opposite spawn, a compensated burst still has
-  // several cm of noise. Motion and landing are independent of this cone.
-  if(p.weapon==='awp'){
-    const cone=p.zoom?.00064+.025*p.focus/FOCUS:.075;
-    return cone+.19*run+air+.044*p.land/.185;
-  }
-  if(p.weapon==='usp')return .0031-.0011*p.duck+p.bloom+.079*run*(2-run)+air+.018*p.land/.185;
-  if(p.weapon==='deagle')return .0036-.0012*p.duck+p.bloom+.155*run*(2-run)+air+.024*p.land/.185;
-  const settled=.0028-.00065*p.duck+p.bloom;
-  return settled+.18*run*(2-run)+air+.012*p.land/.185;
+  const gun=guns[p.weapon];
+  if(p.weapon==='knife')return 0;
+  const base=lerp(gun.stand,gun.crouch,p.duck);
+  const floor=p.zoom?lerp(lerp(.002,.0015,p.duck),base,clamp(p.focus/FOCUS,0,1)):base;
+  // The running/walking and vertical-velocity curves are approximations.
+  const motion=gun.move*(p.walk?run:Math.sqrt(Math.sqrt(run)));
+  const jump=p.ground?0:gun.jump+lerp(gun.apex||0,gun.takeoff,Math.min(1,Math.sqrt(Math.abs(p.vy)/JUMP_IMPULSE)));
+  return Math.min(1,floor+motion+jump+p.impact+p.bloom)+gun.spread;
 }
 // Optional training reticle. Project the next shot axis into the camera frame,
 // accounting for view kick, vertical aim, and the horizontal field of view.
@@ -392,10 +422,14 @@ export function sight(p,f){
 }
 export function fire(p,rng,dt=0,testControl=null){
   if(p.weapon==='knife'||p.draw>0||p.mag<=0||p.cool>1e-7||p.reload>0||p.hp<=0)return null;
-  const a=rng()*Math.PI*2,r=rng()*spread(p),b=rng()*Math.PI*2,s=rng()*.0006;
-  const yaw=p.yaw+p.rx+Math.cos(a)*r+Math.cos(b)*s;
-  const pitch=p.pitch+p.ry+Math.sin(a)*r+Math.sin(b)*s;
-  const ray={x:p.x,y:eye(p),z:p.z,dx:Math.sin(yaw)*Math.cos(pitch),dy:Math.sin(pitch),dz:-Math.cos(yaw)*Math.cos(pitch)};
+  const gun=guns[p.weapon];
+  const a=rng()*Math.PI*2,r=rng()*(spread(p)-gun.spread),b=rng()*Math.PI*2,s=rng()*gun.spread;
+  const x=Math.cos(a)*r+Math.cos(b)*s,y=Math.sin(a)*r+Math.sin(b)*s;
+  // Two independent polar errors on the plane perpendicular to the bore.
+  const yaw=p.yaw+p.rx,pitch=p.pitch+p.ry;
+  const sy=Math.sin(yaw),cy=Math.cos(yaw),sp=Math.sin(pitch),cp=Math.cos(pitch);
+  const inv=1/Math.sqrt(1+x*x+y*y),forward=cp-y*sp;
+  const ray={x:p.x,y:eye(p),z:p.z,dx:(sy*forward+cy*x)*inv,dy:(sp+cp*y)*inv,dz:(-cy*forward+sy*x)*inv};
   // A control hit uses the same physical ray but consumes no shot state.
   if(testControl){
     const control=testControl(ray);
@@ -407,9 +441,11 @@ export function fire(p,rng,dt=0,testControl=null){
   if(p.weapon!=='ak'){
     const sniper=p.weapon==='awp',usp=p.weapon==='usp';
     p.startX=p.rx;p.startY=p.ry;
-    p.goalX=p.rx+(sniper?.24:usp?(p.seq%2?-.105:.087):(p.seq%2?-.32:.27))*DEG;
-    p.goalY=p.ry+(sniper?3.35:usp?.94:2.45)*DEG;
-    p.bloom=sniper?0:usp?Math.min(.028,p.bloom+.013):Math.min(.079,p.bloom+.047);
+    // Map the data's impulse to the game's own camera spring.
+    const angle=gun.angle?(rng()*2-1)*gun.angle*DEG:0;
+    const kick=((p.zoom?25:gun.kick)+(gun.variance?(rng()*2-1)*(p.zoom?2:gun.variance):0))*.04*DEG;
+    p.goalX=p.rx+Math.sin(angle)*kick;p.goalY=p.ry+Math.cos(angle)*kick;
+    p.bloom=Math.min(1,p.bloom+gun.fire);
     p.seq++;p.phase=p.seq;p.cool=guns[p.weapon].interval-dt;
     p.idle=0;p.kick=sniper?1.48:usp?.56:1;p.flash=usp?0:.045;
     if(sniper){p.rescope=p.mag?p.zoom:0;setScope(p,0)}
@@ -419,31 +455,22 @@ export function fire(p,rng,dt=0,testControl=null){
   // turn. Keep the accumulated kick, timing and spread between cycles.
   const prev=Math.floor(p.phase),fraction=p.phase-prev;
   const a0=climbs[prev],a1=recoilStep(prev+1),a2=recoilStep(prev+2);
-  // Scale only the pattern and the gun impulse. The view follows the
-  // scaled offset, while mouse angles, spread and recovery remain independent.
+  // Recorded shot centers already include the weapon recoil scale.
   p.startX=p.rx;p.startY=p.ry;
-  p.goalX=p.rx+lerp(a1[0]-a0[0],a2[0]-a1[0],fraction)*DEG*p.recoil;
-  p.goalY=p.ry+lerp(a1[1]-a0[1],a2[1]-a1[1],fraction)*DEG*p.recoil;
+  p.goalX=p.rx+lerp(a1[0]-a0[0],a2[0]-a1[0],fraction)*DEG;
+  p.goalY=p.ry+lerp(a1[1]-a0[1],a2[1]-a1[1],fraction)*DEG;
   p.phase+=1;
   if(p.phase>=climbs.length)p.phase-=loopLength;
   p.seq++;
-  p.bloom=Math.min(.003,p.bloom+.00112);
-  p.cool=.1-dt;p.idle=0;p.kick=p.recoil;p.flash=.042;
+  p.bloom=Math.min(1,p.bloom+gun.fire);
+  p.cool=gun.interval-dt;p.idle=0;p.kick=1;p.flash=.042;
   return ray;
 }
-// Training damage is measured between actor origins. Hitting an extended
-// arm near the breakpoint must not shorten the effective distance.
-export const BOT_NEAR=15;
+// Side never modifies damage. The third argument is retained for callers
+// using the previous (zone, metres, playerShot, weapon) function signature.
 export function damage(zone,d,playerShot=true,weapon='ak'){
-  if(playerShot&&weapon==='awp')return zone==='head'?420:zone==='leg'?85:zone==='gut'?137:111;
-  if(playerShot&&weapon==='usp'){
-    const u=ballistics.usp;
-    return armoredHit(u,downrange(u,u.base,d),zone);
-  }
-  if(playerShot&&weapon==='deagle')return zone==='head'?154:zone==='leg'?37:zone==='gut'?60:d<18?51:44;
-  if(playerShot)return zone==='head'?108:27;
-  if(zone==='head')return 87;
-  return d<=BOT_NEAR?25:20;
+  const w=ballistics[weapon];
+  return d>=w.range*U?0:armoredHit(w,downrange(w,w.base,d),zone);
 }
 // The renderer and ray tests share this articulated pose, including crouch, strafe and jump.
 export function pose(p){
@@ -580,7 +607,7 @@ export function traceBullet(ray,targets,weapon,playerShot=true,openFloor=false){
     if(t>=wall.t||t>=profile.range*U)break;
     const at=point(t,object);
     // Travel each section once. Keep fractional damage until the final
-    // health hit. Unobstructed hits retain the custom training BTK.
+    // health hit. Apply the same armour and range curve on both sides.
     const next=downrange(profile,raw,t-previous);
     if(next<1){
       // Below the damage threshold in free flight. End the trail before
@@ -596,7 +623,7 @@ export function traceBullet(ray,targets,weapon,playerShot=true,openFloor=false){
       if(passes){
         at.penetratedDamage=armoredHit(profile,raw,layer.zone);
         at.coverDepth=coverDepth;
-        at.directDamage=damage(layer.zone,hypot(x-target.x,z-target.z),playerShot,weapon);
+        at.directDamage=damage(layer.zone,t,playerShot,weapon);
         at.lost=Math.max(0,at.directDamage-at.penetratedDamage);
       }
       if(playerShot||target.id===0||target.friend)contacts.push(at);

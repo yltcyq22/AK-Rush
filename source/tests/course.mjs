@@ -104,7 +104,7 @@ function encounter(level,practice){
   const events=[];
   const g=new Match((key,b,target,zone,amount)=>{
     if(key==='shot'&&b.id)events.push([g.clock,b.x,b.z,b.mag,g.player.hp]);
-    if(key==='hit'&&b.id)assert([20,25,87].includes(amount));
+    if(key==='hit'&&b.id)assert(amount>=25&&amount<=111,amount);
   },0);
   g.configure({practice,level,count:3,prep:0,behavior:2});g.reset();
   const p=g.player,b=g.bots[0];
@@ -164,7 +164,7 @@ for(const clean of [false,true]){
   g.input.jump=true;g.step();
   if(clean){
     const think=g.think;g.think=()=>{};g.player.x=g.drill.side*6.35;
-    tick(g,998);g.think=think;
+    tick(g,1125);g.think=think;
     assert(g.player.ground&&!g.player.land&&g.drill.note?.code==='jump');
   }
   loseDuel(g);

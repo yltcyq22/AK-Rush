@@ -39,7 +39,7 @@ export function bindProfiles(ui,defaults,normalize,notice){
   const apply=values=>{
     const best=p.best;
     Object.assign(p,normalize(snapshot(values)),{best});
-    ui.match.configure(p);ui.match.setRecoil(p.recoil);
+    ui.match.configure(p);
     ui.match.nativeRestart=true;ui.match.resetSession();ui.match.reset();
     ui.refresh();
     if(ui.mode==='paused'){

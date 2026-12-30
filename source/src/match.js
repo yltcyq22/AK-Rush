@@ -12,7 +12,7 @@ import {ReplayTape} from './replay.js';
 import {History,contactLead,lostContact,checkPreaim,startPractice,updatePractice,practiceHit,requestTrade,describeDeath,aimError,practiceNames} from './practice.js';
 import {SprayReview,transferRecord} from './training.js';
 import {checkLock,flashOpacity,makeDrill,drillStart,updateDrill,patrols} from './flash.js';
-import {zoomScale,focusStep,setScope,person,STEP,fire,reload,move,brake,updateGun,updateHitFeedback,speed,separate,steady,speedLimit,overLimit,eye,trace,traceBullet,damage,guns,DEFAULT_RECOIL,equip,SLASH} from './physics.js';
+import {zoomScale,focusStep,setScope,person,STEP,fire,reload,move,brake,updateGun,updateHitFeedback,speed,separate,steady,speedLimit,overLimit,eye,trace,traceBullet,damage,guns,equip,SLASH} from './physics.js';
 export const FREEZE_TICKS=Math.round(3/STEP);
 export const difficulties=[
   {name:'热身',delay:.72,pace:1.2,base:.61,slope:.019,burst:2,head:.075,tracking:.29,move:.63},
@@ -44,7 +44,7 @@ function botState(b,i,route,lane,wait,initial,level,rng){
 }
 export class Match {
   constructor(emit=()=>{},seed=Date.now()){
-    this.practice=0;this.tape=new ReplayTape();this.history=new History();this.emit=emit;this.seeds=randomStream(seed);this.behavior=0;this.headOnly=false;this.level=1;this.count=5;this.primary='ak';this.secondary='deagle';this.startPistol=false;this.recoil=DEFAULT_RECOIL;this.resetSession();this.reset();
+    this.practice=0;this.tape=new ReplayTape();this.history=new History();this.emit=emit;this.seeds=randomStream(seed);this.behavior=0;this.headOnly=false;this.level=1;this.count=5;this.primary='ak';this.secondary='deagle';this.startPistol=false;this.resetSession();this.reset();
   }
   configure(options){
     this.noGuide=!!options.noGuide;
@@ -111,18 +111,6 @@ export class Match {
     return this.duel?.pop!=null?Math.max(0,this.clock-this.duel.pop):this.clock;
   }
   get clearTitle(){return this.duelType===1?'残局获胜':this.practice===2?(this.drill?.single?'本侧完成':'往返清点完成'):this.loopFlash?'连续回拉完成':this.burst?'急停连射完成':this.practice===4?(this.flick?.scoped?'开镜命中':'盲狙命中'):this.duel&&!this.duel.real?'识破干扰':this.practice?practiceNames[this.practice]+'完成':this.duel?'背闪击杀':['三','四','五'][this.count-3]+'杀清场'}
-  setRecoil(value){
-    const next=Number.isFinite(value)?clamp(value,.25,1):DEFAULT_RECOIL;
-    this.recoil=next;
-    const p=this.player;
-    if(!p||p.recoil===next)return;
-    if(p.weapon!=='ak'){p.recoil=next;return}
-    // Also rescale a paused burst between rounds of fire, keeping its
-    // interpolation phase, shot number, timing and dispersion unchanged.
-    const ratio=next/p.recoil;
-    for(const k of ['rx','ry','camX','camY','kick','startX','startY','goalX','goalY'])p[k]*=ratio;
-    p.recoil=next;
-  }
   get ranked(){return !this.duelType&&!this.exercise&&this.practice<5&&this.run!==3&&!this.ballMode&&!this.retrying&&!this.loopFlash&&!this.advanced&&this.practice!==2}
   settlePlacement(){
     if(this.practice!==5||this.goal||this.ended||this.freeze)return false;
@@ -144,7 +132,7 @@ export class Match {
     this.tape.reset();this.history.restore(this,this.checkpoint);
     // Restore the fight, but keep any live preferences changed since the
     // snapshot. The setters leave unchanged magazines and timers intact.
-    this.setInfinite(this.infinite);this.setRecoil(this.recoil);
+    this.setInfinite(this.infinite);
     this.preserveWeaponTimers=true;
     this.retrying=true;this.ended=this.win=this.pinned=false;this.after=0;
     this.review=new SprayReview();this.summary=this.death=null;
@@ -225,7 +213,7 @@ export class Match {
     if(this.flashMode)mark=drillStart(this.flashSide,rng,this.central,skip);
     this.startIndex=mark;
     const start=starts[mark];
-    this.player=person(0,'YOU',start.x,start.z,start.yaw,this.primary,this.secondary);this.player.pitch=start.pitch;this.player.recoil=this.recoil;
+    this.player=person(0,'YOU',start.x,start.z,start.yaw,this.primary,this.secondary);this.player.pitch=start.pitch;
     this.player.infinite=!!this.infinite;this.player.hp=health;
     this.lanes=[Infinity,Infinity];this.origin={x:start.x,z:start.z};
     this.peekX=start.x;this.peekZ=start.z;
@@ -492,7 +480,7 @@ export class Match {
       p.hp=Math.min(100,p.hp+12);
       if(!p.infinite&&this.stats.kills%3===0){
         const gun=p.weapon===p.primary?p:p.holster[p.primary];
-        if(gun)gun.reserve=Math.min(3,gun.reserve+1);
+        if(gun)gun.reserve=Math.min(guns[p.primary].spares,gun.reserve+1);
       }
     }
     if(this.run===3&&!this.retrying){
@@ -628,8 +616,9 @@ export class Match {
     if(isUser&&contacts.length)s.hits++;
     for(const hit of contacts){
       const foe=hit.target;
-      const dealt=hit.dealt=this.burst?1:hit.penetratedDamage??damage(hit.zone,dist(p,foe),isUser,p.weapon);
-      foe.hp=Math.max(0,foe.hp-dealt);foe.hurt=1;foe.tag=.24;
+      const dealt=hit.dealt=this.burst?1:hit.penetratedDamage??damage(hit.zone,hit.t,isUser,p.weapon);
+      foe.hp=Math.max(0,foe.hp-dealt);foe.hurt=1;
+      foe.tagScale=guns[p.weapon].tag[foe.tag>0?1:0];foe.tag=.24;
       if(range)this.drill.feedbackLeft=foe.tag;
       if(isUser){
         s.dmg+=dealt;

@@ -86,15 +86,15 @@ console.log('PASS 10.26.2 book B twice, Enter, auto, T, Y, two gaps and mixed mo
 }
 for(const from of [false,true]){
   const g=make({infinite:from});
-  g.setRecoil(.57);g.player.mag=from?30:13;g.think=()=>{};
+  g.player.mag=from?30:13;g.think=()=>{};
   run(g,300);g.lastEnemy=g.bots[0];g.death={reason:'测试'};g.finish(false);
-  assert(g.canRetry);g.setInfinite(!from);g.setRecoil(.4);
+  assert(g.canRetry);g.setInfinite(!from);
   for(let i=0;i<2;i++){
     if(i)g.finish(false);
-    assert(g.rewind());assert.equal(g.player.infinite,!from);assert.equal(g.player.recoil,.4);
+    assert(g.rewind());assert.equal(g.player.infinite,!from);assert(!('recoil' in g.player));
     assert.equal(g.player.mag,30);g.triggerDown();assert.equal(g.player.mag,from?29:30);
   }
-  g.finish(false);g.setInfinite(from);g.setRecoil(.57);assert(g.rewind());
+  g.finish(false);g.setInfinite(from);assert(g.rewind());
   assert.equal(g.player.mag,from?30:13);
   g.stats.kills=2;g.stats.shots=6;g.retrying=false;
   g.configure({prep:0,duelRun:3});g.resetSession();g.reset('manual');

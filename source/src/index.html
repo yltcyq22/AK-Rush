@@ -332,7 +332,13 @@
         </div>
         <p>中心等速让开镜、切倍和退镜时的准星附近位移接近腰射。自定义倍率分别控制两档灵敏度。</p>
       </details>
-      <div class="setrow"><label for="recoil">AK 后坐力</label><div class="slider"><input type="range" id="recoil" min="0.25" max="1" step="0.05" value="0.5"><output id="recoilText" for="recoil">0.50×</output></div></div>
+      <details id="weaponData">
+        <summary>枪械参数<span>CS2 · 双方全甲</span></summary>
+        <table><thead><tr><th>武器</th><th>弹量</th><th>间隔</th><th>换弹</th><th>急停线</th></tr></thead>
+          <tbody id="gunRows"></tbody>
+        </table>
+        <p>双方穿甲戴盔，按距离和部位计算伤害。急停消除移动散布，连续开火的散布仍需恢复。手枪显示「点射恢复」时，上一枪的额外散布还在衰减。</p>
+      </details>
       <label class="setrow ammoMode">无限子弹<span>开火不扣弹，AWP 仍需拉栓</span><input type="checkbox" id="infinite" checked></label>
       <div class="setrow"><label for="volume">音效音量</label><div class="slider"><input id="volume" type="range" min="0" max="1" step=".01"><output id="volText">55%</output></div></div>
       <details id="shotOptions">

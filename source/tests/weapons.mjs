@@ -18,12 +18,12 @@ function setup(){
  tick(g,620);assert.equal(speed(p),250);
  g.weaponKey('KeyQ');assert.equal(p.weapon,'ak');tick(g,500);shot(g);
  assert.equal(p.mag,30);assert(speed(p)<=215);
- tick(g,60);shot(g);assert.equal(p.mag,29);
+ tick(g,500);shot(g);assert.equal(p.mag,29);
  g.input.reload=true;tick(g,120);assert(p.reload>2);
  g.weaponKey('Digit3');assert.equal(p.reload,0);
  assert.equal(p.reserve,3);tick(g,450);shot(g);
  assert(p.slash>0);assert.equal(p.mag,29);
- g.weaponKey('Digit1');tick(g,560);shot(g);
+ g.weaponKey('Digit1');tick(g,1000);shot(g);
  assert.equal(p.mag,28);assert.equal(g.stats.shots,2);
  g.reset();assert.equal(g.player.weapon,'ak');assert.equal(g.player.mag,30);
 }
