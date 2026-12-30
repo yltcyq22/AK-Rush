@@ -35,7 +35,7 @@ export function beginBrake(g,a,p){
 export function scoreBrake(g,shot,hit,attempt){
   if(!attempt?.opposite||!attempt.side||g.practice===2)return;
   const m=g.metrics,dt=shot.offset;
-  const timing=shot.ok&&!shot.recover&&dt!=null&&dt>=0&&dt<=100;
+  const timing=!shot.stopError&&shot.ok&&!shot.recover&&dt!=null&&dt>=0&&dt<=100;
   const ok=timing&&hit;
   for(const label of ['stops',attempt.side,attempt.size,...(attempt.chain?['chain']:[])]){
     bump(m,label);if(timing)bump(m,label+'Ready');if(ok)bump(m,label+'Hit');
@@ -46,7 +46,7 @@ export function scoreBrake(g,shot,hit,attempt){
     }
   }
   if(dt==null)bump(m,'unsettled');
-  else bump(m,dt< -30?'early30':dt<0?'early':dt<=30?'perfect':dt<=100?'ready':'late');
+  else if(!attempt.rejected)bump(m,dt< -30?'early30':dt<0?'early':dt<=30?'perfect':dt<=100?'ready':'late');
   if(timing&&!hit&&!attempt.rejected)bump(m,attempt.centered?'centerMiss':'aimMiss');
   if(!timing&&attempt.centered&&!attempt.rejected)bump(m,'stopMiss');
   const why=dt>100?'出枪偏晚':shot.recover||'尚未停稳';

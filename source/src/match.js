@@ -12,7 +12,7 @@ import {randomStream,angle,wrap,dist,hypot,clamp,canSee,isFree,pathFree,entries,
 import {beginBrake,initRound,sideStep,resolveStop,scoreBrake,intended,trackFlick,flickShot} from './analysis.js';
 import {guardSight,strafeGuard,courseCheckpoint,courseFire,guardDown,courseDamage,reviewCourseDeath} from './course.js';
 import {ReplayTape} from './replay.js';
-import {History,contactLead,lostContact,checkPreaim,startPractice,updatePractice,practiceHit,requestTrade,describeDeath,aimError,practiceNames} from './practice.js';
+import {History,contactLead,lostContact,checkPreaim,startPractice,updatePractice,practiceShot,requestTrade,describeDeath,aimError,practiceNames} from './practice.js';
 import {SprayReview,transferRecord} from './training.js';
 import {checkLock,flashOpacity,makeDrill,drillStart,updateDrill,patrols} from './flash.js';
 import {zoomScale,focusStep,setScope,person,STEP,fire,reload,move,brake,updateGun,updateHitFeedback,speed,separate,steady,speedLimit,overLimit,eye,trace,traceBullet,damage,guns,equip,SLASH} from './physics.js';
@@ -386,8 +386,10 @@ export class Match {
         this.attempt.opposite=false;
         if(this.attempt.early){
           this.attempt.early.opposite=false;
-          if(this.lastBrake===this.attempt.early)this.lastBrake=null;
-          if(this.attempt.scored&&(this.practice!==1||this.attempt.lateral))this.stats.moving--;
+          if(this.practice===1){
+            if(this.attempt.lateral)this.metrics.stops=(this.metrics.stops||0)+1;
+          }else if(this.lastBrake===this.attempt.early)this.lastBrake=null;
+          if(this.attempt.scored&&this.practice!==1)this.stats.moving--;
         }
       }
       else if(!this.attempt||this.attempt.reached)this.attempt={opposite:false,start:this.clock,at:v};
@@ -556,7 +558,7 @@ export class Match {
     // shot may contribute a movement fault to the death review.
     if(isUser&&this.practice===2)courseFire(this);
     const {contacts:all,end,marks}=traceBullet(ray,isUser?this.bots:this.actors.filter(other=>other!==p),p.weapon,isUser,this.practice===5);
-    let contacts=this.headOnly?all.filter(h=>h.zone==='head'):all;
+    const contacts=this.headOnly?all.filter(h=>h.zone==='head'):all;
     const shotTime=this.clock+(afterStep?STEP:0);
     if(isUser)this.tracePath?.mark('shot',p,shotTime);
     if(!this.practice||this.practice===2||this.practice>=6)this.tape.markEvent(this.clock,p,isUser?null:end);
@@ -565,7 +567,6 @@ export class Match {
       const used=this.drill.used;
       this.drill.used=used&&used!==p.weapon?'mixed':p.weapon;
     }
-    if(isUser&&this.practice&&!practiceHit(this,first,ok,recover,contacts.length>0,shotTime,contacts))contacts=[];
     const landed=contacts.length>0;
     if(isUser&&this.flick)flickShot(this,scoped,landed);
     const s=this.stats;
@@ -582,6 +583,8 @@ export class Match {
       const time=shotTime;
       const offset=stop?.reached?Math.round((time-stop.ready)*1000):null;
       this.lastShot={time,offset,aim,recover,remaining,v:speed(p),ok,ground:p.ground,crouched:p.duck===1,opposite:!!stop?.opposite,ms:stop?.elapsed||0,moved:p.moveHeat>0,bullet:p.seq};
+      if(this.practice===1)this.drill.damageUntil=0;
+      if(this.practice)practiceShot(this,this.lastShot,first,contacts);
       const b=this.practice&&this.practice!==2&&this.practice<6?null:intended(this,all,p.yaw+p.rx,p.pitch+p.ry);
       if(b){
         const entry=this.contacts[b.id];
@@ -613,10 +616,11 @@ export class Match {
           }
         }
       }
+      const braking=stop&&!stop.scored&&stop.opposite&&(this.practice!==1||stop.lateral);
       if(stop&&!stop.scored){
         stop.scored=true;
         if(!stop.reached){stop.early=this.lastShot;stop.limit=limit}
-        if(stop.opposite&&(this.practice!==1||stop.lateral)){
+        if(braking){
           // Use the shot axis before random spread. Include solid cover
           // and the head-only rule. Never change the actual bullet.
           if(stop.side){
@@ -625,27 +629,36 @@ export class Match {
             stop.centered=!!center.target&&(!this.headOnly||center.zone==='head');
           }
           s.moving++;
-          if(ok&&offset!=null&&offset>=0&&offset<=100&&!recover)s.braked++;
+          if(ok&&offset!=null&&offset>=0&&offset<=100&&!recover&&!this.lastShot.stopError)s.braked++;
           this.lastBrake=this.lastShot;
           if(stop.reached)scoreBrake(this,this.lastShot,landed,stop);
           else{stop.hit=landed;this.pendingStop=stop}
         }
       }
+      // A release, stationary shot or W/S reversal is a failed drill
+      // attempt. Do not manufacture a direction or count every spray bullet.
+      if(this.practice===1&&!this.lastShot.followUp&&!braking){
+        s.moving++;this.metrics.stops=(this.metrics.stops||0)+1;
+      }
       if(this.practice!==2&&this.practice<5)this.review.add(p,ray,contacts.length>0,contacts[0]?.target.id||0);
       // Two accurate shots may straddle a fresh strafe and brake. Report that
       // first settled shot once even when the AK burst has not reset.
-      if(newStop||first||prior?.ok!==ok||prior?.ground!==p.ground||prior?.recover!==recover)this.emit('accuracy',this.lastShot);
+      if((this.practice===1&&!this.lastShot.followUp)||newStop||first||prior?.ok!==ok||prior?.ground!==p.ground||prior?.recover!==recover)this.emit('accuracy',this.lastShot);
     }
     // Count an accurate shot once even if it hits more than one opponent.
     if(isUser&&contacts.length)s.hits++;
     for(const hit of contacts){
       const foe=hit.target;
-      const dealt=hit.dealt=this.burst?1:hit.penetratedDamage??damage(hit.zone,hit.t,isUser,p.weapon);
+      const dealt=hit.dealt=hit.penetratedDamage??damage(hit.zone,hit.t,isUser,p.weapon);
       foe.hp=Math.max(0,foe.hp-dealt);foe.hurt=1;
       foe.tagScale=guns[p.weapon].tag[foe.tag>0?1:0];foe.tag=.24;
       if(range)this.drill.feedbackLeft=foe.tag;
       if(isUser){
         s.dmg+=dealt;
+        if(this.practice===1){
+          this.drill.damage=dealt;
+          this.drill.damageUntil=shotTime+.72;
+        }
         if(hit.passes){
           s.wallHits++;if(!foe.hp)s.wallKills++;
           this.pierce={coverDepth:hit.coverDepth,lost:hit.lost,dealt,passes:hit.passes};
@@ -680,7 +693,10 @@ export class Match {
       if(target.hp<=0)this.emit('kill',p,target,zone,passes);
     }
     if(isUser&&this.duel?.next&&this.stats.kills)this.nextExit();
-    if(contacts.length&&(isUser?(this.practice===5?this.goal>0&&s.kills>=this.goal:this.duelType!==2&&this.practice!==2&&s.kills>=this.bots.length):this.player.hp<=0))this.finish(isUser);
+    if(contacts.length&&(isUser?(this.practice===5?this.goal>0&&s.kills>=this.goal:this.duelType!==2&&this.practice!==2&&s.kills>=this.bots.length):this.player.hp<=0)){
+      if(this.burst&&this.lastShot.burstHead)this.drill.passed=true;
+      this.finish(isUser&&(this.practice!==1||this.drill.passed));
+    }
     // Resolve the final shot (including collateral kills) before testing
     // exhaustion. A knife is still a valid fallback outside head-only mode.
     if(isUser&&!this.ended&&!p.infinite&&!p.mag&&!p.reserve&&(this.headOnly||this.practice)&&!(this.practice===2&&!this.drill.left&&(this.drill.single||this.drill.leg===-1))){

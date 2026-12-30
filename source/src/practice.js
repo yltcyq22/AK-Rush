@@ -7,7 +7,7 @@ import {eye,move,aimError,STEP,DEG} from './physics.js';
 export const practiceNames=['残局','急停','预瞄','转火','甩狙','站桩定位','架点','防补枪','手撕双架','切割枪线','跟进补枪','听声辨位','自定义布点'];
 export const practiceInfo=[
   '',
-  '用 A 或 D 从箱边横拉，按反方向键急停。在停稳后 100 ms 内用第一枪命中。每次横拉只有一次机会。',
+  '用 A 或 D 从箱边横拉，按反方向键急停。在停稳后 100 ms 内用第一枪命中。命中正常扣血，急停单独评分。',
   '站架、蹲架和原地 AD 随机混排。留意箱缝、贴箱位和角箱。清完去绿圈换边，阵亡后按 B 重练本侧。',
   '四个目标依次出现。击中当前目标后立即转向下一个，尽量在一组扫射内完成。',
   '对手从随机方向横拉，开镜后用 AWP 命中躯干或头部。按 Y 重练同一条路线。',
@@ -41,7 +41,7 @@ export function startPractice(g,rng){
   if(kind===2){startCourse(g,rng);return}
   for(const [i,b] of g.bots.entries()){
     const [u,z]=kind===3?line[i]:kind===4?[far?9.98:4.47,-6.1-rng()*4]:[6.8,-10.9728];
-    Object.assign(b,{x:side*u,z,yaw:Math.PI,hp:kind===4?100:g.burst?3:1,hidden:i>0||kind===4});
+    Object.assign(b,{x:side*u,z,yaw:Math.PI,hp:kind===3?1:100,hidden:i>0||kind===4});
     b.yaw=angle(b,p);
   }
 }
@@ -85,8 +85,38 @@ export function checkPreaim(g){
     q.adjust=Math.max(q.adjust,Math.hypot(wrap(p.yaw-q.entryYaw),p.pitch-q.entryPitch)/DEG);
   }
 }
-export function practiceHit(g,first,ok,recover,hit,time,contacts){
-  const d=g.drill,a=g.attempt;
+// Grade the opening shot independently of the live target. Nothing here
+// filters bullet contacts, changes damage or restores a wounded target.
+function stopFault(g,first,ok,recover,time){
+  const a=g.attempt;
+  if(!a?.opposite)return ok?'未反向急停':'移动开火';
+  if(!a.lateral)return '请用 A/D 横拉并反向急停';
+  if(g.stopSide&&a.side!==(g.stopSide<0?'left':'right'))return g.stopSide<0?'请左拉 · D 急停':'请右拉 · A 急停';
+  if(a.scored)return '重新横拉急停';
+  if(!a.reached||time<a.ready||!ok)return '开火过早';
+  if(recover)return recover;
+  if(!first)return '等待后坐恢复';
+  return time-a.ready>.10000001?'开火过晚':'';
+}
+// The two HUDs share the same window, wording and colors. The neutral
+// speed state must not imply a valid brake just because velocity is low.
+const waiting={label:'待横拉',color:0xb9dcff},failed={label:'急停失败',color:0xff7659};
+const open={label:'可开火',color:0x74e3af},passed={label:'急停成功',color:0x74e3af};
+const late={label:'已超时',color:0xff7659},wrong={label:'重新横拉',color:0xff7659},recoil={label:'后坐恢复',color:0xff7659};
+export function stopIndicator(g,ready){
+  const p=g.player,a=g.attempt,d=g.drill;
+  if(a?.opposite&&!a.scored&&a.reached&&ready){
+    const fault=stopFault(g,p.weapon!=='ak'||!p.seq,true,'',g.clock);
+    return !fault?open:fault==='开火过晚'?late:fault==='等待后坐恢复'?recoil:wrong;
+  }
+  if(d.opener&&g.clock-g.lastShot.time<.89&&(!a||a.scored)){
+    if(d.opener.stopError)return failed;
+    if(ready)return passed;
+  }
+  return ready?waiting:null;
+}
+export function practiceShot(g,shot,first,contacts){
+  const d=g.drill,a=g.attempt,{time,ok,recover}=shot;
   if(g.practice===2){
     for(const {target:b} of contacts){
       const q=b.sample;
@@ -94,29 +124,39 @@ export function practiceHit(g,first,ok,recover,hit,time,contacts){
       q.ms=Math.round((time-q.seen)*1000);
       q.direct=g.stats.shots===q.fireStart&&q.adjust<=.25;
     }
-    return true;
+    return;
   }
-  if(g.practice===1){
-    const wrongSide=g.stopSide&&a?.lateral&&a.side!==(g.stopSide<0?'left':'right');
-    const pass=!wrongSide&&first&&a?.opposite&&a.lateral&&a.reached&&!a.scored&&ok&&!recover&&time-a.ready<=.10000001;
-    if(g.burst){
-      if(pass){d.burstShots=0;d.burstHits=0;g.bots[0].hp=3}
-      if(pass||(!first&&time<=d.burstUntil&&d.burstShots<6)){
-        d.burstShots++;d.burstUntil=time+.13;
-        if(hit&&ok&&!recover)d.burstHits++;
-        if(d.burstShots===6&&d.burstHits<3){d.miss='连射不足三次命中 · 重新横拉';d.until=time+.65}
-        return ok&&!recover;
-      }
-    }
-    if(!pass){
-      d.miss=a?.opposite&&!a.lateral?'请用 A/D 横拉并反向急停':!a?.opposite||a.scored?'重新横拉急停':
-        wrongSide?(g.stopSide<0?'请左拉 · D 急停':'请右拉 · A 急停'):!a.reached?'开火过早':!first?'等待后坐恢复':'开火过晚';
-      if(a?.lateral&&!a.scored&&(wrongSide||a.reached&&!first))a.rejected=d.miss;
-      d.until=g.clock+.52;
-    }
-    return pass;
+  if(g.practice!==1)return;
+  // A follow-up can finish a wounded target. Grade once per strafe, even
+  // when recoil resets between taps. A new reversal gets a fresh grade.
+  const hit=contacts.length>0;
+  const opening=!d.opener||(a?.opposite&&!a.scored)||(first&&(!ok||!d.opener.stopHit||a&&!a.scored));
+  if(opening){
+    shot.stopError=stopFault(g,first,ok,recover,time);
+    shot.stopHit=!shot.stopError&&hit;
+    d.opener=shot;d.passed=!g.burst&&shot.stopHit;
+    d.burstHits=d.burstShots=0;d.burstUntil=-1;
+    d.miss=shot.stopError;d.until=time+.89;
+    g.lastBrake=shot;g.stopFeedback='';
+    if(a?.lateral&&!a.scored&&shot.stopError&&a.reached&&(time-a.ready<=.10000001))a.rejected=shot.stopError;
+  }else{
+    shot.followUp=true;
+    shot.stopError=d.opener.stopError;
+    shot.openingOffset=d.opener.offset;
+    if(shot.stopError)d.until=time+.89;
   }
-  return true;
+  if(!g.burst||shot.stopError||d.passed)return;
+  if(opening||(!first&&time<=d.burstUntil+1e-9&&d.burstShots<6)){
+    d.burstShots++;d.burstUntil=time+.13;
+    if(hit&&ok&&!recover){
+      d.burstHits++;
+      // A qualifying lethal headshot ends the string before three hits.
+      d.passed=d.burstHits>=3;
+      shot.burstHead=contacts[0].zone==='head';
+    }
+    if(d.burstShots<6||d.passed)return;
+  }
+  d.miss='连射不足三次命中 · 重新横拉';d.until=time+.65;
 }
 export function practiceHint(g){
   const d=g.drill;
@@ -129,10 +169,17 @@ export function practiceHint(g){
     return g.freeze||g.clock<4?'背墙  − / +  调整人数'+(g.goal?'':'  ·  Enter 结算'):'';
   }
   if(g.practice===2&&g.noGuide)return '';
+  if(g.practice===1){
+    if(g.clock<d.damageUntil){
+      const progress=g.burst&&d.burstShots&&!d.passed?' · 连射 '+d.burstHits+'/3':'';
+      return '伤害 '+d.damage+' · 剩余 '+g.bots[0].hp+' HP'+progress;
+    }
+    if(g.clock<d.until&&d.miss)return d.miss;
+  }
   if(g.stopFeedback&&g.clock<g.feedbackUntil&&(!d||g.practice===1)&&!(g.burst&&g.clock<=d.burstUntil))return g.stopFeedback;
   if(!d)return g.retrying&&g.freeze?'死亡重练  ·  不计战绩':g.freeze&&g.checkpoint?'B  重练上次死亡':'';
-  if(g.clock<d.until)return d.miss;
-  if(g.burst)return g.clock<=d.burstUntil?'急停连射 · '+d.burstShots+' / 6 发 · 命中 '+d.burstHits+' / 3':'横拉急停 · 六发内连中三枪';
+  if(g.practice===1&&d.passed)return '已达标 · 继续完成击杀';
+  if(g.burst)return g.clock<=d.burstUntil?'急停连射 · '+d.burstShots+' / 6 发 · 命中 '+d.burstHits+' / 3':'急停 · 六发内命中三枪或爆头击杀';
   if(g.practice===1)return (d.side<0?'A 左拉 · D 急停':'D 右拉 · A 急停')+'  /  首发命中';
   if(g.practice===2)return courseHint(g);
   if(g.practice===3)return '连续转火  ·  '+g.stats.kills+' / 4';

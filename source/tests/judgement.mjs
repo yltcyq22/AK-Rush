@@ -37,7 +37,7 @@ for(const stopBurst of [false,true])for(let i=0;i<50;i++){
   g.input.f=1;tick(g,410);g.input.f=-1;
   while(!steady(g.player))g.step();g.input.f=0;
   for(let j=0;j<3&&!g.ended;j++){aim(g);fire(g);tick(g,100)}
-  assert(!g.win&&g.stats.hits===0&&g.stats.braked===0&&!g.metrics.stops);
+  assert(!g.win&&g.stats.hits===1&&g.stats.kills===1&&g.stats.braked===0&&g.metrics.stops===1&&!g.metrics.stopsReady);
 }
 console.log('PASS 100 W/S attempts rejected in single and burst drills');
 const keys=new Set();
@@ -98,7 +98,7 @@ for(let i=0;i<3;i++){
   const g=start(1,5,{stopBurst:true,infinite:false});g.rng=()=>0;
   g.player.mag=3;g.player.reserve=0;g.input.s=g.drill.side;tick(g,520);g.input.s*=-1;
   while(!steady(g.player))g.step();g.input.s=0;
-  for(let k=0;k<3;k++){aim(g);fire(g);tick(g,100)}
+  for(let k=0;k<3;k++){aim(g);if(k<2)g.player.pitch=1;fire(g);tick(g,100)}
   assert(g.win&&g.player.mag===0);
 }
 console.log('PASS 120 rounds exhausted and a last-bullet win');

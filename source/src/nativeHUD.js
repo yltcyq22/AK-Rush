@@ -5,7 +5,7 @@ import {angle,wrap,clamp} from './arena.js';
 import {plotRoute,routeGuide,paintGate} from './course.js';
 import {planLabel} from './plan.js';
 import {replayKeys,coachTip,paintCoach} from './replay.js';
-import {practiceHint} from './practice.js';
+import {practiceHint,stopIndicator} from './practice.js';
 import {flashOpacity,drillHint,paintOrb} from './flash.js';
 import {FEED_LIMIT,gpuLabel,loopScore,resultNotes,resultTitle,roundDelay,turnTip,statRows,modeName,transferNames,shotTip,shotColor,pierceTip,plotReview,reviewText,reviewColor,endNote} from './training.js';
 import {boltProgress,speed,topSpeed,speedLimit,readyToAim,scopeBlur,stanceLabel,sight,guns} from './physics.js';
@@ -31,7 +31,7 @@ export class HUD{
     this.tip='';this.deadMask=0;this.feed=[];this.record=false;this.top='';
   }
   event(g,prefs,type,a,b,c,d,passes,detail){
-    if(type==='accuracy'&&(a.offset!=null||a.recover||a.moved||!a.ok||a.bullet>1)){
+    if(type==='accuracy'&&(a.stopError||a.offset!=null||a.recover||a.moved||!a.ok||a.bullet>1)){
       this.tipAt=g.clock;this.tipColor=shotColor(a);
       this.tip=shotTip(a);
     }
@@ -175,8 +175,9 @@ export class HUD{
   }
   velocity(g,x,h){
     const p=g.player,balls=g.ballMode,v=speed(p),max=topSpeed(p);
-    const state=balls?ballStance(g):stanceLabel(p);
-    const col=balls?(state==='可点击'?good:0xb9dcff):readyToAim(p)?good:bad;
+    const ready=readyToAim(p),drill=g.practice===1?stopIndicator(g,ready):null;
+    const state=balls?ballStance(g):drill?.label||stanceLabel(p);
+    const col=balls?(state==='可点击'?good:0xb9dcff):drill?.color??(ready?good:bad);
     if(balls)this.rect(x-151,h-70,302,43,ink,.95);
     else this.rect(x-74,h-66,148,38,ink,.32);
     this.label(Math.round(v)+' u/s',x-67,h-51,15,white,0,1,!balls);
@@ -411,14 +412,14 @@ export class HUD{
       const r=g.ghostPage?g.ghost:g.flick?.path?{flick:g.flick}:s.review&&g.summary,wall=s.marker&&g.pierce,notes=resultNotes(g);
       const tip=g.ballMode?null:coachTip(g);
       if(tip&&!g.drill?.fault)notes.unshift('下次 · '+tip);
-      const brake=s.coach&&g.lastBrake?.offset!=null;
+      const brake=s.coach&&(g.lastBrake?.offset!=null||!!g.lastBrake?.stopError);
       const height=149+notes.length*24+(r?226:0)+(wall?30:0)+(brake?28:0),top=y-height*.5-20;
       this.rect(x-222,top,444,height,ink,.96);
       this.rect(x-222,top,444,3,g.win?0x50adff:bad);
       this.label(resultTitle(g),x-192,top+34,26,g.win?0x97cdff:white);
       this.label(g.ballMode?ballPoints(g)+' 分':g.run===3&&!g.retrying?(g.priorKills+st.kills)+' 杀':g.scoredSeconds.toFixed(g.practice>=3?3:2)+' s',x+192,top+34,20,white,1);
       this.rect(x-192,top+61,384,1,white,.18);
-      this.label(g.practice===5?placementResult(g):g.ballMode?ballResult(g)[0]:g.loopFlash?loopScore(g):g.drill?.single?'本侧重练 · 不计战绩':g.practice===2?'清点  '+g.drill.rounds.length+'/'+g.drill.total+'       击杀  '+st.kills+'       命中率  '+rate(st.hits,st.shots):'击杀  '+st.kills+(g.duelType===2?'':'/'+g.count)+'      爆头  '+st.hs+'      停稳率  '+rate(st.good,st.first),x,top+83,16,white,.5);
+      this.label(g.practice===1?'击杀  '+st.kills+'       伤害  '+st.dmg+'       急停成功  '+st.braked+'/'+st.moving:g.practice===5?placementResult(g):g.ballMode?ballResult(g)[0]:g.loopFlash?loopScore(g):g.drill?.single?'本侧重练 · 不计战绩':g.practice===2?'清点  '+g.drill.rounds.length+'/'+g.drill.total+'       击杀  '+st.kills+'       命中率  '+rate(st.hits,st.shots):'击杀  '+st.kills+(g.duelType===2?'':'/'+g.count)+'      爆头  '+st.hs+'      停稳率  '+rate(st.good,st.first),x,top+83,16,white,.5);
       if(r){
         const X=x-192,Y=top+110;
         this.rect(X,Y,208,208,0x0b131c);

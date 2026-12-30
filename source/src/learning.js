@@ -35,7 +35,8 @@ export function observation(mode,m){
   if(kind==='wounded'){data.clutches=m.rounds;data.clutched=m.wins}
   const first={scope:'sniper',blind:'sniper',transfer:'transfer',stop:'stop',burst:'stop',
     survival:'survival',custom:'custom',duel:'duel'}[kind];
-  if(first){data[first+'First']=m.first;data[first+'Hit']=m.openHits}
+  if(first==='stop'&&m.stops){data.stopFirst=m.stops;data.stopHit=m.stopsHit||0}
+  else if(first){data[first+'First']=m.first;data[first+'Hit']=m.openHits}
   const row={};
   for(const [,num,den] of dimensions){
     const pair=[data[num]??0,data[den]];

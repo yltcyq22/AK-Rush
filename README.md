@@ -10,9 +10,16 @@
 
 ## 中文完整说明
 
-# AK RUSH · 01 号仓库 · 10.29 版
+# AK RUSH · 01 号仓库 · 10.29.1 版
 
 主界面顶部切换「对枪训练」「专项训练」「背闪训练」和「点球训练」。常规对枪可选 3、4 或 5 名机器人，默认 5 名。敌人使用 AK。主武器可选 AK-47 或 AWP，副武器可选沙鹰或 USP-S。难度有热身、标准、挑战三档。暂停时改选其中一项将开启新回合。最快清场时间按武器、人数、难度、打法和仅爆头开关分别保存。
+
+## 10.29.1 · 急停评分与伤害分开
+
+- 急停首发和急停连射的目标均为 100 HP。子弹按武器、命中部位、距离和穿射衰减正常结算，仍遵循「仅爆头」设置。急停失败时也能打伤和击杀，重新横拉不会给对手回血。
+- 反向急停后 0–100 毫秒内用首发开火，包含第 100 毫秒。绿字表示进入可开火窗口或急停成功。单纯松键滑停、开火过早或过晚、方向不符和后坐未恢复都不会亮绿。普通命中显示伤害和剩余血量。
+- 同一次横拉的连续补枪只评一次急停。首发专项要求合格首发命中，连射专项要求合格起枪后六发内停稳命中三枪，或在这组有效连射中爆头击杀。达标后可继续补枪完成击杀。
+- 结算分别显示击杀、伤害和急停成功次数。急停失败时击杀照记，专项不算通过，不刷新最佳成绩。急停点球、常规对枪和其他模式的规则保持不变。
 
 ## 10.29 · AK Coach
 
@@ -665,15 +672,17 @@ The current version's feel is closer to VALORANT.
 Project-owned code is licensed under [PolyForm Noncommercial License 1.0.0](LICENSE.md). Third-party components have their own licenses; see [Third-party.txt](Third-party.txt).
 
 
-## Warehouse 01 · v10.29
+## Warehouse 01 · v10.29.1
 
-[Download this release](https://github.com/yltcyq22/AK-Rush/releases/tag/v10.29)
+[Download this release](https://github.com/yltcyq22/AK-Rush/releases/tag/v10.29.1)
 
 Open the standalone HTML in a desktop browser, launch the Apple Silicon app on macOS, or extract the entire Windows archive and run `AK Rush.exe`. Choose x64 for Intel or AMD and arm64 for Windows on Arm.
 
 Use WASD to move and the mouse to aim. Left-click to shoot. Press T for a new setup, Y to repeat the same seed, Tab for statistics and Esc to pause.
 
 ### Changes since 10.11.1
+
+- [**10.29.1**](https://github.com/yltcyq22/AK-Rush/releases/tag/v10.29.1) Separate damage and counter-strafe scores
 
 - [**10.29**](https://github.com/yltcyq22/AK-Rush/releases/tag/v10.29) AK Coach
 

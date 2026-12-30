@@ -7,7 +7,7 @@ import {Match} from '../src/match.js';
 import {angle,dist} from '../src/arena.js';
 import {steady,eye} from '../src/physics.js';
 import {roundData} from '../src/analysis.js';
-import {practiceHint} from '../src/practice.js';
+import {shotTip} from '../src/training.js';
 import {beginPlan} from '../src/plan.js';
 import {weaknesses,samples,learn} from '../src/learning.js';
 const mem=new Map();globalThis.localStorage={getItem:k=>mem.get(k),setItem:(k,v)=>mem.set(k,v)};
@@ -21,8 +21,8 @@ for(let dir of [-1,1]) {
  g.input.s=dir;tick(g,930);g.input.s=-dir;tick(g,336);g.input.s=dir;
  while(!steady(g.player))g.step();
  g.input.s=0;hit(g);
- assert(!g.win&&!g.stats.hits&&!g.metrics.stopsHit&&!g.metrics.aimMiss);
- assert.match(practiceHint(g),dir<0?/请左拉/:/请右拉/);
+ assert(!g.win&&g.stats.kills===1&&g.stats.hits===1&&!g.metrics.stopsHit&&!g.metrics.aimMiss&&!g.metrics.stopsReady);
+ assert.match(shotTip(g.lastBrake),dir<0?/请左拉/:/请右拉/);
  const code=encode(g);assert.equal(decode(code).opts.stopSide,dir);
  assert(startExercise(g,{prep:0},{kind:'book',codes:[code]}));g.reset();
  assert.equal(g.stopSide,dir);assert.equal(g.drill.side,dir);assert.equal(encode(g),code);
@@ -36,12 +36,12 @@ for(let dir of [-1,1]) {
  h.input.s=0;hit(h);assert(h.win&&h.metrics.stopsHit);
 }
 for(const burst of [false,true]){
- const g=make({practice:1,stopBurst:burst});const s=g.input.s=g.drill.side;tick(g,390);hit(g);tick(g,130);g.input.s=-s;
+ const g=make({practice:1,stopBurst:burst});const s=g.input.s=g.drill.side;tick(g,390);g.player.pitch=1;g.triggerDown();g.input.shoot=false;tick(g,130);g.input.s=-s;
  while(!steady(g.player))g.step();
  g.input.s=0;hit(g);
- assert.equal(g.stats.hits,0);assert.equal(g.metrics.stopsReady,1);
+ assert.equal(g.stats.hits,1);assert.equal(g.stats.kills,1);assert(!g.win&&!g.metrics.stopsReady);
  assert(!g.metrics.stopsHit&&!g.metrics.centerMiss&&!g.metrics.aimMiss);
- assert.match(practiceHint(g),/等待后坐恢复/);
+ assert.match(shotTip(g.lastBrake),/等待后坐恢复/);
 }
 {
  const g=make({flashMode:true,flashRandom:true,loopFlash:true});

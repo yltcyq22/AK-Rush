@@ -7,7 +7,7 @@ import {replayKeys,paintCoach,coachTip} from './replay.js';
 import {initFront} from './front.js';
 import {bindDiary} from './diary.js';
 import {bindProfiles} from './profiles.js';
-import {practiceNames,practiceInfo,practiceHint} from './practice.js';
+import {practiceNames,practiceInfo,practiceHint,stopIndicator} from './practice.js';
 import {DODGE_ANGLE,paintOrb,flashOpacity,drillHint} from './flash.js';
 import {bindShots} from './shotFiles.js';
 import {clamp,angle,wrap} from './arena.js';
@@ -321,7 +321,7 @@ export class UI{
       put('briefSide','专项训练  /  '+practiceNames[p.practice]);
       put('briefCount',p.practice===10?'2 V 1':p.practice===11?'1 V 1':p.practice>=7?'1 V 2':p.practice===6?'1 V 1':p.practice===2?'往返 '+2*p.preaimCount+' 人':p.practice===5?(p.placementGoal?p.placementGoal+' 杀':'无限')+' · '+p.placementCount+' 人':p.practice===3?'4 目标':'1 目标');
       put('briefTitle',['','反向急停首发','走位与预瞄','连续切换目标','横拉跟枪','站桩定位','架点与预留距离','击杀后防补枪','手撕双架','切割枪线','跟进补枪','听声辨位'][p.practice]);
-      put('drillRule',this.match.burst?'用 A/D 横拉急停，停稳后 100 ms 内开火，前六发内停稳命中三枪。':practiceInfo[p.practice]);
+      put('drillRule',this.match.burst?'用 A/D 横拉急停，停稳后 100 ms 内开火，前六发停稳命中三枪或爆头击杀。命中正常扣血。':practiceInfo[p.practice]);
       if(this.match.burst)put('briefTitle','急停后连续命中');
     }
     for(const [id,attr,key] of [['drills','drill','flashMode'],['triggers','timing','flashRandom'],['halves','half','flashSide']]){
@@ -435,6 +435,7 @@ export class UI{
     for(const [i,a] of [...$('enemies').children].entries())a.classList.toggle('lost',g.bots[i].hp<=0);
     put('rndLabel',seriesLabel(g)||'第 '+String(g.session.rounds+1).padStart(2,'0')+' 回合');
     put('levelLabel',g.practice===5||g.ballMode||g.loopFlash?modeName(g):difficulties[g.level].name+' · '+modeName(g));
+    $('stop').classList.toggle('stopDrill',g.practice===1);
     this.lastSpeed=null;this.hp=-1;this.mag=-1;this.reserve=-1;
     this.routeTime=-1;see('routeCard',g.practice===2&&!g.noGuide);
     $('hud').classList.toggle('balls',!!g.ballMode);
@@ -461,8 +462,8 @@ export class UI{
     const r=m.ghostPage?m.ghost:m.flick?.path?{flick:m.flick}:m.summary,enabled=!!(r&&(r.ghost||r.flick||this.prefs.review));
     see('analysis',enabled);
     const last=m.lastBrake;
-    see('brakeResult',this.prefs.coach&&last?.offset!=null);
-    if(last?.offset!=null){
+    see('brakeResult',this.prefs.coach&&(last?.offset!=null||!!last?.stopError));
+    if(last?.offset!=null||last?.stopError){
       put('brakeResult','末次'+shotTip(last));
       $('brakeResult').style.color='#'+shotColor(last).toString(16);
     }
@@ -490,7 +491,7 @@ export class UI{
       case 'review':this.drawReview(m);break;
       case 'equip':this.feedbackAt=-6;break;
       case 'accuracy':
-        if(a.offset!=null||a.recover||a.moved||!a.ok||a.bullet>1){
+        if(a.stopError||a.offset!=null||a.recover||a.moved||!a.ok||a.bullet>1){
           this.feedbackAt=m.clock;
           put('feedback',shotTip(a));$('feedback').style.color='#'+shotColor(a).toString(16);
         }
@@ -525,7 +526,7 @@ export class UI{
         see('end',true);see('aimPoint',false);this.drawReview(m);
         put('result',resultTitle(m));
         $('result').style.color=a?'#97cdff':'#fff';put('resultTime',m.ballMode?ballPoints(m)+' 分':m.run===3&&!m.retrying?(m.priorKills+s.kills)+' 杀':m.scoredSeconds.toFixed(m.practice>=3?3:2)+' s');
-        $('resultStats').innerHTML=m.practice===5?placementResult(m):m.ballMode?'命中 <b>'+s.hits+'/'+s.shots+'</b> 命中率 <b>'+ratio(s.hits,s.shots)+'</b> 每分钟 <b>'+pace(m)+'</b>':m.loopFlash?loopScore(m):m.drill?.single?'本侧重练 · 不计战绩':m.practice===2?'清点 <b>'+m.drill.rounds.length+'/'+m.drill.total+'</b> 击杀 <b>'+s.kills+'</b> 命中率 <b>'+ratio(s.hits,s.shots)+'</b>':'击杀 <b>'+s.kills+(m.duelType===2?'':'/'+m.count)+'</b> 爆头 <b>'+s.hs+'</b> 停稳率 <b>'+ratio(s.good,s.first)+'</b>';
+        $('resultStats').innerHTML=m.practice===1?'击杀 <b>'+s.kills+'</b> 伤害 <b>'+s.dmg+'</b> 急停成功 <b>'+s.braked+'/'+s.moving+'</b>':m.practice===5?placementResult(m):m.ballMode?'命中 <b>'+s.hits+'/'+s.shots+'</b> 命中率 <b>'+ratio(s.hits,s.shots)+'</b> 每分钟 <b>'+pace(m)+'</b>':m.loopFlash?loopScore(m):m.drill?.single?'本侧重练 · 不计战绩':m.practice===2?'清点 <b>'+m.drill.rounds.length+'/'+m.drill.total+'</b> 击杀 <b>'+s.kills+'</b> 命中率 <b>'+ratio(s.hits,s.shots)+'</b>':'击杀 <b>'+s.kills+(m.duelType===2?'':'/'+m.count)+'</b> 爆头 <b>'+s.hs+'</b> 停稳率 <b>'+ratio(s.good,s.first)+'</b>';
         break;
       }
     }
@@ -558,7 +559,9 @@ export class UI{
   }
   velocity(g,el){
     const p=g.player;
-    const raw=speed(p),v=Math.round(raw),ready=readyToAim(p),state=g.ballMode?ballStance(g):stanceLabel(p);
+    const raw=speed(p),v=Math.round(raw),ready=readyToAim(p);
+    const drill=g.practice===1?stopIndicator(g,ready):null;
+    const state=g.ballMode?ballStance(g):drill?.label||stanceLabel(p);
     const max=topSpeed(p);
     if(v!==this.lastSpeed||state!==this.lastState||max!==this.lastMax){
       if(max!==this.lastMax){
@@ -568,7 +571,7 @@ export class UI{
       this.lastSpeed=v;this.lastState=state;
       text(el.v,v);text(el.speedState,state);
       el.speedBar.style.transform='scaleX('+Math.min(1,raw/max)+')';
-      el.stop.style.setProperty('--speed',g.ballMode?(state==='可点击'?'#86efbc':'#b9dcff'):ready?'var(--good)':'var(--bad)');
+      el.stop.style.setProperty('--speed',g.ballMode?(state==='可点击'?'#86efbc':'#b9dcff'):drill?'#'+drill.color.toString(16):ready?'var(--good)':'var(--bad)');
     }
     el.keyA.classList.toggle('on',g.input.s<0);el.keyD.classList.toggle('on',g.input.s>0);
     if(g.ballMode){

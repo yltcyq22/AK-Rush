@@ -60,8 +60,8 @@ for(const side of [-1,1]){
     const g=start(1,side===1?26:15,{stopBurst:burst}),p=g.player,b=g.bots[0];
     g.input.s=g.drill.side;tick(g,520);g.input.s*=-1;
     while(!steady(p))g.step();g.input.s=0;g.rng=()=>0;
-    for(let i=0;i<3&&!g.ended;i++){p.yaw=angle(p,b)-p.rx;p.pitch=-p.ry;fire(g);tick(g,100)}
-    assert(g.win);assert.equal(g.stats.hits,burst?3:1);
+    for(let i=0;i<4&&!g.ended;i++){p.yaw=angle(p,b)-p.rx;p.pitch=(burst?-.016:0)-p.ry;fire(g);tick(g,100)}
+    assert(g.win);assert.equal(g.stats.hits,burst?4:1);if(burst)assert.equal(g.drill.burstHits,3);
     assert.equal(g.metrics.wideReady,1);assert.equal(g.metrics.perfect,1);
     assert.equal(g.metrics[g.drill.side>0?'rightHit':'leftHit'],1);
     assert.equal(roundData(g).mode,burst?'burst':'stop');assert.equal(roundData(g),null);

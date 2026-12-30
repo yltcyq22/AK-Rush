@@ -96,6 +96,14 @@ export function turnTip(p){
 }
 const turnLeg=angle=>(angle<0?'左 ':'右 ')+Math.round(Math.abs(angle)/DEG)+'°';
 export function shotTip(a){
+  if(a.stopError){
+    const dt=a.followUp?a.openingOffset:a.offset;
+    const why=a.stopError==='开火过晚'&&dt>100?'停稳后 '+dt+' ms':
+      a.stopError==='开火过早'&&dt<0?'提前 '+(-dt)+' ms':a.stopError;
+    return '急停失败 · '+why;
+  }
+  if(a.stopHit!=null)return '急停成功 · '+a.offset+' ms · '+(a.stopHit?'首发命中':'首发未中');
+  if(a.followUp&&a.ok&&!a.recover)return '补枪 · '+Math.round(a.v)+' u/s';
   if(!a.ground)return '空中开火';
   if(a.recover)return a.recover+' · '+a.remaining+' ms';
   const suffix=' · '+(a.bullet>1?'第 '+a.bullet+' 发':Math.round(a.v)+' u/s');
@@ -105,7 +113,7 @@ export function shotTip(a){
   }
   return (!a.ok?'移动开火':a.crouched?'蹲姿稳定':'已停稳')+suffix;
 }
-export const shotColor=a=>!a.ok||a.recover?0xff7659:a.opposite&&a.offset>100?0xffbe40:0x74e3af;
+export const shotColor=a=>a.stopError||!a.ok||a.recover?0xff7659:a.followUp?0xa6d4ff:a.opposite&&a.offset>100?0xffbe40:0x74e3af;
 export function pierceTip(hit){
   if(!hit?.passes)return '';
   const path=hit.coverDepth>0?(hit.coverDepth*100).toFixed(1)+' cm':'穿人';
@@ -294,6 +302,11 @@ export function loopScore(g){
 }
 import {courseReview} from './course.js';
 export function resultTitle(g){
+  if(g.practice===1&&g.stats.kills){
+    if(g.drill.opener?.stopError)return '已击杀 · 急停失败';
+    if(!g.win)return g.burst?'已击杀 · 连射未达标':'已击杀 · 首发未中';
+    return g.burst?'已击杀 · 连射达标':'已击杀 · 急停成功';
+  }
   if(g.exercise?.kind==='mixed')return mixedTitle(g)+(g.win?' · 完成':' · 复盘');
   if(g.exercise?.done)return '错题全部通过';
   if(g.duelType===2)return '极限生存  ·  '+g.stats.kills+' 杀';
