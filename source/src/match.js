@@ -7,7 +7,7 @@ import {ballIndex,ballOptions,startBalls,shootBall,stepBalls} from './balls.js';
 import {nextBlock} from './plan.js';
 import {randomStream,angle,wrap,dist,hypot,clamp,canSee,isFree,pathFree,entries,searchSpots,findPath,spawn,starts,opponents,MAX,R,U,FIRST_EDGE,FIRST_FACE,OUTER} from './arena.js';
 import {beginBrake,initRound,sideStep,resolveStop,scoreBrake,intended,trackFlick,flickShot} from './analysis.js';
-import {guardSight,strafeGuard,courseFire,guardDown,courseDamage,reviewCourseDeath} from './course.js';
+import {guardSight,strafeGuard,courseCheckpoint,courseFire,guardDown,courseDamage,reviewCourseDeath} from './course.js';
 import {ReplayTape} from './replay.js';
 import {History,contactLead,lostContact,checkPreaim,startPractice,updatePractice,practiceHit,requestTrade,describeDeath,aimError,practiceNames} from './practice.js';
 import {SprayReview,transferRecord} from './training.js';
@@ -121,13 +121,15 @@ export class Match {
     this.finish(true);return true;
   }
   get prepTicks(){return (this.prep??3)*1000}
-  get canRetrySegment(){return !!(this.practice===2&&this.ended&&(!this.win||this.drill?.single))}
+  get canRetrySegment(){
+    return this.practice===2&&(this.ended?(!this.win||!!this.drill?.single):!!(this.freeze&&this.previousRound?.course));
+  }
   get canRetry(){return this.canRetrySegment||!!this.checkpoint&&(this.ended||this.freeze>0)}
   rewind(){
     if(!this.canRetry)return false;
     if(this.canRetrySegment){
-      const {leg,spots,home}=this.drill;
-      this.segment={leg,spots,home};this.reset(true);return true;
+      this.segment=this.ended?courseCheckpoint(this):this.previousRound.course;
+      this.reset(true);return true;
     }
     this.tape.reset();this.history.restore(this,this.checkpoint);
     // Restore the fight, but keep any live preferences changed since the
@@ -148,6 +150,11 @@ export class Match {
     this.session={...makeStats(),bestWave:0,bestRun:0,rounds:0,wins:0,streak:0,top:0,best:Infinity};
   }
   reset(repeat=false){
+    // Save a failed leg before clearing the old roster. The previous
+    // round is accessible only during automatic preparation, never across
+    // book questions, plan blocks or manual rerolls.
+    const course=repeat==='auto'&&this.ended&&this.canRetrySegment&&this.exercise?.kind!=='book'
+      ?courseCheckpoint(this):null;
     advanceExercise(this,repeat);
     if(this.plan&&this.plan.left<=0&&!this.segment&&(repeat!==true||this.plan.done)){
       nextBlock(this);repeat=false;
@@ -183,7 +190,7 @@ export class Match {
     this.preserveWeaponTimers=false;
     this.field=this.ally=null;initRound(this);this.lastLead=null;this.tape.reset();this.history.start();this.retrying=false;this.drill=null;this.guards=null;
     const replay=this.freeze>0&&repeat===true&&this.previousRound;
-    this.previousRound=repeat==='auto'?{seed:this.roundSeed,central:this.central,skip:this.skipStart,side:previousSide}:null;
+    this.previousRound=repeat==='auto'?{seed:this.roundSeed,central:this.central,skip:this.skipStart,side:previousSide,course}:null;
     if(replay){
       this.roundSeed=replay.seed;this.central=replay.central;this.skipStart=replay.skip;this.sideOverride=replay.side;
     }else if(repeat!==true||this.roundSeed==null){

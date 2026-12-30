@@ -140,31 +140,54 @@ function postGuard(g,q,side,leg,i){
 export function strafeGuard(g,b,visible){
   const s=b.strafe,v=b.vx;
   const fireSoon=visible&&!b.reload&&(b.ai.shots>0||b.ai.ready-g.clock<.125);
-  const blocked=Math.abs(g.player.z-b.z)<2*R+.06&&
-    Math.abs(g.player.x-b.x)<2*R+.06&&(g.player.x-b.x)*s.dir>0;
-  const left=s.dir>0?s.hi-b.x:b.x-s.lo;
+  // Clip the current sweep to the player's circular hull. Start braking
+  // before contact, then reverse. Never move the anchor or push a player
+  // who is standing still. The full interval reopens as they move away.
+  let lo=s.lo,hi=s.hi;
+  const p=g.player,dz=p.z-b.z;
+  if(Math.abs(dz)<2*R&&Math.abs(p.y-b.y)<=1.5){
+    const dx=Math.sqrt(4*R*R-dz*dz)+1e-7;
+    if(p.x>b.x)hi=Math.max(b.x,Math.min(hi,p.x-dx));
+    else lo=Math.min(b.x,Math.max(lo,p.x+dx));
+  }
+  // A blocked sliver is too short to take a step. Don't reroll the
+  // reaction rhythm or jitter between both endpoints while pinned.
+  if(hi-lo<.02){
+    b.vx=0;
+    move(b,0,0,false,false,false,STEP,g.movementEvent);
+    return;
+  }
+  const left=s.dir>0?hi-b.x:b.x-lo;
   const braking=v*s.dir>0&&left<=U*v*v/(2*1450);
   let dx=s.dir;
-  if(s.rest>0||fireSoon||blocked||braking){
+  if(s.rest>0||fireSoon||braking){
     if(s.rest>0)s.rest--;
     dx=Math.abs(v)>2?-Math.sign(v):0;
   }
   b.pace=(.64+.13*g.level)*s.pace;
   move(b,dx,0,false,false,false,STEP,g.movementEvent);
-  if((s.dir>0?b.x>=s.hi:b.x<=s.lo)||(braking&&Math.abs(b.vx)<3)){
-    b.x=clamp(b.x,s.lo,s.hi);
+  if((s.dir>0?b.x>=hi:b.x<=lo)||(braking&&Math.abs(b.vx)<3)){
+    b.x=clamp(b.x,lo,hi);
     b.vx=0;s.dir*=-1;
     s.rest=Math.round((60+s.rng()*190)*(1.12-g.level*.19));
     s.pace=.79+.21*s.rng();
   }
+}
+// The return leg inherits the random draws already consumed on the
+// outbound leg. B must start from the actual handover, even on repeat B.
+const courseStreams=['rng','aiRandom','botRandom','peekRandom'];
+export function courseCheckpoint(g){
+  const {leg,spots,home,entryStreams}=g.drill;
+  return {leg,spots,home,entryStreams};
 }
 export function startCourse(g,rng){
   const d=g.drill,p=g.player;
   d.home=d.side;d.rounds=[];d.path=[];d.total=2*g.count;
 
   let leg=1;
-  if(g.segment){
-    const saved=g.segment;g.segment=null;g.retrying=d.single=true;
+  const saved=g.segment;
+  if(saved){
+    g.segment=null;g.retrying=d.single=true;
     d.home=saved.home;d.spots=saved.spots;leg=saved.leg;d.total=g.count;
   }else{
     const classic=!!g.exercise?.current?.opts?.classicCourse;
@@ -178,10 +201,15 @@ export function startCourse(g,rng){
     const start=l===1?0:g.count,side=d.home*l;
     return d.spots.slice(start,start+g.count).map((q,i)=>postGuard(g,q,side,l,i));
   });
-  enter(g,leg);
+  enter(g,leg,saved?.entryStreams);
 }
-function enter(g,leg){
+function enter(g,leg,restore){
   const d=g.drill,p=g.player;
+  d.entryStreams={};
+  for(const key of courseStreams){
+    if(restore?.[key]!=null)g[key]=randomStream(restore[key]);
+    d.entryStreams[key]=g[key].state?.();
+  }
   d.side=d.home*leg;d.leg=leg;p.half=d.side;
   g.bots=g.guards[leg===1?0:1];g.actors=[p,...g.bots];
   Object.assign(d,{exit:mark(d.side,leg,6.35,-endZ),turn:false,left:g.count,
@@ -285,6 +313,8 @@ export function routeGuide(g){
 export function courseHint(g){
   const d=g.drill;
   if(g.noGuide)return '';
+  if(g.freeze&&g.previousRound?.course)return 'B 重练上局'+legName(g.previousRound.course)+'  ·  Y 重练整组';
+  if(g.freeze&&d.single)return legName(d)+'重练  ·  不计战绩';
   if(d.turn)return '沿对面出生区换边 · 走到绿圈后转身';
   if(!d.left)return '本侧已清 · 前往绿圈';
   const start=d.zone===0&&Math.abs(g.player.x)<3.5;
