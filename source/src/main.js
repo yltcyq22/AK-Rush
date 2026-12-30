@@ -4,7 +4,7 @@ import {bindLab} from './lab.js';
 import {startExercise} from './scenarios.js';
 import {weaknesses,smartPlan,samples,priorities} from './learning.js';
 import {beginPlan,schedule,describePlan,recommend,weakLabel} from './plan.js';
-import {recent,saveRound} from './diary.js';
+import {recent,saveRound,lastPlan} from './diary.js';
 import {roundData} from './analysis.js';
 import {FrameMeter,InputMeter,mergeBest} from './training.js';
 const meter=new FrameMeter(),timing=new InputMeter();
@@ -411,20 +411,36 @@ function frame(time){
 }
 function bindPlans(){
   const panel=$('plans'),check=$('adaptive');
-  let weak,smart=false,ranked=[];
+  let weak,smart=false,ranked=[],summary,recap=false;
   const show=on=>{
     panel.hidden=!on;$('front').inert=on;
     if(!on){$('openPlan').focus();return}
+    summary=lastPlan();recap=false;$('lastPlan').hidden=!summary;
     const rows=recent();weak=recommend(rows);ranked=priorities(weaknesses());smart=ranked.length>0;
     check.disabled=!weak;check.checked=!!weak;
     $('weakDesc').textContent='最近 '+rows.length+' / 20 局 · '+weakLabel(weak);
     draw();$('closePlan').focus();
   };
   function draw(){
-    $('advice').hidden=!smart;check.closest('label').hidden=smart;
-    for(const id of ['regularPlan','smartPlan']){
-      const on=(id==='smartPlan')===smart;
+    $('advice').hidden=recap||!smart;check.closest('label').hidden=recap||smart;
+    $('sessions').hidden=$('sessionHelp').hidden=recap;
+    $('planRecap').hidden=!recap;
+    for(const id of ['regularPlan','smartPlan','lastPlan']){
+      const on=id===(recap?'lastPlan':smart?'smartPlan':'regularPlan');
       $(id).classList.toggle('on',on);$(id).setAttribute('aria-pressed',String(on));
+    }
+    if(recap){
+      const {day,minutes,rounds,wins,rows}=summary;
+      $('planTotals').textContent=day+'  ·  '+minutes+' 分钟计划  ·  '+rounds+' 局 '+wins+' 胜';
+      $('planRows').replaceChildren(...rows.map(row=>{
+        const li=document.createElement('li');
+        const title=document.createElement('strong'),metric=document.createElement('span'),bar=document.createElement('div');
+        title.textContent=row.title+'  '+row.minutes+'′  ·  '+row.rounds+' 局';
+        metric.textContent=row.metric+'  '+(row.total?row.hit+' / '+row.total:row.rounds?'暂无样本':'未结算');
+        bar.style.setProperty('--rate',(row.total?100*row.hit/row.total:0)+'%');
+        li.append(title,metric,bar);return li;
+      }));
+      return;
     }
     if(smart){
       const title=ranked.length?'最近 '+samples().length+' 局 · 成功次数 / 尝试次数':'先测基础';
@@ -438,8 +454,13 @@ function bindPlans(){
       return b;
     }));
   }
-  $('regularPlan').onclick=()=>{smart=false;draw()};
-  $('smartPlan').onclick=()=>{smart=true;draw()};
+  $('regularPlan').onclick=()=>{recap=false;smart=false;draw()};
+  $('smartPlan').onclick=()=>{recap=false;smart=true;draw()};
+  $('lastPlan').onclick=()=>{recap=!!summary;draw()};
+  $('repeatPlan').onclick=()=>{
+    if(!recap||!summary)return;
+    show(false);requestControl(false,false,{slots:summary.slots});
+  };
   $('openPlan').onclick=()=>show(true);$('closePlan').onclick=()=>show(false);
   panel.onclick=e=>{if(e.target===panel)show(false)};check.onchange=draw;
 }

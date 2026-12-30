@@ -10,9 +10,16 @@
 
 ## 中文完整说明
 
-# AK RUSH · 01 号仓库 · 10.26.2 版
+# AK RUSH · 01 号仓库 · 10.26.3 版
 
 主界面顶部切换「对枪训练」「专项训练」「背闪训练」和「点球训练」。常规对枪可选 3、4 或 5 名机器人，默认 5 名。敌人使用 AK。主武器可选 AK-47 或 AWP，副武器固定为沙鹰。难度有热身、标准、挑战三档。暂停时改选其中一项将开启新回合。最快清场时间按武器、人数、难度、打法和仅爆头开关分别保存。
+
+## 10.26.3 计划小结和训练判定
+
+- 完成常规计划或智能训练后，在主界面打开「训练计划 → 上次小结」。可查看分段局数、目标达成次数和尝试次数。点「再练这套计划」按相同的项目、顺序、方向和时长重新开始，使用当前设置和新一局的随机场景。
+- 本机只保留最近一次完成的计划小结。中途退出不覆盖，B 重练不计入局数。跳过结算的分段标为「未结算」，没有可统计的出手机会时显示「暂无样本」。
+- 智能训练指定左拉或右拉时，反向出枪会提示正确方向，挑战码和错题本保留方向。普通急停仍可左右任选。后坐力尚未恢复时，未通过判定的子弹不再显示「停稳命中」或计作瞄偏。
+- 连续回拉时，成功躲闪后未在 1.2 秒内回正会列入智能训练的「限时回正」统计。未躲开的闪光只计入闪光回避。近点和远点计划在实战与复盘中分别显示对应的首枪目标。
 
 ## 10.26.2 训练计时、死亡重练和复盘修复
 
@@ -564,15 +571,17 @@ The current version's feel is closer to VALORANT.
 Project-owned code is licensed under [PolyForm Noncommercial License 1.0.0](LICENSE.md). Third-party components have their own licenses; see [Third-party.txt](Third-party.txt).
 
 
-## Warehouse 01 · v10.26.2
+## Warehouse 01 · v10.26.3
 
-[Download this release](https://github.com/yltcyq22/AK-Rush/releases/tag/v10.26.2)
+[Download this release](https://github.com/yltcyq22/AK-Rush/releases/tag/v10.26.3)
 
 Open the standalone HTML in a desktop browser, launch the Apple Silicon app on macOS, or extract the entire Windows archive and run `AK Rush.exe`. Choose x64 for Intel or AMD and arm64 for Windows on Arm.
 
 Use WASD to move and the mouse to aim. Left-click to shoot. Press T for a new setup, Y to repeat the same seed, Tab for statistics and Esc to pause.
 
 ### Changes since 10.11.1
+
+- [**10.26.3**](https://github.com/yltcyq22/AK-Rush/releases/tag/v10.26.3) Plan summaries and scoring
 
 - [**10.26.2**](https://github.com/yltcyq22/AK-Rush/releases/tag/v10.26.2) Adds randomized pre-aim routes, endless runs, stationary targets, double peeks, low-health and survival drills, angle isolation, trading, sound cues, smart plans, daily challenges and spaced retries. Fixes the plan clock, replay resume and angle-isolation feedback.
 

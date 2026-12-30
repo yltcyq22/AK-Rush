@@ -1,3 +1,4 @@
+import {rangeTitle} from './plan.js';
 import {placementPace,progress} from './placement.js';
 import {autoAdvance} from './series.js';
 import {drawFlick,flickText,stopNotes} from './analysis.js';
@@ -40,7 +41,7 @@ export function mergeBest(best,index,value){
   best[index]=value;
   return true;
 }
-export const modeName=g=>g.duelType===1?'残血残局':g.duelType===2?'极限生存':g.ballMode?ballLabel(g):g.loopFlash?'连续回拉':g.drill?.single?'本侧重练':(g.retrying?'死亡重练':g.burst?'急停连射':g.advanced?'进阶背闪':g.practice?practiceNames[g.practice]+'训练':g.flashMode?(g.flashSide>0?'背闪 · 右区':'背闪 · 左区'):styles[g.behavior])+(g.headOnly?' · 仅爆头':'');
+export const modeName=g=>g.duelType===1?'残血残局':g.duelType===2?'极限生存':g.ballMode?ballLabel(g):g.loopFlash?'连续回拉':g.drill?.single?'本侧重练':(g.retrying?'死亡重练':g.burst?'急停连射':g.advanced?'进阶背闪':g.practice?(g.practice===12?rangeTitle(g):practiceNames[g.practice])+'训练':g.flashMode?(g.flashSide>0?'背闪 · 右区':'背闪 · 左区'):styles[g.behavior])+(g.headOnly?' · 仅爆头':'');
 const rate=(a,n)=>n?Math.round(100*a/n)+'%':'—';
 export const gpuLabel=ms=>'GPU '+(Number.isFinite(ms)&&ms>0?ms.toFixed(2)+' ms':'—');
 export function statRows(g){
@@ -290,7 +291,7 @@ export function resultTitle(g){
   if(g.exercise?.done)return '错题全部通过';
   if(g.duelType===2)return '极限生存  ·  '+g.stats.kills+' 杀';
   if(g.duelType===1)return g.win?'残局获胜':'残局复盘';
-  if(g.practice>=6)return practiceNames[g.practice]+(g.win?'完成':'复盘');
+  if(g.practice>=6)return (g.practice===12?rangeTitle(g):practiceNames[g.practice])+(g.win?'完成':'复盘');
   if(g.practice===5&&g.win)return g.goal?'定位挑战完成':'站桩定位结算';
   if(g.run===3&&!g.retrying){
     if(g.ballMode)return '无限点球结算';

@@ -1,3 +1,4 @@
+import {rangeTitle} from './plan.js';
 import {angle,canSee,dist,searchSpots,isFree,R} from './arena.js';
 import {person,STEP,move,speed,brake,updateGun,fire,traceBullet,eye} from './physics.js';
 import {guardSight} from './course.js';
@@ -139,7 +140,7 @@ export function tacticHint(g){
   if(g.practice===10)return d.early?'出角过早  ·  Y 重练':!g.ally.hp?'队友倒地  ·  立即补枪':d.allyAt==null?'等蓝方先出角':'跟进  ·  协同击杀';
   if(g.practice===11)return '听脚步  ·  预架出角方向';
   if(d.blocked)return '让开出场位置';
-  return '自定义布点  ·  剩余 '+(g.count-g.stats.kills)+' 人';
+  return rangeTitle(g)+'  ·  剩余 '+(g.count-g.stats.kills)+' 人';
 }
 export function tacticNotes(g){
   const d=g.drill,ms=v=>Math.round(v*1000)+' ms',lines=[];
@@ -152,7 +153,7 @@ export function tacticNotes(g){
     lines.push(d.early?'等待队友先接敌':d.join==null?'先跟进到队友的枪线':d.tradeMS!=null?'队友倒地至补枪 '+d.tradeMS+' ms':d.allyDown!=null?'队友倒地  ·  未补枪':d.firstKill!=null&&!d.early?'协同击杀':'让蓝方先接敌，再跟进');
   }
   if(g.practice===11)lines.push(d.where+'侧  ·  '+['跑动','急停再拉','静步出角','假回头'][d.cue.style]+'  ·  '+(d.predicted==null?'未出角':d.predicted?'预架方向正确':'未预架对应方向'));
-  if(g.practice===12)lines.push('自定义布点  ·  清除 '+g.stats.kills+' / '+g.count);
+  if(g.practice===12)lines.push(rangeTitle(g)+'  ·  清除 '+g.stats.kills+' / '+g.count);
   if(g.death)lines.push(g.death.enemy+'  ·  '+g.death.reason);
   return lines;
 }

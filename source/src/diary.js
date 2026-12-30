@@ -51,6 +51,11 @@ export function actions({m,mode}){
   if(mode==='duel')row.duel=[m.openHits||0,m.first||0];
   return row;
 }
+import {planRecap} from './plan.js';
+const lastPlanKey='akRush.lastPlan.v1';
+export function lastPlan(){
+  try{return planRecap(JSON.parse(localStorage.getItem(lastPlanKey)))}catch{return null}
+}
 let failed=false;
 export function saveRound(record,now=new Date()){
   if(!record||!drills.has(record.mode))return;
@@ -59,6 +64,10 @@ export function saveRound(record,now=new Date()){
     add(data[record.mode]??={},record.m);
     localStorage.setItem(key,JSON.stringify(data));
     remember(record);learn(record);
+    if(record.planSummary){
+      const summary={...record.planSummary,day:day(now)};
+      if(planRecap(summary))localStorage.setItem(lastPlanKey,JSON.stringify(summary));
+    }
     // Ball drills must never evict a combat sample from the recent 20.
     if(!['placement','hold','antiTrade','double','wounded','survival','slice','support','sound','custom'].includes(record.mode)&&Object.hasOwn(modes,record.mode))localStorage.setItem(recentKey,JSON.stringify([...recent().slice(-19),actions(record)]));
     return true;

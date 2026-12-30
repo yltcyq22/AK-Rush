@@ -42,10 +42,10 @@ export function scoreBrake(g,shot,hit,attempt){
   }
   if(dt==null)bump(m,'unsettled');
   else bump(m,dt< -30?'early30':dt<0?'early':dt<=30?'perfect':dt<=100?'ready':'late');
-  if(timing&&!hit)bump(m,attempt.centered?'centerMiss':'aimMiss');
-  if(!timing&&attempt.centered)bump(m,'stopMiss');
+  if(timing&&!hit&&!attempt.rejected)bump(m,attempt.centered?'centerMiss':'aimMiss');
+  if(!timing&&attempt.centered&&!attempt.rejected)bump(m,'stopMiss');
   const why=dt>100?'出枪偏晚':shot.recover||'尚未停稳';
-  const msg=ok?'停稳命中':timing?(attempt.centered?'已瞄准 · 未命中':'停稳 · 瞄偏'):(attempt.centered?'已瞄准 · ':'')+why;
+  const msg=attempt.rejected||(ok?'停稳命中':timing?(attempt.centered?'已瞄准 · 未命中':'停稳 · 瞄偏'):(attempt.centered?'已瞄准 · ':'')+why);
   g.stopFeedback=(attempt.side==='left'?'左拉':'右拉')+' · '+(attempt.chain?'连续 AD':attempt.size==='wide'?'大身位':'小身位')+' · '+msg;
   g.feedbackUntil=g.clock+.9;
 }
@@ -159,13 +159,19 @@ export function stopNotes(g){
     '提前 '+((m.early||0)+(m.early30||0))+'  /  窗口内 '+((m.ready||0)+(m.perfect||0))+'  /  偏晚 '+(m.late||0));
   return lines;
 }
+import {collectPlan} from './plan.js';
 import {encode,daily} from './scenarios.js';
 // Only aggregate counters and the reproducible scenario leave the match.
 function report(g,mode,m){
+  const record={mode,m};
+  if(g.plan){
+    const summary=collectPlan(g.plan,m);
+    if(summary)record.planSummary=summary;
+  }
   const code=encode(g);
-  if(!code)return {mode,m};
+  if(!code)return record;
   const day=g.exercise?.kind==='daily'?daily():null;
-  return {mode,m,scenario:{code,ms:Math.round(g.clock*1000),daily:day?.code===code?day.day:null,filler:g.exercise?.filler}};
+  return {...record,scenario:{code,ms:Math.round(g.clock*1000),daily:day?.code===code?day.day:null,filler:g.exercise?.filler}};
 }
 export function roundData(g){
   if(g.run===3||g.retrying||g.archived)return null;

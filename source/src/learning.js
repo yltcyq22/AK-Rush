@@ -4,7 +4,7 @@ const dimensions=[
   ['左拉急停','leftReady','left','stop',-1],['右拉急停','rightReady','right','stop',1],
   ['近点首枪','nearHits','near','near'],['远点首枪','farHits','far','far'],
   ['初见头线','height3','heights','preaim'],['水平甩枪','onAim','aimTurns','transfer'],
-  ['闪光回避','dodges','flashes','flash'],['背闪回正','accurate','graded','return'],
+  ['闪光回避','dodges','flashes','flash'],['背闪回正','accurate','graded','return'],['限时回正','loopDone','returnChances','return'],
   ['转火首枪','switchHits','switchShots','double'],['首杀后回掩体','tradeCovered','tradeFirst','antiTrade'],
   ['逐条清线','isolated','slices','slice'],['跟进补枪','assists','supports','support'],
   ['脚步预判','predictions','cues','sound'],['预瞄走位','walkPass','course','preaim'],
@@ -22,6 +22,7 @@ export function samples(){
 export function learn({mode,m}){
   if(!m.rounds||mode==='placement'||m.ballRounds)return;
   const data={...m,heights:m.preSeen,walkPass:m.course&&!m.walkFail?1:0};
+  if(mode==='return')data.returnChances=m.dodges;
   if(mode==='hold'){data.held=m.duelOpen;data.heldHit=m.duelOpenHits}
   if(mode==='wounded'){data.clutches=1;data.clutched=m.wins}
   if(mode==='scope'||mode==='blind'){data.sniper=m.first;data.sniperHit=m.openHits}

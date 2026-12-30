@@ -22,7 +22,9 @@ function check(s){let k=13;for(const c of s)k=(k*31+c.charCodeAt(0))%1296;return
 export function encode(g){
   if(g.ballMode||g.practice===5||g.loopFlash||g.run===3||g.retrying)return '';
   const p=g.practice||0;
-  const values=[p,g.duelType||0,g.level??1,p===2?g.count-4:!p&&!g.duelType&&!g.flashMode?g.count-3:0,g.behavior||0,
+  // The bot count field is unused in stop drills. Zero keeps free R1 drills unrestricted.
+  const stopDir=g.stopSide===-1?1:g.stopSide===1?2:0;
+  const values=[p,g.duelType||0,g.level??1,p===2?g.count-4:p===1?stopDir:!p&&!g.duelType&&!g.flashMode?g.count-3:0,g.behavior||0,
     (g.sideOverride||0)+1,(g.skipStart??-1)+1,+!!g.central,+(g.primary==='awp'),+!!g.headOnly,+!!g.infinite,
     +!!g.burst,+!!g.flashMode,+(g.flashSide===-1),+!!g.flashRandom,+!!g.advanced];
   const word=values.reduceRight((v,x,i)=>v*bases[i]+x,0);
@@ -40,7 +42,7 @@ export function decode(raw){
   const layout=bits.slice(3).map(v=>position(parseInt(v,36)));
   if(word||seed>0xffffffff||practice===5||practice&&flash||(practice||flash)&&duelType||
     (practice===12?!validLayout(layout):layout.length))return null;
-  const opts={practice,duelType,layout,level,behavior,count:3+num,preaimCount:4+num,primary:awp?'awp':'ak',
+  const opts={practice,duelType,layout,stopSide:practice===1&&num?(num===1?-1:1):0,level,behavior,count:3+num,preaimCount:4+num,primary:awp?'awp':'ak',
     headOnly:!!head,infinite:!!infinite,stopBurst:!!burst,flashMode:!!flash,flashSide:half?-1:1,flashRandom:!!random,advancedFlash:!!advanced};
   return {opts,start:{roundSeed:seed,skipStart:skip-1,central:!!central,sideOverride:side-1}};
 }
@@ -91,7 +93,7 @@ export function advanceExercise(g,repeat){
     const seed=(g.seeds()*4294967296)>>>0;
     // Merely changing the seed of a hand-placed layout repeats every
     // guard. Use a timed hold for the gap, leaving the saved layout intact.
-    if(a.current.opts.practice===12){
+    if(a.current.opts.practice===12||a.current.opts.stopSide){
       const {level,primary,headOnly,infinite}=a.current.opts;
       a.current=decode(encode({practice:6,level,primary,headOnly,infinite,roundSeed:seed,central:true}));
     }else{

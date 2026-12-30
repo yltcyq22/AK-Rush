@@ -250,11 +250,17 @@
   <article class="panel" role="dialog" aria-modal="true" aria-labelledby="planTitle">
     <div class="panelHeader"><h2 id="planTitle">训练计划</h2><button id="closePlan" aria-label="关闭计划"><svg class="ic"><use href="#close"/></svg></button></div>
     <div class="planBody">
-      <nav id="planTabs" class="switch"><button id="regularPlan">常规计划</button><button id="smartPlan">智能训练</button></nav>
+      <nav id="planTabs" class="switch"><button id="regularPlan">常规计划</button><button id="smartPlan">智能训练</button><button id="lastPlan" hidden>上次小结</button></nav>
       <section id="advice" hidden></section>
       <label for="adaptive"><span>优先练弱项<small id="weakDesc"></small></span><input type="checkbox" id="adaptive"></label>
       <div id="sessions"></div>
-      <p>选择时长直接开始。实练时间到后，在下一回合换项。按 Esc 选择「返回主界面」结束计划。</p>
+      <section id="planRecap" hidden>
+        <div id="planTotals"></div>
+        <ol id="planRows"></ol>
+        <button id="repeatPlan">再练这套计划<svg class="ic"><use href="#next"/></svg></button>
+        <p>沿用上次的项目、方向和时长，按当前设置重新开局。仅在本机保留最近一次完成的计划。</p>
+      </section>
+      <p id="sessionHelp">选择时长直接开始。实练时间到后，在下一回合换项。按 Esc 选择「返回主界面」结束计划。</p>
     </div>
   </article>
 </div>

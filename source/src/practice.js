@@ -97,7 +97,8 @@ export function practiceHit(g,first,ok,recover,hit,time,contacts){
     return true;
   }
   if(g.practice===1){
-    const pass=first&&a?.opposite&&a.lateral&&a.reached&&!a.scored&&ok&&!recover&&time-a.ready<=.10000001;
+    const wrongSide=g.stopSide&&a?.lateral&&a.side!==(g.stopSide<0?'left':'right');
+    const pass=!wrongSide&&first&&a?.opposite&&a.lateral&&a.reached&&!a.scored&&ok&&!recover&&time-a.ready<=.10000001;
     if(g.burst){
       if(pass){d.burstShots=0;d.burstHits=0;g.bots[0].hp=3}
       if(pass||(!first&&time<=d.burstUntil&&d.burstShots<6)){
@@ -108,7 +109,9 @@ export function practiceHit(g,first,ok,recover,hit,time,contacts){
       }
     }
     if(!pass){
-      d.miss=a?.opposite&&!a.lateral?'请用 A/D 横拉并反向急停':!a?.opposite||a.scored?'重新横拉急停':!a.reached?'开火过早':!first?'等待后坐恢复':'开火过晚';
+      d.miss=a?.opposite&&!a.lateral?'请用 A/D 横拉并反向急停':!a?.opposite||a.scored?'重新横拉急停':
+        wrongSide?(g.stopSide<0?'请左拉 · D 急停':'请右拉 · A 急停'):!a.reached?'开火过早':!first?'等待后坐恢复':'开火过晚';
+      if(a?.lateral&&!a.scored&&(wrongSide||a.reached&&!first))a.rejected=d.miss;
       d.until=g.clock+.52;
     }
     return pass;

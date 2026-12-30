@@ -56,6 +56,7 @@ export class Match {
     const special=!aim&&!practice&&!drill&&[1,2].includes(options.duelType)?options.duelType:0;
     this.layout=practice===12?options.layout:null;
     const loop=drill&&!!options.loopFlash,advanced=drill&&!loop&&!!options.advancedFlash,burst=practice===1&&!!options.stopBurst;
+    const stopSide=practice===1&&[1,-1].includes(options.stopSide)?options.stopSide:0;
     const prep=[0,1,2,3].includes(options.prep)?options.prep:3;
     const primary=aim||burst?'ak':practice===4?'awp':options.primary==='awp'?'awp':'ak';
     const side=options.flashSide===-1?-1:1,random=!!options.flashRandom;
@@ -66,11 +67,11 @@ export class Match {
     const behavior=drill||practice||special?0:[1,2].includes(options.behavior)?options.behavior:0;
     const headOnly=!special&&!aim&&!!options.headOnly;
     const run=special===2||practice===12?0:seriesMode(options);
-    const changed=this.duelType!==special||this.goal!==goal||this.run!==run||ballChange||!!this.loopFlash!==loop||!!this.advanced!==advanced||!!this.burst!==burst||this.practice!==practice||!!this.flashMode!==drill||(drill&&(side!==this.flashSide||random!==this.flashRandom))||this.headOnly!==headOnly||this.behavior!==behavior||(!drill&&special!==1&&this.count!==count)||this.primary!==primary||this.level!==level;
+    const changed=this.duelType!==special||this.goal!==goal||this.run!==run||ballChange||!!this.loopFlash!==loop||!!this.advanced!==advanced||!!this.burst!==burst||this.stopSide!==stopSide||this.practice!==practice||!!this.flashMode!==drill||(drill&&(side!==this.flashSide||random!==this.flashRandom))||this.headOnly!==headOnly||this.behavior!==behavior||(!drill&&special!==1&&this.count!==count)||this.primary!==primary||this.level!==level;
     if(aim){this.aspect=null;this.viewMode=options.viewMode===0?0:1}
     this.goal=goal;this.run=run;this.practice=practice;this.flashMode=drill;this.flashSide=side;this.flashRandom=random;
     this.headOnly=headOnly;this.behavior=behavior;
-    this.loopFlash=loop;this.advanced=advanced;this.burst=burst;
+    this.loopFlash=loop;this.advanced=advanced;this.burst=burst;this.stopSide=stopSide;
     this.duelType=special;
     if(!this.advanced&&special!==1||changed)this.count=count;
     this.prep=prep;this.primary=primary;this.level=level;
@@ -201,7 +202,7 @@ export class Match {
       this.central=repeat!=='manual'&&!this.session.rounds;
     }
     if(this.exercise)Object.assign(this,this.exercise.current.start);
-    else if(this.plan?.slots[this.plan.i][2])this.sideOverride=this.plan.slots[this.plan.i][2];
+    if(this.stopSide)this.sideOverride=this.stopSide;
     const rng=randomStream(this.roundSeed);
     this.rng=randomStream(this.roundSeed^0x719ac3);
     this.peekRandom=randomStream(this.roundSeed^0x173211);
@@ -539,14 +540,15 @@ export class Match {
     if(isUser&&this.practice===2)courseFire(this);
     const {contacts:all,end,marks}=traceBullet(ray,isUser?this.bots:this.actors.filter(other=>other!==p),p.weapon,isUser,this.practice===5);
     let contacts=this.headOnly?all.filter(h=>h.zone==='head'):all;
-    const shotTime=this.clock+(afterStep?STEP:0),landed=contacts.length>0;
+    const shotTime=this.clock+(afterStep?STEP:0);
     if(!this.practice||this.practice===2||this.practice>=6)this.tape.markEvent(this.clock,p,isUser?null:end);
     if(isUser&&this.practice>=6)engagementShot(this,contacts,shotTime,scoped);
     if(isUser&&this.practice===3){
       const used=this.drill.used;
       this.drill.used=used&&used!==p.weapon?'mixed':p.weapon;
     }
-    if(isUser&&this.practice&&!practiceHit(this,first,ok,recover,landed,shotTime,contacts))contacts=[];
+    if(isUser&&this.practice&&!practiceHit(this,first,ok,recover,contacts.length>0,shotTime,contacts))contacts=[];
+    const landed=contacts.length>0;
     if(isUser&&this.flick)flickShot(this,scoped,landed);
     const s=this.stats;
     if(isUser){

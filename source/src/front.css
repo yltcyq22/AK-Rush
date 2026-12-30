@@ -510,6 +510,15 @@ body.clutch #game{cursor:default}
 #layoutPanel input{display:block;width:100%;margin-top:7px;accent-color:#087bf6}
 #labMessage{display:block;min-height:24px;color:#1265cf;margin-top:5px}
 #planTabs{margin-bottom:14px}
+#planTotals{font:600 14px/1.4 var(--ui);color:#365472;text-align:center;font-variant-numeric:tabular-nums}
+#planRows{list-style:none;margin:14px 0;padding:5px 17px;background:#fff;border-radius:18px}
+#planRows li{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;padding:11px 0;font-size:14px;font-variant-numeric:tabular-nums}
+#planRows strong{color:#243348;font-weight:620}
+#planRows span{color:#3f6288}
+#planRows li div{flex:0 0 100%;height:5px;border-radius:5px;background:linear-gradient(90deg,#197aea var(--rate),#e8f0f9 var(--rate))}
+#repeatPlan{background:#086cdb;color:white;justify-content:center;font-weight:600}
+#repeatPlan:hover,#repeatPlan:focus-visible{background:#055cbf}
+#repeatPlan .ic{color:inherit}
 #planTabs button{justify-content:center;border-radius:16px;height:100%;margin:0;padding:0;background:transparent;box-shadow:none;color:#51637a;font:600 14px var(--ui)}
 #planTabs button.on,#labTabs button.on,#duelTypes button.on{background:white;color:#086cdb;box-shadow:0 1px 4px #1a243a25}
 #advice{white-space:pre-line}
