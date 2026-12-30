@@ -90,7 +90,10 @@ export function trackFlick(g,t,force=false){
     f.sweep={dir:0,extreme:0,turns:0,over:0};
   }
   if(f.entered==null&&p.zoom&&g.inView(b)&&canSee(p,eye(p),b,eye(b))){
-    f.entered=t;f.entryZoom=p.zoom;f.entryMS=ms(t-f.exposed);
+    // Preserve first acquisition for the round, but exclude time with
+    // the scope down from the next entry-to-shot measurement.
+    f.entered=t;
+    if(f.entryMS==null){f.entryZoom=p.zoom;f.entryMS=ms(t-f.exposed)}
   }
   if(!force&&t<f.next&&p.yaw===f.yaw&&p.pitch===f.pitch)return;
   const x=wrap(p.yaw-f.base)/DEG,y=(p.pitch-f.up)/DEG;
@@ -132,6 +135,7 @@ export function flickShot(g,scoped,hit){
   }
   if(scoped&&f.entered!=null&&f.entryShotMS==null)f.entryShotMS=Math.max(0,ms(g.clock-f.entered));
   f.scoped=!!scoped;f.scopeMS=scoped&&f.scope!=null?ms(g.clock-f.scope):null;
+  f.entered=f.scope=null;
   f.over=+f.sweep.over.toFixed(2);f.reversals=f.sweep.turns;
   f.path=f.trail;f.trail=[];f.sweep=null;
 }
@@ -218,13 +222,13 @@ export function roundData(g,unrated=false){
   for(const d of g.loopFlash?g.loopResults:flashHistory(g.duel))if(d){
     if(d.type==='fake'&&d.pop!=null){bump(m,'fakes');if(d.fakeTurned)bump(m,'fooled')}
     if(d.real&&d.pop!=null){
+      bump(m,'angleSum',d.angle);bump(m,'blindSum',ms(d.blind));
       const side=d.side<0?'left':'right';
       bump(m,side+'Flash');if(d.dodged)bump(m,side+'Dodge');
       bump(m,'extraAngle',Math.max(0,d.angle-90));bump(m,'turnSamples');
       if(d.reactMS!=null){bump(m,'turns');bump(m,'turnMS',d.reactMS)}
       if(g.loopFlash){bump(m,'loopTries');if(d.returnMS!=null)bump(m,'loopDone')}
     }
-    if(d.real&&d.pop!=null){bump(m,'angleSum',d.angle);bump(m,'blindSum',ms(d.blind))}
     if(d.grade){bump(m,'graded');bump(m,'returnError',d.returnError);if(d.grade==='S'||d.grade==='A')bump(m,'accurate')}
     if(d.returnMS!=null){bump(m,'returns');bump(m,'returnSum',d.returnMS)}
     if(d.lockMS!=null){bump(m,'locks');bump(m,'lockSum',d.lockMS)}
@@ -279,7 +283,7 @@ export function roundData(g,unrated=false){
       m.pairRounds=1;m.collateralJudged=1;m.bothTime=ms(d.overlap);
       if(d.switchHit!=null){m.switchShots=1;m.switchHits=+d.switchHit}
       if(d.collateral)m.pairCollateral=1;
-      else if(d.transfer!=null){m.pairTransfers=1;m.pairTime=d.transfer}
+      if(d.transfer!=null){m.pairTransfers=1;m.pairTime=d.transfer}
     }
     if(g.practice===9){m.slices=1;m.isolated=+g.win;m.sliceMS=ms(d.overlap)}
     if(g.practice===10){

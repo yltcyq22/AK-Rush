@@ -421,6 +421,7 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
                 else if CommandLine.arguments.contains("--verify-stances"){self.testStances()}
                 else if CommandLine.arguments.contains("--verify-buttons"){self.testScopeButtons()}
                 else if CommandLine.arguments.contains("--verify-diary"){self.testDiary()}
+                else if CommandLine.arguments.contains("--verify-flick"){self.testFlick()}
                 else if CommandLine.arguments.contains("--verify-balls"){self.testBalls()}
                 else if CommandLine.arguments.contains("--verify-usp"){self.testPistol()}
                 else if CommandLine.arguments.contains("--verify-practice"){self.testPractice()}
@@ -604,6 +605,42 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
                               let stats=g["stats"] as? [String:Any],stats["shots"] as? Int==1 else{print("FAIL USP-S");exit(92)}
                         print("PASS Mac USP-S picker to Metal and recovery tail, finite magazine, secondary click ignored and semi-auto hold")
                         exit(0)
+                    }
+                }
+            }
+        }
+    }
+    private func testFlick(){
+        let begin="""
+        const pick=s=>document.querySelector(s);
+        pick('[data-drill="2"]').click();pick('[data-kind="4"]').click();
+        pick('#prep').value='0';pick('#prep').dispatchEvent(new Event('change'));
+        pick('#start').click();true
+        """
+        web.evaluateJavaScript(begin){_,error in
+            if let error=error {print(error);exit(93)}
+            DispatchQueue.main.asyncAfter(deadline:.now()+0.7){
+                guard self.inMetal,self.captured else{exit(94)}
+                self.testButton(true,right:true);self.testButton(false,right:true)
+                self.testButton(true);self.testButton(false)
+                self.testKey(20,true);self.testKey(20,false)
+                self.testKey(19,true);self.testKey(19,false)
+                DispatchQueue.main.asyncAfter(deadline:.now()+0.3){
+                    self.panel?.loop.check{str,_ in
+                        guard let g=try? JSONSerialization.jsonObject(with:Data(str.utf8)) as? [String:Any],
+                              let p=g["player"] as? [String:Any],p["weapon"] as? String=="knife",
+                              p["zoom"] as? Int==0,p["rescope"] as? Int==0,
+                              let stats=g["stats"] as? [String:Any],stats["shots"] as? Int==1 else{exit(95)}
+                        self.testKey(12,true);self.testKey(12,false)
+                        DispatchQueue.main.asyncAfter(deadline:.now()+0.1){
+                            self.panel?.loop.check{state,_ in
+                                guard let data=try? JSONSerialization.jsonObject(with:Data(state.utf8)) as? [String:Any],
+                                      let user=data["player"] as? [String:Any],user["weapon"] as? String=="awp",
+                                      (user["cool"] as? Double ?? 0)>0 else{exit(96)}
+                                print("PASS Metal flick scope and shot, 3 knife, 2 blocked, Q AWP, preserved bolt timer")
+                                exit(0)
+                            }
+                        }
                     }
                 }
             }

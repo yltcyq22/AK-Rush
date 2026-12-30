@@ -10,9 +10,16 @@
 
 ## 中文完整说明
 
-# AK RUSH · 01 号仓库 · 10.30.1 版
+# AK RUSH · 01 号仓库 · 10.30.2 版
 
 主界面顶部切换「对枪训练」「专项训练」「背闪训练」和「点球训练」。常规对枪可选 3、4 或 5 名机器人，默认 5 名。敌人使用 AK。主武器可选 AK-47 或 AWP，副武器可选沙鹰或 USP-S。难度有热身、标准、挑战三档。暂停时改选其中一项将开启新回合。最快清场时间按武器、人数、难度、打法和仅爆头开关分别保存。
+
+## 10.30.2 · 甩狙快切与训练修复
+
+- 甩狙打空、击杀后都可以按 3 切刀，按 1 切回 AWP，或按 Q 在两者间切换。切刀会取消自动回镜，切回后右键重新开镜。保留弹量、切枪动作和 1455 ms 拉栓时间。专项仍只用 AWP 击杀，2 键不切副武器。
+- 复盘保留首次入镜时间。退出瞄准镜再开镜时，入镜至开枪的间隔从重新捕获目标开始计算。回合结束后取消排队中的自动回镜。
+- 五人背闪区分提前背身、掩体遮挡和中闪。三架能识别后两人被同一发子弹击杀，并保留真实的转火时间。
+- 减少固定物理步里的重复计算和每发子弹的临时数组，分开缓存补枪训练中玩家与队友的视线，统一浏览器与 Mac 切枪按键。
 
 ## 10.30.1 · 急停点球开放地板
 
@@ -688,15 +695,17 @@ The current version's feel is closer to VALORANT.
 Project-owned code is licensed under [PolyForm Noncommercial License 1.0.0](LICENSE.md). Third-party components have their own licenses; see [Third-party.txt](Third-party.txt).
 
 
-## Warehouse 01 · v10.30.1
+## Warehouse 01 · v10.30.2
 
-[Download this release](https://github.com/yltcyq22/AK-Rush/releases/tag/v10.30.1)
+[Download this release](https://github.com/yltcyq22/AK-Rush/releases/tag/v10.30.2)
 
 Open the standalone HTML in a desktop browser, launch the Apple Silicon app on macOS, or extract the entire Windows archive and run `AK Rush.exe`. Choose x64 for Intel or AMD and arm64 for Windows on Arm.
 
 Use WASD to move and the mouse to aim. Left-click to shoot. Press T for a new setup, Y to repeat the same seed, Tab for statistics and Esc to pause.
 
 ### Changes since 10.11.1
+
+- [**10.30.2**](https://github.com/yltcyq22/AK-Rush/releases/tag/v10.30.2) AWP quick switching and review fixes
 
 - [**10.30.1**](https://github.com/yltcyq22/AK-Rush/releases/tag/v10.30.1) Open floor for stop shots
 

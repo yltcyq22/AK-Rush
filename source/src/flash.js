@@ -159,6 +159,11 @@ export function flashOpacity(d,t){
   const fade=clamp((1-u)/(1-.575*d.peak),0,1);
   return d.peak*fade*fade*(3-2*fade);
 }
+function flashOutcome(d){
+  if(d.pop==null)return '未出闪';
+  if(!d.real)return d.type==='dry'?'干拉':'假闪';
+  return d.covered?'遮挡':d.dodged?'背闪成功':!d.wasFacing?'提前背身':'中闪';
+}
 export function drillHint(g){
   const d=g.duel;
   if(!d||g.ended)return '';
@@ -174,7 +179,7 @@ export function drillHint(g){
     if(g.freeze)return '背闪后击杀  ·  五人依次出场';
     if(d.cast===null)return prefix+'进入'+(d.side>0?'右':'左')+'侧走廊';
     if(d.phase==='waiting'||d.phase==='flight')return prefix+'准备接敌';
-    return prefix+(!d.real?'回拉击杀':d.dodged?'背闪成功 · 回拉击杀':d.covered?'掩体挡闪':'中闪 · 回拉击杀');
+    return prefix+(!d.real?'回拉击杀':d.covered?'掩体挡闪':flashOutcome(d)+' · 回拉击杀');
   }
   if(g.freeze)return '背闪后击杀  ·  每轮一人';
   if(d.cast===null)return '进入'+(d.side>0?'右':'左')+'侧走廊';
@@ -186,7 +191,7 @@ export function drillReview(g){
   if(!d)return [];
   if(g.loopFlash)return g.loopResults.map((x,i)=>(i+1)+'  ·  '+x.portal+'  ·  '+Math.floor(x.angle)+'°  ·  '+(x.returnMS!=null?'回正 '+x.returnMS+' ms'+gradeText(x):x.covered?'掩体挡闪':x.dodged?'回正超时':!x.wasFacing?'提前背身':'中闪'));
   if(g.flashFive)return flashHistory(d).map((q,i)=>{
-    const result=q.pop==null?'未出闪':!q.real?q.type==='dry'?'干拉':'假闪':q.dodged?'背闪成功':q.covered?'遮挡':'中闪';
+    const result=flashOutcome(q);
     const end=q.killMS!=null?'击杀 '+q.killMS+' ms':g.player.hp<=0?'阵亡':'未击杀';
     return (i+1)+'  ·  '+q.portal+'  ·  '+result+'  ·  '+end;
   });
@@ -194,9 +199,8 @@ export function drillReview(g){
     const first=d.previous||d,second=d.next||d;
     const line=(m,i)=>{
       if(m===d.next)return '出口 2 · 未开始';
-      const flash=m.pop==null?'未出闪':m.dodged?'背闪成功':m.covered?'遮挡':!m.wasFacing?'提前背身':'中闪';
       const kill=m.killMS!=null?'击杀 '+m.killMS+' ms':m===d&&g.player.hp<=0?'阵亡':'未击杀';
-      return '出口 '+i+' · '+m.portal+' · '+flash+' · '+kill+gradeText(m);
+      return '出口 '+i+' · '+m.portal+' · '+flashOutcome(m)+' · '+kill+gradeText(m);
     };
     const times=m=>[m.returnMS,m.lockMS].map(t=>t??'—').join('/');
     return [line(first,1),line(second,2),'回正/锁定 ms · ① '+times(first)+' · ② '+times(second)];

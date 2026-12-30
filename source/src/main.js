@@ -14,7 +14,7 @@ let sampleAt=0,sampleWait=0;
 import recordings from './recordings.js';
 import {setViewport} from './view.js';
 import {Display} from './display.js';
-import {Match,emptyInput} from './match.js';
+import {Match,emptyInput,weaponKeys} from './match.js';
 import {Sound} from './audio.js';
 import {UI,load,save,$,see,notice,delay,winHost} from './interface.js';
 import {clamp} from './arena.js';
@@ -233,7 +233,7 @@ function readKeys(){
   i.walk=held.has('ShiftLeft')||held.has('ShiftRight');
   i.duck=held.has('KeyC')||held.has('ControlLeft')||held.has('ControlRight');
 }
-const keys=new Set(['Digit1','Digit2','Digit3','KeyV','KeyQ','KeyA','KeyW','KeyS','KeyD','ControlLeft','ControlRight','ShiftLeft','ShiftRight','KeyC','KeyR','KeyT','KeyY','KeyB','KeyK','KeyJ','KeyL','KeyH','ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Space','KeyP','Tab','Enter','Escape']);
+const keys=new Set([...weaponKeys,'KeyV','KeyA','KeyW','KeyS','KeyD','ControlLeft','ControlRight','ShiftLeft','ShiftRight','KeyC','KeyR','KeyT','KeyY','KeyB','KeyK','KeyJ','KeyL','KeyH','ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Space','KeyP','Tab','Enter','Escape']);
 // Input event timestamps can precede delivery by several ms on busy frames.
 // Native host and synthetic events without a compatible clock use arrival time.
 function advanceInput(e,motion=false,now=performance.now()){
@@ -304,7 +304,7 @@ function keyDown(e){
   if(k==='KeyT'||(k==='Enter'&&game.ended)){startRound(k==='KeyT'?'manual':false);return}
   if(k==='Tab'){ui.tab(true);return}
   if(k==='KeyV'){game.scope();return}
-  if(k==='KeyQ'||k==='Digit2'||k==='Digit3'||k==='Digit1'){game.weaponKey(k);return}
+  if(weaponKeys.includes(k)){game.weaponKey(k);return}
   held.add(k);readKeys();
   if(k==='Space')game.input.jump=true;
   if(k==='KeyR')game.input.reload=true;

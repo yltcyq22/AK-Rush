@@ -1,0 +1,46 @@
+import assert from 'node:assert/strict';
+import {visit} from './visit.mjs';
+const {page,browser,shot}=await visit(1280,720);
+const errors=[];page.on('pageerror',e=>errors.push(e.message));
+const weapon=()=>page.evaluate(()=>D.user.weapon);
+const press=key=>page.keyboard.press(key);
+try{
+  await page.waitForFunction(()=>window.D?.t>=5);
+  await page.click('#settingsBtn');await page.selectOption('#prep','0');await page.uncheck('#autoNext');await page.click('#apply');
+  await page.click('[data-drill="2"]');await page.click('[data-kind="4"]');
+  await page.waitForSelector('[data-primary="awp"][aria-pressed="true"]');
+  assert(await page.isDisabled('[data-primary="ak"]'));
+  await page.waitForTimeout(400);await shot('flickMenu1302');
+  await page.click('#start');await page.waitForFunction(()=>D.owned());
+  await page.waitForFunction(()=>D.game.flick.exposed!=null);
+  await page.evaluate(()=>{D.user.pitch=.55});
+  await page.mouse.click(640,360,{button:'right'});
+  assert.equal(await page.evaluate(()=>D.user.zoom),1);
+  await page.mouse.click(640,360);
+  await press('Digit3');await press('Digit2');
+  assert.equal(await weapon(),'knife');
+  assert.deepEqual(await page.evaluate(()=>[D.game.stats.shots,D.user.zoom,D.user.rescope]),[1,0,0]);
+  await page.waitForFunction(()=>!D.user.draw);
+  await page.evaluate(()=>{D.user.pitch=-.05});
+  await page.mouse.click(640,360);await page.mouse.click(640,360,{button:'right'});
+  await page.waitForTimeout(100);await shot('flickKnife1302');
+  await press('KeyQ');assert.equal(await weapon(),'awp');
+  await page.waitForFunction(()=>!D.user.draw&&!D.user.cool);
+  assert.deepEqual(await page.evaluate(()=>[D.game.stats.shots,D.user.zoom,D.game.ended]),[1,0,false]);
+  await page.mouse.click(640,360,{button:'right'});
+  await page.waitForTimeout(130);
+  const result=await page.evaluate(()=>{
+    const g=D.game,p=g.player,b=g.bots[0];g.rng=()=>0;
+    p.yaw=Math.atan2(b.x-p.x,p.z-b.z);p.pitch=-.014;
+    g.triggerDown();g.input.shoot=false;D.ui.render();D.paint();
+    return [g.win,g.stats.kills,g.stats.shots];
+  });
+  assert.deepEqual(result,[true,1,2]);
+  await press('Digit3');assert.equal(await weapon(),'knife');
+  await page.waitForTimeout(400);await shot('flickResult1302');
+  await press('Digit1');assert.equal(await weapon(),'awp');
+  await press('KeyY');
+  assert.deepEqual(await page.evaluate(()=>[D.user.weapon,D.game.ended,D.game.stats.shots,D.user.zoom]),['awp',false,0,0]);
+  assert.deepEqual(errors,[]);
+  console.log('PASS Chrome flick right/left click, miss, 3/2/Q, kill then 3/1 and Y retry');
+}finally{await browser.close()}

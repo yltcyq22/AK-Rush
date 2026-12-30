@@ -135,7 +135,11 @@ export function updateHitFeedback(p,dt){
   p.hurt=Math.max(0,p.hurt-dt*4.6);
   p.tag=Math.max(0,p.tag-dt);
 }
+// STEP is the 1 ms simulation step. Retain the continuous formulas
+// for callers advancing a weapon or a pose by a different duration.
+const kickDecay=Math.exp(-STEP*24);
 export function updateGun(p,dt){
+  p.idle+=dt;
   if(p.id===0){
     const other=p.holster.awp||p.holster.ak;
     if(other?.cool>0)other.cool=Math.max(0,other.cool-dt);
@@ -148,8 +152,7 @@ export function updateGun(p,dt){
   if(p.cool<1e-9)p.cool=0; // exact end of a 1455-tick bolt cycle
   focusStep(p,dt);
   if(p.rescope&&p.cool===0&&p.mag>0&&!p.reload){setScope(p,p.rescope);p.rescope=0}
-  p.idle+=dt;
-  p.kick*=Math.exp(-dt*24);
+  if(p.kick)p.kick*=dt===STEP?kickDecay:Math.exp(-dt*24);
   updateHitFeedback(p,dt);
   p.flash=Math.max(0,p.flash-dt);
   // Keep elapsed recovery as a fraction when the player changes stance.
@@ -316,6 +319,7 @@ function resolveNearby(p){
   }
   return angled;
 }
+const strideBlend=1-Math.exp(-STEP*20),facingBlend=1-Math.exp(-STEP*13),leanBlend=1-Math.exp(-STEP*15);
 export function move(p,dx,dz,walk,duck,jump,dt,emit){
   p.walk=walk;
   p.duck=clamp(p.duck+(duck?1:-1)*dt*6.3,0,1);
@@ -327,6 +331,14 @@ export function move(p,dx,dz,walk,duck,jump,dt,emit){
     if(!p.id)p.airTurn={start:takeoff,heading:takeoff>1?Math.atan2(p.vx,-p.vz):p.yaw,angle:0,gain:0,hold:0,
       base:0,peak:0,previous:0};
     emit?.('jump',p);
+  }
+  // At rest the floor is stationary. Still resolve contacts and a
+  // crouch transition, and keep the motion tail alive after a landing.
+  if(!dx&&!dz&&p.ground&&p.y===0&&!p.vx&&!p.vy&&!p.vz&&!p.carry&&!p.airTurn&&
+     !p.stride&&!p.facing&&!p.lean){
+    constrain(p);
+    p.moveHeat=Math.max(0,p.moveHeat-dt);
+    return;
   }
   accelerate(p,dx,dz,walk,dt);
   p.x+=p.vx*U*dt;p.z+=p.vz*U*dt;
@@ -376,10 +388,10 @@ export function move(p,dx,dz,walk,duck,jump,dt,emit){
   }else if(a&&(a.hold-=dt)<=0)p.airTurn=null;
   const rate=clamp(v/MAX,0,1);
   p.bob+=v*U*dt*3.47;
-  p.stride+=(rate-p.stride)*(1-Math.exp(-dt*20));
+  p.stride+=(rate-p.stride)*(dt===STEP?strideBlend:1-Math.exp(-dt*20));
   const c=Math.cos(p.yaw),s=Math.sin(p.yaw);
-  p.facing+=(clamp((s*p.vx-c*p.vz)/MAX,-1,1)-p.facing)*(1-Math.exp(-dt*13));
-  p.lean+=(clamp((c*p.vx+s*p.vz)/MAX,-1,1)-p.lean)*(1-Math.exp(-dt*15));
+  p.facing+=(clamp((s*p.vx-c*p.vz)/MAX,-1,1)-p.facing)*(dt===STEP?facingBlend:1-Math.exp(-dt*13));
+  p.lean+=(clamp((c*p.vx+s*p.vz)/MAX,-1,1)-p.lean)*(dt===STEP?leanBlend:1-Math.exp(-dt*15));
   if(p.ground&&v>119&&p.duck<.1&&!walk){
     p.step+=v*U*dt;if(p.step>=1.68){p.step-=1.68;emit?.('step',p)}
   }
@@ -597,13 +609,13 @@ export function trace(ray,targets,openFloor=false){
   return hit;
 }
 
-export function traceBullet(ray,targets,weapon,playerShot=true,openFloor=false){
+export function traceBullet(ray,targets,weapon,playerShot=true,openFloor=false,shooter=null){
   const {x,y,z,dx,dy,dz}=ray,profile=ballistics[weapon];
   const layers=[],marks=[],contacts=[];
   const wall=rayWorld(x,y,z,dx,dy,dz,layers,openFloor);
   const boxes=layers.length;
   for(const target of targets){
-    if(target.hidden||target.hp<=0)continue;
+    if(target===shooter||target.hidden||target.hp<=0)continue;
     let h=hitBody(ray,target,wall.t,0,playerShot);
     // A posed hand can extend into a box. Ignore embedded parts and
     // retest the rest of this pose beyond that box's far face.

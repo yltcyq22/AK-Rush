@@ -6,7 +6,7 @@ import {beginPlan,planOptions} from './plan.js';
 import {trainingRecord} from './analysis.js';
 import {InputMeter,FrameMeter,mergeBest,recordCount,roundDelay} from './training.js';
 const meter=new FrameMeter(),timing=new InputMeter();
-import {Match,emptyInput} from './match.js';
+import {Match,emptyInput,weaponKeys} from './match.js';
 import {FlatScene,vertices,indexScene} from './flat.js';
 import {Sound,clipNames as clips} from './audio.js';
 import {clamp} from './arena.js';
@@ -136,7 +136,7 @@ function applyInput(kind,x,y,time){
     if(y&&x==='KeyH'&&game.ended){game.pinned=!game.pinned;return}
     if(y&&(x==='KeyT'||x==='Enter'&&game.ended)){restart(x==='KeyT'?'manual':false);return}
     if(y&&x==='KeyV'){game.scope();return}
-    if(y&&(x==='Digit2'||x==='Digit3'||x==='Digit1'||x==='KeyQ')){game.weaponKey(x);return}
+    if(y&&weaponKeys.includes(x)){game.weaponKey(x);return}
     if(y){held.add(x);if(x==='Space')game.input.jump=true;if(x==='KeyR')game.input.reload=true}
     else held.delete(x);
     read();
@@ -170,7 +170,7 @@ function state(stop=false){
   if(stop){active=false;game.tape.drag(false);held.clear();game.input=emptyInput()}
   const {clock,after,win,ended,level,stats,session,player,lastShot}=game;
   return JSON.stringify({clock,ally:game.ally,woundStart:game.woundStart,duelType:game.duelType,exercise:game.exercise,killerId:game.lastEnemy?.id??null,run:game.run,wave:game.wave,priorKills:game.priorKills,ballMode:game.ballMode,ballStop:game.ballStop,ballSize:game.ballSize,ballCount:game.ballCount,goal:game.goal,practice:game.practice,flashMode:game.flashMode,loopFlash:game.loopFlash,advanced:game.advanced,burst:game.burst,count:game.count,primary:game.primary,plan:game.plan,playing:game.tape.playing,metrics:game.metrics,flick:game.flick,freezeMax:game.freezeMax,freeze:game.freeze,retrying:game.retrying,drill:game.drill,duel:game.duel,death:game.death,summary:game.summary,lastBrake:game.lastBrake,pierce:game.pierce,pinned:game.pinned,after,win,ended,level,stats,session,player,lastShot,
-    bots:game.bots.map(({ai,sightRay,...rest})=>rest),best:prefs.best});
+    bots:game.bots.map(({ai,sightRay,allyRay,...rest})=>rest),best:prefs.best});
 }
 globalThis.core={packets,motionBatch,start:begin,input,tick,state,mesh,indices,commands,mats:scene.data,ui:hud.data,channels,
   clearSounds:()=>{channels[0]=0},best:()=>JSON.stringify(prefs.best)};

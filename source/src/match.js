@@ -23,6 +23,17 @@ export const difficulties=[
   {name:'标准',delay:.44,pace:.92,base:.35,slope:.014,burst:3,head:.155,tracking:.19,move:.49},
   {name:'挑战',delay:.268,pace:.64,base:.17,slope:.009,burst:4,head:.24,tracking:.105,move:.36}
 ];
+export const weaponKeys=['Digit1','Digit2','Digit3','KeyQ'];
+function practiceCount(mode,options){
+  switch(mode){
+    case 2:return [4,5,6].includes(options.preaimCount)?options.preaimCount:4;
+    case 3:return 4;
+    case 5:return placementCount(options.placementCount);
+    case 7:case 8:case 9:case 10:return drillCount(options,mode);
+    case 12:return options.layout.length;
+    default:return 1;
+  }
+}
 export function emptyInput(){return {f:0,s:0,walk:false,duck:false,jump:false,shoot:false,pressedAt:null,tap:false,reload:false}}
 const makeStats=()=>({kills:0,hs:0,shots:0,hits:0,openHits:0,wallHits:0,wallKills:0,killTime:0,first:0,good:0,moving:0,braked:0,dmg:0,taken:0,flashes:0,dodges:0,covered:0});
 // Search only on the first low-health contact. Path and occlusion are
@@ -67,11 +78,14 @@ export class Match {
     const secondary=!fixedGun&&options.secondary==='usp'?'usp':'deagle';
     const startPistol=!fixedGun&&options.startPistol===true;
     const side=options.flashSide===-1?-1:1,random=!!options.flashRandom;
-    const guards=[4,5,6].includes(options.preaimCount)?options.preaimCount:4;
     const goal=practice===5?placementGoal(options.placementGoal):0;
     const classicFlash=drill&&!!options.classicFlash;
     const flashFive=drill&&!loop&&!classicFlash&&!options.mixedStart;
-    const count=aim||loop?0:flashFive?5:special===2?3:practice===12?this.layout.length:practice===11?1:practice>=7?drillCount(options):practice===5?placementCount(options.placementCount):practice===2?guards:practice===3?4:practice||drill?1:[3,4,5].includes(options.count)?options.count:5;
+    let count=[3,4,5].includes(options.count)?options.count:5;
+    if(aim||loop)count=0;
+    else if(drill)count=flashFive?5:1;
+    else if(practice)count=practiceCount(practice,options);
+    else if(special===2)count=3;
     const level=special===2?0:[0,1,2].includes(options.level)?options.level:1;
     const behavior=drill||practice||special?0:[1,2].includes(options.behavior)?options.behavior:0;
     const headOnly=!special&&!aim&&!!options.headOnly;
@@ -340,6 +354,7 @@ export class Match {
   }
   finish(win){
     if(this.ended)return;
+    this.player.rescope=0;
     resolveStop(this,true);
     if(win&&this.practice===9)win=cleanSlice(this.drill);
     if(win&&this.practice===10)win=!!(this.drill.allyAt!=null&&!this.drill.early&&this.drill.join!=null);
@@ -391,9 +406,10 @@ export class Match {
     this.emit(type,p);
   }
   trackStop(p,x,z){
-    const v=speed(p),dot=(p.vx*x+p.vz*z)/(Math.max(v,1)*Math.max(hypot(x,z),1));
     if(!p.ground){this.attempt=null;return}
+    const v=speed(p);
     if(overLimit(v,p)){
+      const dot=(p.vx*x+p.vz*z)/(v*Math.max(hypot(x,z),1));
       if(dot<-.62&&!this.attempt?.reached){
         if(!this.attempt||!this.attempt.opposite){
           this.attempt={opposite:true,start:this.clock,at:v};beginBrake(this,this.attempt,p);
@@ -445,20 +461,27 @@ export class Match {
     this.preserveWeaponTimers=false;
     setScope(p,(p.zoom+1)%3);
     this.scopeGate(p);
-    if(this.flick)this.flick.scope=p.zoom?this.clock-(this.freeze||0)/1000:null;
+    if(this.flick){
+      this.flick.scope=p.zoom?this.clock-(this.freeze||0)/1000:null;
+      if(!p.zoom)this.flick.entered=null;
+    }
     this.emit('zoom',p);
   }
   weaponKey(code){
     const p=this.player;
-    if(this.ballMode||this.loopFlash||this.ended||p.hp<=0)return;
-    if(this.burst||this.practice===4)return;
+    // A lethal flick ends the trial on the fire event. Still accept the
+    // follow-through switch, without reopening shooting or the result.
+    if(this.ballMode||this.loopFlash||this.burst||p.hp<=0)return;
+    if(this.ended&&!(this.flick&&this.win))return;
     const weapon=code==='KeyQ'?p.previous:code==='Digit3'?'knife':code==='Digit2'?p.secondary:code==='Digit1'?p.primary:null;
-    if(!weapon||p.weapon===weapon)return;
+    if(!weapon||p.weapon===weapon||this.flick&&weapon!=='knife'&&weapon!=='awp')return;
     const interrupted=p.reload>0;
     this.attempt=null;
     this.preserveWeaponTimers=false;
     equip(p,weapon);
+    if(this.flick&&!this.ended)this.flick.scope=this.flick.entered=null;
     this.input.reload=this.input.shoot=this.input.tap=false;
+    this.input.pressedAt=null;
     this.emit('equip',p,weapon,interrupted);
   }
   swing(){
@@ -575,7 +598,7 @@ export class Match {
     // A held trigger can reach this path while reloading. Only a real
     // shot may contribute a movement fault to the death review.
     if(isUser&&this.practice===2)courseFire(this);
-    const {contacts:all,end,marks}=traceBullet(ray,isUser?this.bots:this.actors.filter(other=>other!==p),p.weapon,isUser,this.practice===5);
+    const {contacts:all,end,marks}=traceBullet(ray,isUser?this.bots:this.actors,p.weapon,isUser,this.practice===5,p);
     const contacts=this.headOnly?all.filter(h=>h.zone==='head'):all;
     const shotTime=this.clock+(afterStep?STEP:0);
     if(isUser)this.tracePath?.mark('shot',p,shotTime);
@@ -744,7 +767,10 @@ export class Match {
     }
     if(this.ended){
       if(this.tape.playing){this.tape.advance(this,dt);return}
-      if(this.pinned)return;
+      if(this.pinned){
+        if(this.flick&&this.player.draw>0)updateGun(this.player,dt);
+        return;
+      }
       this.after+=dt;
       if(this.practice===5){updateGun(this.player,dt);this.stepTargets(dt)}
       else for(const p of this.actors){if(p.hp<=0)p.dead+=dt;updateGun(p,dt)}
@@ -764,8 +790,11 @@ export class Match {
     const oldCool=p.cool;
     updateGun(p,dt);
     if(wasZoom!==p.zoom)this.scopeGate(p);
-    const c=Math.cos(p.yaw),s=Math.sin(p.yaw);
-    const dx=c*i.s+s*i.f,dz=s*i.s-c*i.f;
+    let dx=0,dz=0;
+    if(i.s||i.f){
+      const c=Math.cos(p.yaw),s=Math.sin(p.yaw);
+      dx=c*i.s+s*i.f;dz=s*i.s-c*i.f;
+    }
     this.trackStop(p,dx,dz);
     move(p,dx,dz,i.walk,i.duck,i.jump,dt,this.movementEvent);
     this.recordStop(p);
@@ -773,7 +802,7 @@ export class Match {
     if(this.practice){
       updatePractice(this);if(this.ended)return;
       if(this.flick){
-        if(p.zoom&&!wasZoom)this.flick.scope=this.clock;
+        if(p.zoom&&!wasZoom)this.flick.scope=this.clock+dt;
         trackFlick(this,this.clock+STEP);
       }
     }
@@ -800,7 +829,10 @@ export class Match {
       if(p.strike&&p.slash<=SLASH-.118)this.knifeContact();
       if(i.shoot||i.tap)this.swing();
     }else if(!p.draw){
-      if((i.reload||p.mag===0&&p.idle>.15)&&reload(p))this.emit('reload',p);
+      if((i.reload||p.mag===0&&p.idle>.15)&&reload(p)){
+        if(this.flick)this.flick.scope=this.flick.entered=null;
+        this.emit('reload',p);
+      }
       if(((i.shoot&&p.weapon==='ak')||i.tap)&&p.cool<=0){
         if(p.mag>0)this.shoot(p,i.shoot&&oldCool>0?dt-oldCool:0,true);
         else if(i.tap&&!p.reload)this.emit('empty',p);
@@ -855,12 +887,12 @@ export class Match {
     sight.last=t;
   }
   think(b,oldCool){
+    if(b.hidden)return;
     const a=b.ai,t=this.clock,rng=this.aiRandom;
     const p=this.ally?.hp&&!this.drill.early&&b.allyVisible?this.ally:this.player;
     if(this.ally&&a.target!==p.id){a.target=p.id;a.contact=false;a.seen=-100;a.nextAim=0}
     const k=difficulties[this.duelType===2?survivalLevel(this.stats.kills):this.level];
     const hold=this.behavior===2||this.practice===2||this.practice>=6,push=this.behavior===1;
-    if(b.hidden)return;
     if(this.duel?.phase==='peek'){
       const duel=this.duel;
       if(duel.visibleAt!=null&&canSee(b,eye(b),p,eye(p)))this.observe(b);

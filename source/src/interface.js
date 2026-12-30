@@ -220,7 +220,7 @@ export class UI{
     if(p.practice===4){
       const index=this.match.scopeIndex;
       const best=i=>p.best[i]?p.best[i].toFixed(3)+' s':'—';
-      put('drillRule','露头计时，单列入镜时间。开镜最佳 '+best(index)+'，盲狙最佳 '+best(index+6)+'。');
+      put('drillRule','露头计时。3 切刀，1 切回，Q 快切。开镜最佳 '+best(index)+'，盲狙最佳 '+best(index+6)+'。');
     }
     const t=this.prefs.best[m.practice===3?transferRecord(m,m.openingGun):m.recordIndex];
     see('pb',this.match.ranked&&this.match.practice!==4&&Number(t)>0);

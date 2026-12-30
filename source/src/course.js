@@ -235,7 +235,9 @@ function note(g,code,reason,tip){
 // No geometry moves in the course. Reuse the eye ray between the AI,
 // first-sight scoring and review until either endpoint actually changes.
 export function guardSight(p,b){
-  const q=b.sightRay??={},py=eye(p),by=eye(b);
+  // Support drills sample both players against each guard. Do not
+  // evict the human sight ray every time the teammate is tested.
+  const q=p.friend?(b.allyRay??={}):(b.sightRay??={}),py=eye(p),by=eye(b);
   if(q.x!==p.x||q.y!==py||q.z!==p.z||q.bx!==b.x||q.by!==by||q.bz!==b.z){
     q.x=p.x;q.y=py;q.z=p.z;q.bx=b.x;q.by=by;q.bz=b.z;
     q.open=canSee(b,by,p,py);

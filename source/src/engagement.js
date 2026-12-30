@@ -95,8 +95,8 @@ function edgeMask(from,fy,to,ty,sample){
 }
 // Use the same head silhouette for the first-sight timestamp and
 // for the total duration of a second line. A visible ear still counts.
-function exposedTo(p,b){
-  if(guardSight(p,b))return true;
+function exposedTo(p,b,open=guardSight(p,b)){
+  if(open)return true;
   const v=b.edgeSight??={},q=b.sightRay;
   if(v.x!==q.x||v.y!==q.y||v.z!==q.z||v.bx!==q.bx||v.by!==q.by||v.bz!==q.bz){
     v.x=q.x;v.y=q.y;v.z=q.z;v.bx=q.bx;v.by=q.by;v.bz=q.bz;
@@ -112,7 +112,7 @@ export function sampleVision(g,b){
   if(v.x!==q.x||v.y!==q.y||v.z!==q.z||v.bx!==q.bx||v.by!==q.by||v.bz!==q.bz){
     v.x=q.x;v.y=q.y;v.z=q.z;v.bx=q.bx;v.by=q.by;v.bz=q.bz;
     v.edges=null;
-    if(v.them==null)v.reverse=open||!!edgeMask(b,q.by,p,q.y);
+    if(v.them==null)v.reverse=exposedTo(p,b,open);
   }
   if(v.you==null){
     // A visible edge must also be inside the very same projection.
@@ -205,13 +205,12 @@ export function engagementDown(g,b,time){
     d.isolated=(d.isolated??true)&&alone;
   }
   if(g.practice===10&&d.tradeMS==null&&d.allyDown!=null&&d.join!=null&&!d.early)d.tradeMS=ms(time-d.allyDown);
-  if(d.firstKill!=null){
-    // Two kills from one penetrating ray are not a zero-time transfer.
-    if(d.shots===d.firstKillShot)d.collateral=true;
-    else if(d.transfer==null)d.transfer=ms(time-d.firstKill);
-    return;
-  }
-  d.firstKill=time;d.firstKillShot=d.shots;
+  // A follow-up shot can drop both remaining opponents in a triple.
+  // Preserve a genuine first transfer, but never time the same ray twice.
+  if(d.firstKill==null)d.firstKill=time;
+  else if(d.shots===d.lastKillShot)d.collateral=true;
+  else if(d.transfer==null)d.transfer=ms(time-d.firstKill);
+  d.lastKillShot=d.shots;
 }
 export function engagementHint(g){
   if(g.noGuide)return '';
@@ -239,10 +238,10 @@ export function engagementNotes(g){
     if(d.entry)lines.push('初见预留 '+(d.entry.x*d.side).toFixed(1)+' cm'+(e?'  /  首发水平偏差 '+Math.abs(x).toFixed(1)+' cm':''));
     lines.push(!a?'留意对手的横拉距离':a.time<(b.vision.you??Infinity)?'预开枪':a.bait&&!a.hit?'骗枪  ·  等对手再拉':Math.abs(x)>15?(x>0?'架得太宽  ·  靠近箱边':'架得太近  ·  多留横拉距离'):Math.abs(e.y)>15?(e.y>0?'准星偏高':'准星偏低'):'首发接近头线');
   }else{
-    lines.push(open+'  ·  '+(g.practice===7?'补枪出现至命中 '+took(d.secondReaction):d.collateral?'一枪双杀  ·  不计转火':'首杀至转火命中 '+took(d.transfer)));
+    lines.push(open+'  ·  '+(g.practice===7?'补枪出现至命中 '+took(d.secondReaction):d.collateral&&d.transfer==null?(d.order.length===3?'一枪三杀':'一枪双杀')+'  ·  不计转火':'首杀至转火命中 '+took(d.transfer)));
     if(g.count<=2)lines.push(g.bots.map(lead).join('  /  '));
     else if(g.practice===7)lines.push('回掩体 '+d.coveredCount+' / '+d.coverChecks+' 次  ·  击杀 '+g.stats.kills+' / '+g.count);
-    else lines.push('三架  ·  击杀 '+g.stats.kills+' / 3');
+    else lines.push('三架  ·  击杀 '+g.stats.kills+' / 3'+(d.collateral&&d.transfer!=null?'  ·  一枪双杀':''));
     if(g.practice===7){
       const gap=g.bots[1].vision.you;
       if(g.count===2)lines.push(d.firstKill==null?'先完成首杀':(d.covered?'已回掩体':'未回掩体')+'  ·  首杀至接敌 '+took(gap==null?null:ms(gap-d.firstKill)));
