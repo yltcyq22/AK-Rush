@@ -34,7 +34,10 @@ try{
    const primary=g.recordIndex;
    g.weaponKey('Digit2');
    const tick=n=>{while(n-->0&&!g.ended)g.step()};
-   tick(470);
+   tick(999);
+   if(!g.player.draw)throw Error('early Deagle draw');
+   tick(1);
+   if(g.player.draw)throw Error('late Deagle draw');
    for(const b of g.bots){
      const p=g.player;p.yaw=Math.atan2(b.x-p.x,p.z-b.z)-p.rx;p.pitch=-p.ry;
      g.triggerDown();g.input.shoot=false;tick(225);

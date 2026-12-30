@@ -333,7 +333,7 @@ function press(e){
   advanceInput(e);
   // Resolve the first click at its input orientation, before a later mouse event
   // can change the ray. Sustained fire stays on the fixed-rate simulation.
-  game.triggerDown();
+  if(!game.input.shoot)game.triggerDown();
 }
 function release(e){
   if(!live())return;

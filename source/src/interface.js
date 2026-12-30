@@ -10,9 +10,9 @@ import {bindProfiles} from './profiles.js';
 import {practiceNames,practiceInfo,practiceHint} from './practice.js';
 import {DODGE_ANGLE,paintOrb,flashOpacity,drillHint} from './flash.js';
 import {bindShots} from './shotFiles.js';
-import {clamp,angle,wrap,MAX} from './arena.js';
+import {clamp,angle,wrap} from './arena.js';
 import {FEED_LIMIT,gpuLabel,loopScore,resultNotes,resultTitle,roundDelay,turnTip,statRows,modeName,recordCount,transferRecord,transferNames,shotTip,shotColor,pierceTip,plotReview,reviewText,reviewColor,endNote} from './training.js';
-import {boltProgress,centerRatio,speed,speedLimit,readyToAim,scopeBlur,stanceLabel,sight,guns} from './physics.js';
+import {boltProgress,centerRatio,speed,topSpeed,speedLimit,readyToAim,scopeBlur,stanceLabel,sight,guns} from './physics.js';
 import {difficulties} from './match.js';
 import {aimScale,horizontalScale,crossShape} from './view.js';
 export const $=id=>document.getElementById(id);
@@ -559,12 +559,15 @@ export class UI{
   velocity(g,el){
     const p=g.player;
     const raw=speed(p),v=Math.round(raw),ready=readyToAim(p),state=g.ballMode?ballStance(g):stanceLabel(p);
-    const limit=speedLimit(p);
-    if(this.limit!==limit){this.limit=limit;el.speedBase.querySelector('i').style.left=100*limit/MAX+'%'}
-    if(v!==this.lastSpeed||state!==this.lastState){
+    const max=topSpeed(p);
+    if(v!==this.lastSpeed||state!==this.lastState||max!==this.lastMax){
+      if(max!==this.lastMax){
+        this.lastMax=max;
+        el.speedBase.querySelector('i').style.left=100*speedLimit(p)/max+'%';
+      }
       this.lastSpeed=v;this.lastState=state;
       text(el.v,v);text(el.speedState,state);
-      el.speedBar.style.transform='scaleX('+Math.min(1,raw/MAX)+')';
+      el.speedBar.style.transform='scaleX('+Math.min(1,raw/max)+')';
       el.stop.style.setProperty('--speed',g.ballMode?(state==='可点击'?'#86efbc':'#b9dcff'):ready?'var(--good)':'var(--bad)');
     }
     el.keyA.classList.toggle('on',g.input.s<0);el.keyD.classList.toggle('on',g.input.s>0);

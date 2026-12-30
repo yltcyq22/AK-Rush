@@ -84,19 +84,28 @@ export const eye=p=>p.y+EYE-.46*p.duck;
 // Use a single threshold for the shot, training hint and movement statistics.
 export const overLimit=(v,p)=>v>(p?speedLimit(p):LIMIT)+1e-8;
 export const steady=p=>p.ground&&!overLimit(speed(p),p);
-export const scopeBlur=p=>clamp(Math.max(p.focus/FOCUS,p.land/.185,
+export const scopeBlur=p=>clamp(Math.max(p.focus/FOCUS,p.land/(p.landDuration||.185),
   p.ground?(speed(p)-speedLimit(p))/(topSpeed(p)-speedLimit(p)):1),0,1);
 // A cadence cue only. Never mark a valid movement stop as failed because of a previous tap.
 const settling=p=>(p.weapon==='usp'||p.weapon==='deagle')&&p.bloom>guns[p.weapon].fire*.1;
-export const readyToAim=p=>steady(p)&&!p.land&&!p.focus&&!settling(p);
-export const stanceLabel=p=>!p.ground?'空中':p.land?'落地恢复':p.focus?'开镜恢复':!steady(p)?'移动中':settling(p)?'点射恢复':p.duck===1?'蹲姿稳定':'已停稳';
+// The HUD reports the current action. Stop scoring still uses steady() alone.
+function aimBlock(p){
+  if(!p.ground)return '空中';
+  if(p.draw)return '切枪中';
+  if(p.reload)return '换弹中';
+  if(p.weapon!=='knife'&&!p.mag)return '空弹匣';
+  if(p.weapon==='awp'&&p.cool)return '拉栓中';
+  return p.land?'落地恢复':p.focus?'开镜恢复':!steady(p)?'移动中':settling(p)?'点射恢复':'';
+}
+export const readyToAim=p=>!aimBlock(p);
+export const stanceLabel=p=>aimBlock(p)||(p.duck===1?'蹲姿稳定':'已停稳');
 // Bolt readiness and scope accuracy are separate. A negative value hides
 // the strip, including while reloading or looking at the round summary.
 export const boltProgress=p=>p.weapon==='awp'&&p.cool>0&&p.mag>0&&!p.reload&&!p.draw
   ?clamp(1-p.cool/guns.awp.interval,0,1):-1;
 export function person(id,name,x,z,yaw,primary='ak',secondary='deagle'){
   const primaryGun=guns[primary];
-  return {id,name,x,z,tagScale:.4,walk:false,impact:0,y:0,vx:0,vz:0,vy:0,yaw,pitch:0,ground:true,duck:0,hp:100,tag:0,land:0,
+  return {id,name,x,z,tagScale:.4,walk:false,impact:0,landDuration:0,y:0,vx:0,vz:0,vy:0,yaw,pitch:0,ground:true,duck:0,hp:100,tag:0,land:0,
     weapon:primary,primary,previous:'knife',zoomTime:0,zoom:0,rescope:0,focus:0,
     secondary,holster:id===0?{[secondary]:{mag:guns[secondary].size,reserve:guns[secondary].spares,cool:0}}:null,draw:0,slash:0,strike:false,hand:1,
     mag:primaryGun.size,reserve:primaryGun.spares,reload:0,cool:0,idle:3,seq:0,phase:0,startX:0,startY:0,goalX:0,goalY:0,rx:0,ry:0,camX:0,camY:0,bloom:0,flash:0,bob:0,
@@ -143,19 +152,27 @@ export function updateGun(p,dt){
   p.kick*=Math.exp(-dt*24);
   updateHitFeedback(p,dt);
   p.flash=Math.max(0,p.flash-dt);
-  p.land=Math.max(0,p.land-dt);
+  // Keep elapsed recovery as a fraction when the player changes stance.
+  // The landing penalty keeps decaying even while the knife is out.
+  if(p.land||p.impact){
+    const rec=p.weapon==='knife'?(p.landDuration||.185):recoveryTime(p);
+    p.land=Math.max(0,p.land/(p.landDuration||rec)*rec-dt);
+    if(p.land<1e-9)p.land=0;
+    p.landDuration=rec;
+    p.impact*=Math.exp(-dt*Math.LN10/rec);
+    if(p.impact<1e-7)p.impact=0;
+  }
   p.jumpWait=Math.max(0,p.jumpWait-dt);
   if(p.reload>0){
     p.reload=Math.max(0,p.reload-dt);
     if(p.reload<1e-9){p.reload=0;p.mag=guns[p.weapon].size;p.reserve--}
   }
-  if(p.weapon==='knife'||!p.seq&&!p.bloom&&!p.impact)return;
+  if(p.weapon==='knife'||!p.seq&&!p.bloom)return;
   // One recovery interval removes 90% of the extra firing penalty.
   // Decay separately from the recoil animation and instantaneous movement.
   const rec=recoveryTime(p),decay=Math.exp(-dt*Math.LN10/rec);
-  p.bloom*=decay;p.impact*=decay;
+  p.bloom*=decay;
   if(p.bloom<1e-7)p.bloom=0;
-  if(p.impact<1e-7)p.impact=0;
   if(p.seq&&p.idle<=.122){
     // The view and bore move during the interval BETWEEN shots. Don't
     // jump straight to the following bullet while displaying the last one.
@@ -329,6 +346,7 @@ export function move(p,dx,dz,walk,duck,jump,dt,emit){
         p.impact=Math.min(1,p.impact-p.vy*(p.zoom?.0001:gun.land));
         p.land=lerp(gun.recover,gun.lowRecover,p.duck);
       }
+      p.landDuration=p.land;
       emit?.('land',p);
     }
     p.y=floor;p.vy=0;p.ground=true;

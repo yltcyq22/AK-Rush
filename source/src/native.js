@@ -115,7 +115,8 @@ function applyInput(kind,x,y,time){
   }else if(kind==='scope'){game.scope();
   }else if(kind==='click'){
     if(game.tape.playing){game.tape.drag(x);return}
-    if(x)game.triggerDown();else game.input.shoot=false;
+    if(!x)game.input.shoot=false;
+    else if(!game.input.shoot)game.triggerDown();
   }else if(kind==='key'){
     if(x==='Tab'){hud.tab=!!y;return}
     if(y&&game.ended&&game.tape.key(game,x)){hud.tab=false;return}

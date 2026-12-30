@@ -10,9 +10,15 @@
 
 ## 中文完整说明
 
-# AK RUSH · 01 号仓库 · 10.27.1 版
+# AK RUSH · 01 号仓库 · 10.27.2 版
 
 主界面顶部切换「对枪训练」「专项训练」「背闪训练」和「点球训练」。常规对枪可选 3、4 或 5 名机器人，默认 5 名。敌人使用 AK。主武器可选 AK-47 或 AWP，副武器可选沙鹰或 USP-S。难度有热身、标准、挑战三档。暂停时改选其中一项将开启新回合。最快清场时间按武器、人数、难度、打法和仅爆头开关分别保存。
+
+## 10.27.2 落地与开火提示修复
+
+- 落地后蹲下或起身，恢复提示与瞄准镜清晰度会跟随实际散布变化。落地附加散布降到初始值的 10% 时提示结束，余量会继续衰减。切刀也会继续恢复。
+- 速度条按当前武器和开镜状态显示满速。切枪、空弹匣、换弹和 AWP 拉栓时会显示对应状态。急停评分仍按移动判定，不受武器动作影响。
+- 按住鼠标左键时，重复的按下事件不会让半自动武器多打一枪。AK-47 仍能按住连射。
 
 ## 10.27.1 枪械校准
 
@@ -611,15 +617,17 @@ The current version's feel is closer to VALORANT.
 Project-owned code is licensed under [PolyForm Noncommercial License 1.0.0](LICENSE.md). Third-party components have their own licenses; see [Third-party.txt](Third-party.txt).
 
 
-## Warehouse 01 · v10.27.1
+## Warehouse 01 · v10.27.2
 
-[Download this release](https://github.com/yltcyq22/AK-Rush/releases/tag/v10.27.1)
+[Download this release](https://github.com/yltcyq22/AK-Rush/releases/tag/v10.27.2)
 
 Open the standalone HTML in a desktop browser, launch the Apple Silicon app on macOS, or extract the entire Windows archive and run `AK Rush.exe`. Choose x64 for Intel or AMD and arm64 for Windows on Arm.
 
 Use WASD to move and the mouse to aim. Left-click to shoot. Press T for a new setup, Y to repeat the same seed, Tab for statistics and Esc to pause.
 
 ### Changes since 10.11.1
+
+- [**10.27.2**](https://github.com/yltcyq22/AK-Rush/releases/tag/v10.27.2) Landing and firing feedback
 
 - [**10.27.1**](https://github.com/yltcyq22/AK-Rush/releases/tag/v10.27.1) Weapon calibration
 

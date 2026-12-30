@@ -1,14 +1,14 @@
 import {placementLine,placementResult} from './placement.js';
 import {autoAdvance,seriesLabel} from './series.js';
 import {ballValues,ballTip,ballResult,saveBallScore,ballPoints,ballStance} from './balls.js';
-import {angle,wrap,clamp,MAX} from './arena.js';
+import {angle,wrap,clamp} from './arena.js';
 import {plotRoute,routeGuide,paintGate} from './course.js';
 import {planLabel} from './plan.js';
 import {replayKeys,coachTip,paintCoach} from './replay.js';
 import {practiceHint} from './practice.js';
 import {flashOpacity,drillHint,paintOrb} from './flash.js';
 import {FEED_LIMIT,gpuLabel,loopScore,resultNotes,resultTitle,roundDelay,turnTip,statRows,modeName,transferNames,shotTip,shotColor,pierceTip,plotReview,reviewText,reviewColor,endNote} from './training.js';
-import {boltProgress,speed,speedLimit,readyToAim,scopeBlur,stanceLabel,sight,guns} from './physics.js';
+import {boltProgress,speed,topSpeed,speedLimit,readyToAim,scopeBlur,stanceLabel,sight,guns} from './physics.js';
 import {difficulties} from './match.js';
 import {aimScale,horizontalScale} from './view.js';
 import glyphs from '../mac/glyphs.json';
@@ -174,15 +174,15 @@ export class HUD{
     this.rect(x-76,top+47,152*g.freeze/(g.freezeMax||3000),3,col);
   }
   velocity(g,x,h){
-    const p=g.player,balls=g.ballMode,v=speed(p);
+    const p=g.player,balls=g.ballMode,v=speed(p),max=topSpeed(p);
     const state=balls?ballStance(g):stanceLabel(p);
     const col=balls?(state==='可点击'?good:0xb9dcff):readyToAim(p)?good:bad;
     if(balls)this.rect(x-151,h-70,302,43,ink,.95);
     else this.rect(x-74,h-66,148,38,ink,.32);
     this.label(Math.round(v)+' u/s',x-67,h-51,15,white,0,1,!balls);
     this.label(state,x+67,h-51,13,col,1,1,!balls);
-    this.rect(x-67,h-37,134,4,white,.26);this.rect(x-67,h-37,134*clip(v/MAX),4,col);
-    this.rect(x-67+134*speedLimit(p)/MAX,h-39,2,8,white);
+    this.rect(x-67,h-37,134,4,white,.26);this.rect(x-67,h-37,134*clip(v/max),4,col);
+    this.rect(x-67+134*speedLimit(p)/max,h-39,2,8,white);
     for(let d=balls?-2:-1;d<=(balls?2:1);d++){
       if(!d)continue;
       const depth=Math.abs(d)===2;
