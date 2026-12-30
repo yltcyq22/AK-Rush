@@ -143,7 +143,7 @@ console.log('PASS automatic countdown retry, reject 1ms tap followed by coasting
   let terrain=0;
   for(let k=0;k<m.length;k+=21){
     const slot=m[k+6],actor=slot>0&&slot<121?(slot-1)%20:-1;
-    const fx=actor===0||actor===17||slot===125||slot>=135;
+    const fx=actor===0||actor===17||slot===125||slot>=138;
     if(k<m.leanCount*7)assert(!fx);
     else if(slot===0)terrain++;else assert(fx);
   }

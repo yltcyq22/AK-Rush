@@ -543,3 +543,16 @@ body.clutch #game{cursor:default}
  #front .intro:has(#practiceOpts:not([hidden])) #loadout{margin-top:7px}
  #front .intro #specialInfo{padding:5px 10px;font-size:12px;margin:5px 0}
 }
+
+/* Compact secondary selection stays on the header row at short heights. */
+#front .sidegun{gap:10px;white-space:nowrap}
+#sidearms{display:inline-flex;background:#e7e9ee;border-radius:20px;padding:2px}
+#sidearms button,#startPistol{cursor:pointer;background:transparent;color:#656a75;height:25px;display:inline-flex;align-items:center;justify-content:center;gap:4px;letter-spacing:0;font:inherit;font-weight:590;padding:0 10px;border-radius:18px;border:0}
+#sidearms button.on{color:var(--tint);background:white;box-shadow:0 1px 4px #23374c26}
+#sidearms button:hover,#startPistol:hover,#startPistol[aria-pressed=true]{color:var(--tint)}
+#startPistol{gap:6px;padding:0}
+#startPistol span{display:grid;place-content:center;width:14px;height:14px;border:1px solid #9da5b1;color:transparent;border-radius:4px;font:700 11px system-ui}
+#startPistol[aria-pressed=true] span{color:white;background:var(--tint);border-color:var(--tint)}
+#front .sidegun .ic{width:24px;height:13px}
+@media(max-height:770px){#front .sidegun{margin-block:-4px}#sidearms button,#startPistol{height:22px}}
+@media(max-width:1080px),(max-height:635px){#front .sidegun .ic{display:none}#sidearms button{padding:0 8px}#front .sidegun{font-size:11px;gap:7px}}

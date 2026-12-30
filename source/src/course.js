@@ -93,7 +93,7 @@ function enter(g,leg){
     g.lastShot=null;g.attempt=g.pendingStop=null;g.stopFeedback='';
   }
   g.contacts=[];g.tape.reset();g.lastEnemy=g.lastBrake=g.pierce=null;
-  g.lastNoise=null;g.noiseTime=-10;
+  g.lastNoise=null;g.noiseTime=-10;g.quietShot=null;
 }
 const legName=d=>d.leg===1?'去程':'回程';
 function note(g,code,reason,tip){

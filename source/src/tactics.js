@@ -10,7 +10,7 @@ export function specialStart(g,rng){
   g.count=1+Math.floor(rng()*3);
   p.hp=27+Math.floor(rng()*14);
   p.mag=g.primary==='ak'?4+Math.floor(rng()*11):1+Math.floor(rng()*4);
-  p.reserve=1;p.holster.deagle.reserve=0;
+  p.reserve=1;p.holster[p.secondary].reserve=0;
   g.woundStart={hp:p.hp,mag:p.mag,count:g.count};
 }
 export function replenish(g,b){

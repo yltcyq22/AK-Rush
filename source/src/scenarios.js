@@ -26,23 +26,23 @@ export function encode(g){
   const stopDir=g.stopSide===-1?1:g.stopSide===1?2:0;
   const values=[p,g.duelType||0,g.level??1,p===2?g.count-4:p===1?stopDir:!p&&!g.duelType&&!g.flashMode?g.count-3:0,g.behavior||0,
     (g.sideOverride||0)+1,(g.skipStart??-1)+1,+!!g.central,+(g.primary==='awp'),+!!g.headOnly,+!!g.infinite,
-    +!!g.burst,+!!g.flashMode,+(g.flashSide===-1),+!!g.flashRandom,+!!g.advanced];
+    +!!g.burst,+!!g.flashMode,+(g.flashSide===-1),+!!g.flashRandom,+!!g.advanced,+(g.secondary==='usp'),+!!g.startPistol];
   const word=values.reduceRight((v,x,i)=>v*bases[i]+x,0);
   const body=['R1',b36(g.roundSeed>>>0),b36(word),...(p===12?g.layout.map(slot):[])].join('-');
   return body+'-'+check(body);
 }
-const bases=[13,3,3,3,3,3,7,2,2,2,2,2,2,2,2,2];
+const bases=[13,3,3,3,3,3,7,2,2,2,2,2,2,2,2,2,2,2];
 export function decode(raw){
   if(typeof raw!=='string'||raw.length>80)return null;
   const code=raw.trim().toUpperCase(),bits=code.split('-'),sum=bits.pop();
   if(bits.length<3||bits[0]!=='R1'||sum!==check(bits.join('-'))||!bits.every(v=>/^[A-Z0-9]{1,7}$/.test(v)))return null;
   const seed=parseInt(bits[1],36);
   let word=parseInt(bits[2],36);
-  const [practice,duelType,level,num,behavior,side,skip,central,awp,head,infinite,burst,flash,half,random,advanced]=bases.map(b=>{const x=word%b;word=Math.floor(word/b);return x});
+  const [practice,duelType,level,num,behavior,side,skip,central,awp,head,infinite,burst,flash,half,random,advanced,usp,startPistol]=bases.map(b=>{const x=word%b;word=Math.floor(word/b);return x});
   const layout=bits.slice(3).map(v=>position(parseInt(v,36)));
   if(word||seed>0xffffffff||practice===5||practice&&flash||(practice||flash)&&duelType||
     (practice===12?!validLayout(layout):layout.length))return null;
-  const opts={practice,duelType,layout,stopSide:practice===1&&num?(num===1?-1:1):0,level,behavior,count:3+num,preaimCount:4+num,primary:awp?'awp':'ak',
+  const opts={practice,duelType,layout,stopSide:practice===1&&num?(num===1?-1:1):0,level,behavior,count:3+num,preaimCount:4+num,primary:awp?'awp':'ak',secondary:usp?'usp':'deagle',startPistol:!!startPistol,
     headOnly:!!head,infinite:!!infinite,stopBurst:!!burst,flashMode:!!flash,flashSide:half?-1:1,flashRandom:!!random,advancedFlash:!!advanced};
   return {opts,start:{roundSeed:seed,skipStart:skip-1,central:!!central,sideOverride:side-1}};
 }
@@ -52,7 +52,7 @@ export function daily(date=new Date()){
   return {day,code:encode({practice:2,level:1,count:5,central:true,infinite:true,roundSeed:Math.imul(seed,2654435761)})};
 }
 export function editorCode(layout,p){
-  return encode({practice:12,layout,level:p.level,primary:p.primary,infinite:p.infinite,headOnly:p.headOnly,central:true,roundSeed:12345});
+  return encode({practice:12,layout,level:p.level,primary:p.primary,secondary:p.secondary,startPistol:p.startPistol,infinite:p.infinite,headOnly:p.headOnly,central:true,roundSeed:12345});
 }
 export function exerciseOptions(g,p){
   return {...g.exercise.current.opts,prep:p.prep,frameGraph:p.frameGraph,noGuide:p.noGuide,viewMode:p.viewMode};
@@ -94,8 +94,8 @@ export function advanceExercise(g,repeat){
     // Merely changing the seed of a hand-placed layout repeats every
     // guard. Use a timed hold for the gap, leaving the saved layout intact.
     if(a.current.opts.practice===12||a.current.opts.stopSide){
-      const {level,primary,headOnly,infinite}=a.current.opts;
-      a.current=decode(encode({practice:6,level,primary,headOnly,infinite,roundSeed:seed,central:true}));
+      const {level,primary,secondary,startPistol,headOnly,infinite}=a.current.opts;
+      a.current=decode(encode({practice:6,level,primary,secondary,startPistol,headOnly,infinite,roundSeed:seed,central:true}));
     }else{
       a.current={...a.current,start:{...a.current.start,roundSeed:seed,sideOverride:0}};
     }

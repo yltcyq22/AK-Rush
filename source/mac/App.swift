@@ -421,6 +421,7 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
                 else if CommandLine.arguments.contains("--verify-buttons"){self.testScopeButtons()}
                 else if CommandLine.arguments.contains("--verify-diary"){self.testDiary()}
                 else if CommandLine.arguments.contains("--verify-balls"){self.testBalls()}
+                else if CommandLine.arguments.contains("--verify-usp"){self.testPistol()}
                 else if CommandLine.arguments.contains("--verify-practice"){self.testPractice()}
                 else if CommandLine.arguments.contains("--verify-flash"){self.testFlash()}
                 else{self.testRound()}
@@ -542,6 +543,36 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
                               let p=g["player"] as? [String:Any],let yaw=p["yaw"] as? Double,
                               abs(yaw)<0.000001,(g["clock"] as? Double ?? 0)>0 else{exit(96)}
                         check()
+                    }
+                }
+            }
+        }
+    }
+    private func testPistol(){
+        let begin="""
+        const pick=s=>document.querySelector(s);
+        pick('[data-drill="2"]').click();pick('[data-kind="5"]').click();
+        pick('[data-secondary="usp"]').click();
+        if(pick('#startPistol').getAttribute('aria-pressed')!=='true')pick('#startPistol').click();
+        if(pick('#infinite').checked)pick('#infinite').click();
+        pick('#prep').value='0';pick('#prep').dispatchEvent(new Event('change'));
+        pick('#leanMode').click();pick('#start').click();true
+        """
+        web.evaluateJavaScript(begin){_,error in
+            if let error=error {print(error);exit(90)}
+            DispatchQueue.main.asyncAfter(deadline:.now()+1.1){
+                guard self.inMetal,self.captured else{exit(91)}
+                self.testButton(true,right:true);self.testButton(false,right:true)
+                self.testButton(true)
+                DispatchQueue.main.asyncAfter(deadline:.now()+0.54){
+                    self.testButton(false)
+                    self.panel?.loop.check{str,_ in
+                        guard let g=try? JSONSerialization.jsonObject(with:Data(str.utf8)) as? [String:Any],
+                              let p=g["player"] as? [String:Any],p["weapon"] as? String=="usp",
+                              p["mag"] as? Int==11,p["reserve"] as? Int==2,
+                              let stats=g["stats"] as? [String:Any],stats["shots"] as? Int==1 else{print("FAIL USP-S");exit(92)}
+                        print("PASS Mac USP-S picker to Metal, finite magazine, secondary click ignored and semi-auto hold")
+                        exit(0)
                     }
                 }
             }

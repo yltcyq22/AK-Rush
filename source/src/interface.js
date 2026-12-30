@@ -28,7 +28,7 @@ const svg=(id,cls='')=>'<svg class="ic '+cls+'"><use href="#'+id+'"/></svg>';
 const palette=['#78ff79','#72f5ff','#fff','#ffe345','#ff699c'];
 const options=['noGuide','minimal','loopFlash','advancedFlash','stopBurst','frameGraph','inputMeter','dimFlash','rawInput','airCoach','wheelJump','headOnly','leanMode','review','infinite','tracers','linkCross','coach','autoNext','leftHand','follow','marker','fps'];
 const inputLabels={ready:'开始时尝试绕过系统加速',raw:'上次训练已使用原始输入',system:'使用系统鼠标输入',fallback:'暂不可用，已切回系统输入',standard:'已锁定 · 系统输入',compat:'已锁定 · 原始输入不可用，使用系统输入',unknown:'已锁定 · 浏览器未确认原始输入',unlocked:'未锁定 · 继续训练时重试'};
-export const defaults={...seriesPrefs,...ballOptions({}),preaimCount:4,placementCount:5,placementGoal:0,noGuide:false,minimal:false,loopFlash:false,advancedFlash:false,stopBurst:false,prep:3,dpi:800,frameGraph:false,duelType:0,practice:0,lastPractice:1,flashMode:false,flashSide:1,flashRandom:false,dimFlash:false,inputMeter:false,rawInput:true,scope1:1,scope2:1,airCoach:true,wheelJump:false,behavior:0,headOnly:false,leanMode:false,review:true,count:5,primary:'ak',infinite:true,recoil:DEFAULT_RECOIL,tracers:true,viewMode:1,sensitivity:1.20,volume:.52,msaa:4,quality:window.akMetal?2:1,fpsCap:360,cross:5,crossY:5,crossBase:5,linkCross:true,color:0,level:1,coach:true,autoNext:true,marker:true,leftHand:false,follow:false,fps:true};
+export const defaults={...seriesPrefs,...ballOptions({}),preaimCount:4,placementCount:5,placementGoal:0,noGuide:false,minimal:false,loopFlash:false,advancedFlash:false,stopBurst:false,prep:3,dpi:800,frameGraph:false,duelType:0,practice:0,lastPractice:1,flashMode:false,flashSide:1,flashRandom:false,dimFlash:false,inputMeter:false,rawInput:true,scope1:1,scope2:1,airCoach:true,wheelJump:false,behavior:0,headOnly:false,leanMode:false,review:true,count:5,primary:'ak',secondary:'deagle',startPistol:false,infinite:true,recoil:DEFAULT_RECOIL,tracers:true,viewMode:1,sensitivity:1.20,volume:.52,msaa:4,quality:window.akMetal?2:1,fpsCap:360,cross:5,crossY:5,crossBase:5,linkCross:true,color:0,level:1,coach:true,autoNext:true,marker:true,leftHand:false,follow:false,fps:true};
 const key='akRush.warehouse.01';
 export function load(){
   let saved={};
@@ -60,6 +60,7 @@ function normalized(saved){
   prefs.crossBase=clamp(prefs.crossBase,2,12);
   prefs.color=clamp(Math.round(prefs.color),0,palette.length-1);
   prefs.primary=prefs.primary==='awp'?'awp':'ak';
+  prefs.secondary=prefs.secondary==='usp'?'usp':'deagle';
   if(![0,1,2].includes(prefs.duelType))prefs.duelType=0;
   if(![0,1,2].includes(prefs.behavior))prefs.behavior=0;
   if(![4,5,6].includes(prefs.preaimCount))prefs.preaimCount=4;
@@ -105,6 +106,8 @@ export class UI{
     for(const b of $('practiceKinds').children)if(b.dataset.kind)b.onclick=()=>this.choose('practice',+b.dataset.kind);
     for(const b of $('difficulty').children)b.onclick=()=>this.choose('level',Number(b.dataset.level));
     for(const b of $('loadout').children)b.onclick=()=>this.choose('primary',b.dataset.primary);
+    for(const b of $('sidearms').children)b.onclick=()=>this.choose('secondary',b.dataset.secondary);
+    $('startPistol').onclick=()=>this.choose('startPistol',!prefs.startPistol);
     for(const b of $('opponents').children)b.onclick=()=>this.choose('count',Number(b.dataset.count));
     this.closeShots=bindShots(sound);
     $('settingsBtn').onclick=()=>this.settings(true);
@@ -116,7 +119,7 @@ export class UI{
     $('dismiss').onclick=$('apply').onclick=()=>this.settings(false);
     $('prefs').addEventListener('click',e=>{if(e.target===$('prefs'))this.settings(false)});
     $('restore').onclick=()=>{
-      const {level,count,primary}=prefs;Object.assign(prefs,defaults,{level,count,primary});
+      const {level,count,primary,secondary,startPistol}=prefs;Object.assign(prefs,defaults,{level,count,primary,secondary,startPistol});
       if(this.match.configure(prefs)||this.match.plan){this.match.nativeRestart=true;this.match.resetSession();this.match.reset()}
       this.refresh();notice('已恢复默认设置',1100);
     };
@@ -178,7 +181,7 @@ export class UI{
     this.match.nativeRestart=true;this.match.configure(this.prefs);this.match.resetSession();this.match.reset();
     this.refresh();
     if(this.mode==='paused'){
-      put('pauseData',this.match.practice===5?'站桩定位 · 新回合':this.match.practice===2?'预瞄训练 · 新回合':this.match.ballMode?modeName(this.match)+' · 新回合':this.match.loopFlash?'连续回拉  ·  新回合':guns[this.match.primary].name+'　·　1 V '+this.match.count+'　·　'+difficulties[this.prefs.level].name+'　·　新回合');
+      put('pauseData',this.match.practice===5?'站桩定位 · 新回合':this.match.practice===2?'预瞄训练 · 新回合':this.match.ballMode?modeName(this.match)+' · 新回合':this.match.loopFlash?'连续回拉  ·  新回合':guns[this.match.openingGun].name+'　·　1 V '+this.match.count+'　·　'+difficulties[this.prefs.level].name+'　·　新回合');
       put('startText','开始训练');
     }
   }
@@ -206,9 +209,9 @@ export class UI{
       const best=i=>p.best[i]?p.best[i].toFixed(3)+' s':'—';
       put('drillRule','露头计时，单列入镜时间。开镜最佳 '+best(index)+'，盲狙最佳 '+best(index+6)+'。');
     }
-    const t=this.prefs.best[m.practice===3?transferRecord(m,m.primary):m.recordIndex];
+    const t=this.prefs.best[m.practice===3?transferRecord(m,m.openingGun):m.recordIndex];
     see('pb',this.match.ranked&&this.match.practice!==4&&Number(t)>0);
-    if(t)text($('pb').querySelector('span'),(m.flashMode?'爆后最佳 ':m.practice===3?transferNames[m.primary]+' 最佳 ':'最佳 ')+Number(t).toFixed(m.practice===3?3:2)+' s');
+    if(t)text($('pb').querySelector('span'),(m.flashMode?'爆后最佳 ':m.practice===3?transferNames[m.openingGun]+' 最佳 ':'最佳 ')+Number(t).toFixed(m.practice===3?3:2)+' s');
   }
   // Show the last capture, not a prediction based on the user's preference.
   inputSource(source,actual=true){
@@ -296,7 +299,10 @@ export class UI{
     see('variant',p.flashMode||p.practice===1);
     $('variant').setAttribute('aria-pressed',String(p.flashMode?p.advancedFlash:p.stopBurst));
     put('variant',p.flashMode?'进阶背闪':'急停连射');
-    document.querySelector('.sidegun').hidden=fixed;
+    document.querySelector('.sidegun').hidden=fixed||loop||p.ballMode;
+    $('startPistol').setAttribute('aria-pressed',String(this.match.startPistol));
+    $('pistolHint').parentNode.hidden=fixed||loop||p.ballMode;
+    put('pistolHint',guns[this.match.secondary].name);
     for(const b of $('loadout').children)b.disabled=fixed&&b.dataset.primary!==this.match.primary;
     for(const b of $('practiceKinds').children){
       const on=+b.dataset.kind===p.practice;
@@ -353,7 +359,7 @@ export class UI{
     $('soundBtn').querySelector('use').setAttribute('href',p.volume?'#sound':'#muted');
     $('soundBtn').title=getHint(p);$('soundBtn').setAttribute('aria-label',getHint(p));
     put('allies',p.practice===10?2:1);put('versusCount',special===1?'1–3':this.match.advanced?1:this.match.count);see('scopeHint',this.match.primary==='awp');
-    for(const key of ['count','primary'])for(const b of document.querySelectorAll('[data-'+key+']')){
+    for(const key of ['count','primary','secondary'])for(const b of document.querySelectorAll('[data-'+key+']')){
       const on=b.dataset[key]===String(this.match[key]);b.classList.toggle('on',on);b.setAttribute('aria-pressed',String(on));
     }
     for(const b of $('difficulty').children){

@@ -6,6 +6,7 @@ export const KNIFE_SPEED=250,KNIFE_DRAW=.32,AK_DRAW=.55,SLASH=.44;
 export const TURN_THRESHOLD=10*DEG;
 export const guns={
   ak:{name:'AK-47',size:30,reload:RELOAD,interval:.100,draw:AK_DRAW,speed:MAX,tip:[0,.012,-.586]},
+  usp:{name:'USP-S',size:12,reload:2.17,interval:.170,draw:.36,speed:240,tip:[0,.028,-.405]},
   deagle:{name:'沙鹰',size:7,reload:2.18,interval:.225,draw:.42,speed:230,tip:[0,.028,-.275]},
   awp:{name:'AWP',size:10,reload:3.65,interval:1.455,draw:.95,speed:200,tip:[0,.016,-.865]},
   knife:{name:'匕首',size:0,reload:0,draw:KNIFE_DRAW,speed:KNIFE_SPEED}
@@ -75,10 +76,10 @@ export const stanceLabel=p=>!p.ground?'空中':p.land?'落地恢复':p.focus?'�
 // the strip, including while reloading or looking at the round summary.
 export const boltProgress=p=>p.weapon==='awp'&&p.cool>0&&p.mag>0&&!p.reload&&!p.draw
   ?clamp(1-p.cool/guns.awp.interval,0,1):-1;
-export function person(id,name,x,z,yaw,primary='ak'){
+export function person(id,name,x,z,yaw,primary='ak',secondary='deagle'){
   return {id,name,x,z,y:0,vx:0,vz:0,vy:0,yaw,pitch:0,ground:true,duck:0,hp:100,tag:0,land:0,
     recoil:id===0?DEFAULT_RECOIL:1,weapon:primary,primary,previous:'knife',zoomTime:0,zoom:0,rescope:0,focus:0,
-    holster:id===0?{deagle:{mag:7,reserve:3,cool:0}}:null,draw:0,slash:0,strike:false,hand:1,
+    secondary,holster:id===0?{[secondary]:{mag:guns[secondary].size,reserve:secondary==='usp'?2:3,cool:0}}:null,draw:0,slash:0,strike:false,hand:1,
     mag:guns[primary].size,reserve:3,reload:0,cool:0,idle:3,seq:0,phase:0,startX:0,startY:0,goalX:0,goalY:0,rx:0,ry:0,camX:0,camY:0,bloom:0,flash:0,bob:0,
     stride:0,facing:0,lean:0,step:0,kick:0,hurt:0,dead:0,moveHeat:0,jumpWait:0,carry:0,airTurn:null,trigger:false};
 }
@@ -110,7 +111,8 @@ export function updateGun(p,dt){
   if(p.id===0){
     const other=p.holster.awp||p.holster.ak;
     if(other?.cool>0)other.cool=Math.max(0,other.cool-dt);
-    if(p.holster.deagle?.cool>0)p.holster.deagle.cool=Math.max(0,p.holster.deagle.cool-dt);
+    const sidearm=p.holster[p.secondary];
+    if(sidearm?.cool>0)sidearm.cool=Math.max(0,sidearm.cool-dt);
   }
   p.draw=Math.max(0,p.draw-dt);
   p.slash=Math.max(0,p.slash-dt);
@@ -128,7 +130,7 @@ export function updateGun(p,dt){
     p.reload=Math.max(0,p.reload-dt);
     if(p.reload<1e-9){p.reload=0;p.mag=guns[p.weapon].size;p.reserve--}
   }
-  const rec=p.weapon==='deagle'?.55*(1-.25*p.duck):p.weapon==='awp'?.68:lerp(.368,.506,clamp((p.seq-2)/3,0,1))*(1-p.duck*.17);
+  const rec=p.weapon==='usp'?.285*(1-.19*p.duck):p.weapon==='deagle'?.55*(1-.25*p.duck):p.weapon==='awp'?.68:lerp(.368,.506,clamp((p.seq-2)/3,0,1))*(1-p.duck*.17);
   p.bloom*=Math.exp(-dt*2.42/rec);
   if(p.seq&&p.idle<=.122){
     // The view and bore move during the interval BETWEEN shots. Don't
@@ -375,6 +377,7 @@ export function spread(p){
     const cone=p.zoom?.00064+.025*p.focus/FOCUS:.075;
     return cone+.19*run+air+.044*p.land/.185;
   }
+  if(p.weapon==='usp')return .0031-.0011*p.duck+p.bloom+.079*run*(2-run)+air+.018*p.land/.185;
   if(p.weapon==='deagle')return .0036-.0012*p.duck+p.bloom+.155*run*(2-run)+air+.024*p.land/.185;
   const settled=.0028-.00065*p.duck+p.bloom;
   return settled+.18*run*(2-run)+air+.012*p.land/.185;
@@ -401,14 +404,14 @@ export function fire(p,rng,dt=0,testControl=null){
   if(!p.infinite)p.mag--;
   // Decay the recoil phase only during a pause in fire. Reversing strafe
   // with the trigger down must never restart the sequence.
-  if(p.weapon==='awp'||p.weapon==='deagle'){
-    const sniper=p.weapon==='awp';
+  if(p.weapon!=='ak'){
+    const sniper=p.weapon==='awp',usp=p.weapon==='usp';
     p.startX=p.rx;p.startY=p.ry;
-    p.goalX=p.rx+(sniper?.24:(p.seq%2?-.32:.27))*DEG;
-    p.goalY=p.ry+(sniper?3.35:2.45)*DEG;
-    p.bloom=sniper?0:Math.min(.079,p.bloom+.047);
+    p.goalX=p.rx+(sniper?.24:usp?(p.seq%2?-.105:.087):(p.seq%2?-.32:.27))*DEG;
+    p.goalY=p.ry+(sniper?3.35:usp?.94:2.45)*DEG;
+    p.bloom=sniper?0:usp?Math.min(.028,p.bloom+.013):Math.min(.079,p.bloom+.047);
     p.seq++;p.phase=p.seq;p.cool=guns[p.weapon].interval-dt;
-    p.idle=0;p.kick=sniper?1.48:1;p.flash=.045;
+    p.idle=0;p.kick=sniper?1.48:usp?.56:1;p.flash=usp?0:.045;
     if(sniper){p.rescope=p.mag?p.zoom:0;setScope(p,0)}
     return ray;
   }
@@ -433,6 +436,10 @@ export function fire(p,rng,dt=0,testControl=null){
 export const BOT_NEAR=15;
 export function damage(zone,d,playerShot=true,weapon='ak'){
   if(playerShot&&weapon==='awp')return zone==='head'?420:zone==='leg'?85:zone==='gut'?137:111;
+  if(playerShot&&weapon==='usp'){
+    const u=ballistics.usp;
+    return armoredHit(u,downrange(u,u.base,d),zone);
+  }
   if(playerShot&&weapon==='deagle')return zone==='head'?154:zone==='leg'?37:zone==='gut'?60:d<18?51:44;
   if(playerShot)return zone==='head'?108:27;
   if(zone==='head')return 87;
@@ -454,9 +461,14 @@ export function pose(p){
     const shoulder=[s*.195+tilt*.63,1.373+offset,chest[2]+.059*s];
     const elbow=[s*(s===1?.317:.235)+tilt,1.15+offset+(s===1?0:.031),chest[2]-(s===1?.13:.259)];
     const hand=[(s===1?.105:.012)+tilt,1.385+offset+(s===1?0:.039)+p.pitch*(s===1?.21:.43),chest[2]-(s===1?.28:.54)+p.kick*.026];
+    if(p.weapon==='usp'){
+      hand[0]=tilt+(s===1?.087:.039);hand[1]=1.404+offset+p.pitch*.395;
+      hand[2]=chest[2]-(s===1?.401:.441)+p.kick*.026;
+    }
     arms.push([shoulder,elbow,hand]);
   }
   const gun=[tilt+.082,1.475+offset+.29*p.pitch,chest[2]-.296+p.kick*.032];
+  if(p.weapon==='usp'){gun[0]=tilt+.076;gun[1]+=p.pitch*.11;gun[2]-=.115}
   return {head,chest,hip,legs,arms,gun};
 }
 function sphere(ox,oy,oz,dx,dy,dz,x,y,z,r){

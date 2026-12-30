@@ -24,6 +24,7 @@
   <symbol id="bot" viewBox="0 0 30 30"><path fill="currentColor" stroke="none" fill-rule="evenodd" d="M3.2 13C3.2 6.8 7.6 2 15 2s11.8 4.8 11.8 11v1H3.2zm1.3 3H26l-1 6-3 2-1 3H9l-1-3-3-2zm3.1 1 1.5 3.6h4.7L15 19l1.3 1.6H21l1.5-3.6zM2 15h2v6H2zm24 0h2v6h-2z"/></symbol>
   <symbol id="hs" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7.7"/><path d="M12 1v6m0 10v6M1 12h6m10 0h6"/><circle cx="12" cy="12" r="1.2" fill="currentColor"/></symbol>
   <symbol id="awp" viewBox="0 0 120 35"><path fill="currentColor" stroke="none" d="M1 14h8v1h33v-3h19V9h-8V4h6l4 1h10V3h4v2h8V4h5v6h-5V9h-3v3h8l3 2h17v-2h8v14h-5l-3-2-16-3-6 2-3 6h-5v-8H70v6h-9v-6H48l-9-2H9v1H1zm64-5v3h13V9z"/></symbol>
+  <symbol id="usp" viewBox="0 0 68 35"><path fill="currentColor" d="M0 7h27v2h3V5h3V3h3v2h23V2h5v3h3v10h-6l5 15-3 2H51l-3-10h-8l-4-6h-6v-3h-3v2H0zm39 9 3 4h5l-1-4z" fill-rule="evenodd" stroke="none"/></symbol>
   <symbol id="deagle" viewBox="0 0 68 35"><path fill="currentColor" stroke="none" d="M3 6h3V3h3v3h42V3h5v3h7v8h-6l5 16-4 2H44l-4-11h-9l-5-6H5V12H3zm27 9 3 4h6l-2-4z"/></symbol>
   <symbol id="blade" viewBox="0 0 60 16"><path stroke="none" fill="currentColor" d="M1 6h19V2h3v2h36Q51 13 35 12H23v3h-3v-4H1z"/></symbol>
   <symbol id="heart" viewBox="0 0 24 24"><path stroke="none" fill="currentColor" d="M8.5 2h7v6.5H22v7h-6.5V22h-7v-6.5H2v-7h6.5z"/></symbol>
@@ -113,7 +114,13 @@
       <div class="descriptor"><span><span id="allies">1</span> <span class="versus">V</span> <span id="versusCount">5</span></span><i></i><span id="opponentInfo">对手持 AK</span><i></i><span id="practiceLabel">正常拉枪</span></div>
     </div>
     <div id="pauseTitle" hidden><div class="pausedHead"><h2>训练暂停</h2><button id="lastInput" hidden title="上次训练使用的鼠标输入，点击查看设置"></button></div><div id="pauseData"></div></div>
-    <div class="setupLine"><span>主武器</span><span class="sidegun"><svg class="ic"><use href="#deagle"/></svg>副武器 · 沙鹰</span></div>
+    <div class="setupLine"><span>主武器</span><span class="sidegun">
+      <button id="startPistol" aria-pressed="false" title="开局直接拿副武器，按 1 切回主武器"><span aria-hidden="true">✓</span>副武器开局</button>
+      <span id="sidearms" role="group" aria-label="副武器">
+        <button data-secondary="deagle" title="沙鹰 · 7 发"><svg class="ic"><use href="#deagle"/></svg>沙鹰</button>
+        <button data-secondary="usp" title="USP-S · 12 发 · 消音"><svg class="ic"><use href="#usp"/></svg>USP-S</button>
+      </span>
+    </span></div>
     <div id="loadout" class="switch" role="group" aria-label="主武器">
       <button data-primary="ak"><svg class="ic"><use href="#ak"/></svg>AK-47</button>
       <button data-primary="awp"><svg class="ic"><use href="#awp"/></svg>AWP</button>
@@ -208,7 +215,7 @@
   <footer>
     <div class="bindings" id="ballKeys" hidden><span id="strafeKeys"><kbd>WASD</kbd>移动</span><span><svg class="ic"><use href="#mouse"/></svg>点击</span><span><kbd>T</kbd>换组</span><span><kbd>Y</kbd>同组重练</span><span><kbd>Tab</kbd>战绩</span><span><kbd>Esc</kbd>暂停</span></div>
     <div class="bindings">
-      <span><kbd>WASD</kbd>移动</span><span><svg class="ic"><use href="#mouse"/></svg>开火</span><span><kbd>1</kbd>主武器</span><span><kbd>2</kbd>沙鹰</span><span><kbd>3</kbd>切刀</span><span id="scopeHint" hidden><kbd>右键 / V</kbd>开镜</span><span><kbd>R</kbd>换弹</span><span><kbd>T</kbd>重开</span><span><kbd>Y</kbd>同点重练</span><span><kbd>Tab</kbd>战绩</span><span><kbd>Esc</kbd>暂停</span>
+      <span><kbd>WASD</kbd>移动</span><span><svg class="ic"><use href="#mouse"/></svg>开火</span><span><kbd>1</kbd>主武器</span><span><kbd>2</kbd><span id="pistolHint">沙鹰</span></span><span><kbd>3</kbd>切刀</span><span id="scopeHint" hidden><kbd>右键 / V</kbd>开镜</span><span><kbd>R</kbd>换弹</span><span><kbd>T</kbd>重开</span><span><kbd>Y</kbd>同点重练</span><span><kbd>Tab</kbd>战绩</span><span><kbd>Esc</kbd>暂停</span>
     </div>
     <div class="location"><svg class="ic"><use href="#pin"/></svg><span id="mapCaption">01 号仓库 · 1.5 白箱</span></div>
   </footer>
@@ -359,7 +366,7 @@
       </div>
       <div class="instruction"><b>循环方式</b><p>在开始按钮旁选择。快速循环自动换组，同组循环重复相同开局，两者都从第二局跳过准备。按 H 可停住结算，T 换组。自动下一局开关只影响常规回合和训练计划。</p>
       <b>无限训练</b><p>对枪和预瞄每击杀一人回复 25 HP，最多 100。每波清完保留血量，阵亡后重新挑战。点球不限时，按 Enter 结算。无限训练只计本次成绩。</p>
-      <b>死亡回放</b><p>阵亡结算按 K 播放最后约两秒，J 切换对手与本人视角，L 切换 0.5 和 0.25 倍速。关键时刻自动暂停。空格播放或暂停，左右方向键逐个采样点查看，按住左键左右拖动。K 返回结算，B 直接重练。画面由位置快照插值生成。暂停时小地图用蓝线显示路线，青点标急停，黄点标开枪，红线显示敌方弹道。</p><b>死亡重练</b><p>阵亡后或自动进入下一局的准备期内按 B，回到阵亡前约两秒重练，不计入战绩。按 Y 从同一出生点重新练整局。</p><b>走位与预瞄</b><p>每侧 4、5 或 6 名 AK 守卫同时就位，站定架枪。自行选择清点顺序，清完后到绿圈，在对面出生区换边打回。小步拉出，先看近角，再清远点和中缝。阵亡后红线指向击杀你的守卫，橙线标出其他暴露方向。K 看回放，J 换视角，B 重练本侧，Y 重练整趟。</p><b>连续回拉</b><p>每组五次。转开至少 70°，爆闪后 1.2 秒内回正到爆点方向左右 20° 内。回正后 80 ms 评估角度，S、A、B 分别要求不超过 2°、5°、10°，其余为 C。进阶背闪中，假闪出现至对手拉出前视角再转开 35° 计为受骗。</p><b>背闪训练</b><p>选定半区后，每次只会从三个出口之一出来一名对手。听到出闪声就转开视角，爆闪时视线与爆点相差至少 70°，然后回拉击杀。70° 时只会短暂泛白，角度越大影响越小，90° 起完全避闪。躲进掩体能挡闪，提前背身或只击杀不算过关。Y 重练相同出口和延迟。</p><b>旋转跳</b><p>按 W 助跑，按空格起跳后松开 W。按住 A 向左转鼠标，或按住 D 向右转。速度条上方显示实际移动方向转过的角度和速度变化。中途换向时同时切换方向键。S 跳会分别显示最近两段转角。</p><b>同点重练与复盘</b><p>Y 重练相同的出生点与路线，T 换出生点。结算时按 H 暂停或恢复自动下一局。按 ← / → 翻看各组 AK 弹着点，每页 30 发。本页至少 4 发时，按 ↑ 或 ↓ 开启转火分段，再按 ↑ 推迟切分点，↓ 提前，R 还原。翻页和分段会暂停计时。改打法或仅爆头会开始新训练。</p><b>急停与蹲扫</b><p>松开 A，短按 D，反向同理。持 AK 蹲稳后可按住方向键移动，地速最高 73.1 u/s，和原地蹲扫一样准。沙鹰按次点射。AWP 右键或 V 切换两档倍率，再按一次退镜。弹量下方的青色细条显示拉栓进度。开镜后 100 毫秒恢复精度，Q 切回上一把武器。</p>
+      <b>死亡回放</b><p>阵亡结算按 K 播放最后约两秒，J 切换对手与本人视角，L 切换 0.5 和 0.25 倍速。关键时刻自动暂停。空格播放或暂停，左右方向键逐个采样点查看，按住左键左右拖动。K 返回结算，B 直接重练。画面由位置快照插值生成。暂停时小地图用蓝线显示路线，青点标急停，黄点标开枪，红线显示敌方弹道。</p><b>死亡重练</b><p>阵亡后或自动进入下一局的准备期内按 B，回到阵亡前约两秒重练，不计入战绩。按 Y 从同一出生点重新练整局。</p><b>走位与预瞄</b><p>每侧 4、5 或 6 名 AK 守卫同时就位，站定架枪。自行选择清点顺序，清完后到绿圈，在对面出生区换边打回。小步拉出，先看近角，再清远点和中缝。阵亡后红线指向击杀你的守卫，橙线标出其他暴露方向。K 看回放，J 换视角，B 重练本侧，Y 重练整趟。</p><b>连续回拉</b><p>每组五次。转开至少 70°，爆闪后 1.2 秒内回正到爆点方向左右 20° 内。回正后 80 ms 评估角度，S、A、B 分别要求不超过 2°、5°、10°，其余为 C。进阶背闪中，假闪出现至对手拉出前视角再转开 35° 计为受骗。</p><b>背闪训练</b><p>选定半区后，每次只会从三个出口之一出来一名对手。听到出闪声就转开视角，爆闪时视线与爆点相差至少 70°，然后回拉击杀。70° 时只会短暂泛白，角度越大影响越小，90° 起完全避闪。躲进掩体能挡闪，提前背身或只击杀不算过关。Y 重练相同出口和延迟。</p><b>旋转跳</b><p>按 W 助跑，按空格起跳后松开 W。按住 A 向左转鼠标，或按住 D 向右转。速度条上方显示实际移动方向转过的角度和速度变化。中途换向时同时切换方向键。S 跳会分别显示最近两段转角。</p><b>同点重练与复盘</b><p>Y 重练相同的出生点与路线，T 换出生点。结算时按 H 暂停或恢复自动下一局。按 ← / → 翻看各组 AK 弹着点，每页 30 发。本页至少 4 发时，按 ↑ 或 ↓ 开启转火分段，再按 ↑ 推迟切分点，↓ 提前，R 还原。翻页和分段会暂停计时。改打法或仅爆头会开始新训练。</p><b>急停与蹲扫</b><p>松开 A，短按 D，反向同理。持 AK 蹲稳后可按住方向键移动，地速最高 73.1 u/s，和原地蹲扫一样准。沙鹰与 USP-S 均为单发点射。主界面选择副武器，勾选「副武器开局」可直接持手枪出生。按 2 取副武器，按 1 取主武器。USP-S 装有固定消音器，12 发一匣，关闭无限子弹后通常有 2 匣备用，残血残局只给当前弹匣。AWP 右键或 V 切换两档倍率，再按一次退镜。弹量下方的青色细条显示拉栓进度。开镜后 100 毫秒恢复精度，Q 切回上一把武器。</p>
         <b>穿射</b><p>白箱的金属包边比混凝土面更难穿透。子弹斜穿的路径越长，伤害越低。穿过前排敌人也会损失伤害。开启命中提示可查看穿射伤害。</p>
     <div class="bindings"><span><kbd>Shift</kbd>静步</span><span><kbd>Ctrl / C</kbd>蹲下</span><span><kbd>空格</kbd>跳跃</span><span><kbd>P</kbd>暂停</span></div>
       </div>

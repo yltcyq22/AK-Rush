@@ -6,6 +6,7 @@
 
 | 版本 | 文件 | GitHub 归档日期 |
 | --- | --- | --- |
+| 10.27 | [下载与更新说明](https://github.com/yltcyq22/AK-Rush/releases/tag/v10.27) | 见 Release |
 | 10.26.4 | [下载与更新说明](https://github.com/yltcyq22/AK-Rush/releases/tag/v10.26.4) | 见 Release |
 | 10.26.3 | [下载与更新说明](https://github.com/yltcyq22/AK-Rush/releases/tag/v10.26.3) | 见 Release |
 | 10.26.2 | [下载与更新说明](https://github.com/yltcyq22/AK-Rush/releases/tag/v10.26.2) | 见 Release |

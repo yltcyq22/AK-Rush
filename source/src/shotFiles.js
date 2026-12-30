@@ -1,6 +1,6 @@
 import {clipNames} from './audio.js';
 const rate=44100,limit=rate*5;
-const ids=[['awp','AWP'],['rifle','AK-47'],['deagle','沙鹰']];
+const ids=[['awp','AWP'],['rifle','AK-47'],['deagle','沙鹰'],['usp','USP-S']];
 const prefix='akRush.shot.';
 // Store up to five seconds of mono PCM. Never keep a filesystem path or
 // ship user-selected audio in builds, replays or shared preferences.

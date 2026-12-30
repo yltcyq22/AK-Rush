@@ -30,14 +30,16 @@ export class InputMeter{
 }
 export const styles=['正常拉枪','主动前压','原地架点'];
 // Keep 222..233 intact. Older transfer records did not store the gun.
-export const transferNames={ak:'AK-47',awp:'AWP',deagle:'沙鹰',mixed:'混用'};
-export const transferRecord=(g,gun)=>234+g.level+3*(+g.headOnly+2*Object.keys(transferNames).indexOf(gun));
+export const transferNames={ak:'AK-47',awp:'AWP',deagle:'沙鹰',usp:'USP-S',mixed:'混用'};
+// Never renumber existing transfer times or ball scores when adding a weapon.
+const transferBase={ak:234,awp:240,deagle:246,mixed:252,usp:276};
+export const transferRecord=(g,gun)=>transferBase[gun]+g.level+3*+g.headOnly;
 import {BALL_BASE,BALL_RECORDS,ballLabel,ballResult,ballPoints,accuracy,pace} from './balls.js';
-export const recordCount=BALL_BASE+BALL_RECORDS;
+export const recordCount=transferBase.usp+6;
 // Smaller times win in warehouse drills, higher points win for balls.
 export function mergeBest(best,index,value){
   if(!Number.isInteger(index)||index<0||index>=recordCount||!Number.isFinite(value)||value<=0)return false;
-  if(best[index]&&(index>=BALL_BASE?value<=best[index]:value>=best[index]))return false;
+  if(best[index]&&(index>=BALL_BASE&&index<BALL_BASE+BALL_RECORDS?value<=best[index]:value>=best[index]))return false;
   best[index]=value;
   return true;
 }
@@ -315,7 +317,7 @@ export function resultNotes(g){
   }
   if(g.practice===2)return courseReview(g).concat(g.win&&g.lastLead?[g.lastLead]:[]);
   const lines=g.duel?drillReview(g):stopNotes(g);
-  if(g.woundStart)lines.unshift('开局 '+g.woundStart.hp+' HP  ·  '+g.woundStart.mag+' 发  ·  1 V '+g.woundStart.count);
+  if(g.woundStart)lines.unshift('开局 '+g.woundStart.hp+' HP  ·  '+(g.startPistol?'主武器 ':'')+g.woundStart.mag+' 发  ·  1 V '+g.woundStart.count);
   if(g.duelType===2)lines.unshift('第 '+(1+Math.floor(g.stats.kills/10))+' 阶  ·  '+g.stats.hs+' 次爆头');
   if(g.win&&g.lastLead)lines.push(g.lastLead);
   if(g.practice===3&&g.drill.used)lines.push('转火计分 · '+transferNames[g.transferGun]);

@@ -66,14 +66,34 @@ function swish(ctx){
     }
   });
 }
-export const clipNames=['rifle','snap','rack','mag','step','hit','helmet','zip','tick','ok','bass','chime','swish','steel','awp','deagle','bolt','distant'];
+function suppressed(ctx){
+  return sample(ctx,.47,(d,rnd)=>{
+    const air=filter(rnd,1750),low=filter(rnd,470),metal=filter(rnd,7300);
+    for(let i=0;i<d.length;i++){
+      const t=i/hz,attack=1-Math.exp(-t*5100);
+      const pop=1.3*low()+.74*air()+.44*Math.sin(PI2*(102*t+1.07*(1-Math.exp(-210*t))));
+      let a=pop*Math.exp(-t*48)+.48*metal()*Math.exp(-t*175);
+      for(const [delay,rate,gain] of [[.011,2970,.32],[.062,1360,.26],[.066,3250,.14]]){
+        const u=t-delay;
+        if(u>=0)a+=gain*(metal()+.27*Math.sin(PI2*rate*u))*Math.exp(-u*212);
+      }
+      d[i]=a*attack;
+    }
+    for(let i=d.length-1;i>=0;i--){
+      for(const [delay,gain] of [[730,.125],[1320,-.12],[2094,.08],[3291,.044],[5347,-.023],[7433,.013]]){
+        if(i>=delay)d[i]+=d[i-delay]*gain;
+      }
+    }
+  });
+}
+export const clipNames=['rifle','snap','rack','mag','step','hit','helmet','zip','tick','ok','bass','chime','swish','steel','awp','deagle','bolt','distant','usp'];
 export function soundBank(c,records){
   return {
     rifle:report(c,records.rifle),snap:click(c),rack:click(c,1),mag:click(c,2),step:stride(c),
     hit:tone(c,.16,357,125,42,.89),helmet:tone(c,.215,1824,1126,29,.39),
     zip:tone(c,.173,3255,986,36,.76),tick:tone(c,.131,823,865,46,.12),
     ok:tone(c,.295,733,742,16,.016),bass:tone(c,.59,127,64,8.7,.12),chime:tone(c,.382,1121,1115,14,.016),swish:swish(c),steel:tone(c,.254,3350,2240,18,.58),
-    awp:report(c,records.awp),deagle:report(c,records.deagle),bolt:bolt(c),distant:report(c,records.distant)
+    awp:report(c,records.awp),deagle:report(c,records.deagle),bolt:bolt(c),distant:report(c,records.distant),usp:suppressed(c)
   };
 }
 export class Sound {
@@ -97,7 +117,7 @@ export class Sound {
   }
   syncClips(){
     if(!this.defaults)return;
-    for(const id of ['rifle','awp','deagle']){
+    for(const id of ['rifle','awp','deagle','usp']){
       const item=this.custom[id];
       if(!item){this.buffers[id]=this.defaults[id];continue}
       const b=this.ctx.createBuffer(1,item.wave.length,hz);
@@ -165,6 +185,8 @@ export class Sound {
               this.play('bolt',.35,1,.16,.19);
               this.reloading=false;
             }
+          }else if(p.weapon==='usp'){
+            this.play('usp',.57,this.custom.usp?1:.985+.03*Math.random());
           }else if(p.weapon==='deagle'){
             this.play('deagle',.73);
           }else this.play('rifle',.70);
@@ -189,7 +211,7 @@ export class Sound {
         if(self)this.cancelReload();
         this.reloading=self;
         const vol=self?.39:.31*fall;
-        if(p.weapon==='awp'||p.weapon==='deagle'){
+        if(p.weapon==='awp'||p.weapon==='deagle'||p.weapon==='usp'){
           const factor=p.weapon==='awp'?1.48:.87;
           this.play('mag',vol,.94,pan,.23*factor);this.play('snap',vol,.95,pan,.56*factor);
           this.play('mag',vol,.89,pan,1.38*factor);this.play('rack',vol,.95,pan,1.96*factor);

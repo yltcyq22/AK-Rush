@@ -44,7 +44,7 @@ function botState(b,i,route,lane,wait,initial,level,rng){
 }
 export class Match {
   constructor(emit=()=>{},seed=Date.now()){
-    this.practice=0;this.tape=new ReplayTape();this.history=new History();this.emit=emit;this.seeds=randomStream(seed);this.behavior=0;this.headOnly=false;this.level=1;this.count=5;this.primary='ak';this.recoil=DEFAULT_RECOIL;this.resetSession();this.reset();
+    this.practice=0;this.tape=new ReplayTape();this.history=new History();this.emit=emit;this.seeds=randomStream(seed);this.behavior=0;this.headOnly=false;this.level=1;this.count=5;this.primary='ak';this.secondary='deagle';this.startPistol=false;this.recoil=DEFAULT_RECOIL;this.resetSession();this.reset();
   }
   configure(options){
     this.noGuide=!!options.noGuide;
@@ -59,6 +59,9 @@ export class Match {
     const stopSide=practice===1&&[1,-1].includes(options.stopSide)?options.stopSide:0;
     const prep=[0,1,2,3].includes(options.prep)?options.prep:3;
     const primary=aim||burst?'ak':practice===4?'awp':options.primary==='awp'?'awp':'ak';
+    const fixedGun=aim||loop||burst||practice===4;
+    const secondary=!fixedGun&&options.secondary==='usp'?'usp':'deagle';
+    const startPistol=!fixedGun&&options.startPistol===true;
     const side=options.flashSide===-1?-1:1,random=!!options.flashRandom;
     const guards=[4,5,6].includes(options.preaimCount)?options.preaimCount:4;
     const goal=practice===5?placementGoal(options.placementGoal):0;
@@ -67,14 +70,14 @@ export class Match {
     const behavior=drill||practice||special?0:[1,2].includes(options.behavior)?options.behavior:0;
     const headOnly=!special&&!aim&&!!options.headOnly;
     const run=special===2||practice===12?0:seriesMode(options);
-    const changed=this.duelType!==special||this.goal!==goal||this.run!==run||ballChange||!!this.loopFlash!==loop||!!this.advanced!==advanced||!!this.burst!==burst||this.stopSide!==stopSide||this.practice!==practice||!!this.flashMode!==drill||(drill&&(side!==this.flashSide||random!==this.flashRandom))||this.headOnly!==headOnly||this.behavior!==behavior||(!drill&&special!==1&&this.count!==count)||this.primary!==primary||this.level!==level;
+    const changed=this.duelType!==special||this.goal!==goal||this.run!==run||ballChange||!!this.loopFlash!==loop||!!this.advanced!==advanced||!!this.burst!==burst||this.stopSide!==stopSide||this.practice!==practice||!!this.flashMode!==drill||(drill&&(side!==this.flashSide||random!==this.flashRandom))||this.headOnly!==headOnly||this.behavior!==behavior||(!drill&&special!==1&&this.count!==count)||this.primary!==primary||this.secondary!==secondary||this.startPistol!==startPistol||this.level!==level;
     if(aim){this.aspect=null;this.viewMode=options.viewMode===0?0:1}
     this.goal=goal;this.run=run;this.practice=practice;this.flashMode=drill;this.flashSide=side;this.flashRandom=random;
     this.headOnly=headOnly;this.behavior=behavior;
     this.loopFlash=loop;this.advanced=advanced;this.burst=burst;this.stopSide=stopSide;
     this.duelType=special;
     if(!this.advanced&&special!==1||changed)this.count=count;
-    this.prep=prep;this.primary=primary;this.level=level;
+    this.prep=prep;this.primary=primary;this.secondary=secondary;this.startPistol=startPistol;this.level=level;
     this.splitTiming=!!options.frameGraph;
     this.setInfinite(!!options.infinite);
     return changed;
@@ -90,7 +93,8 @@ export class Match {
     if(p.weapon!=='knife')p.mag=guns[p.weapon].size;
     for(const name of Object.keys(p.holster))p.holster[name].mag=guns[name].size;
   }
-  get transferGun(){return this.drill?.used||this.primary}
+  get openingGun(){return this.startPistol?this.secondary:this.primary}
+  get transferGun(){return this.drill?.used||this.openingGun}
   get scopeIndex(){return 204+this.level+3*+this.headOnly}
   get recordIndex(){
     if(this.ballMode)return ballIndex(this);
@@ -214,14 +218,14 @@ export class Match {
     this.home=this.flashMode?{x:5.48*this.flashSide,z:10.9}:spawn;
     this.freeze=rapid?0:this.prepTicks;this.freezeMax=this.freeze;
     this.clock=0;this.ended=false;this.win=false;this.after=0;this.stats=makeStats();
-    this.lastShot=null;this.attempt=null;this.lastEnemy=null;this.lastNoise=null;this.noiseTime=-10;
+    this.lastShot=null;this.attempt=null;this.lastEnemy=null;this.lastNoise=null;this.noiseTime=-10;this.quietShot=null;
     const skip=this.skipStart;
     let mark=this.central?0:Math.floor(rng()*(starts.length-(skip>=0?1:0)));
     if(skip>=0&&mark>=skip)mark++;
     if(this.flashMode)mark=drillStart(this.flashSide,rng,this.central,skip);
     this.startIndex=mark;
     const start=starts[mark];
-    this.player=person(0,'YOU',start.x,start.z,start.yaw,this.primary);this.player.pitch=start.pitch;this.player.recoil=this.recoil;
+    this.player=person(0,'YOU',start.x,start.z,start.yaw,this.primary,this.secondary);this.player.pitch=start.pitch;this.player.recoil=this.recoil;
     this.player.infinite=!!this.infinite;this.player.hp=health;
     this.lanes=[Infinity,Infinity];this.origin={x:start.x,z:start.z};
     this.peekX=start.x;this.peekZ=start.z;
@@ -274,6 +278,8 @@ export class Match {
       return b;
     });
     if(this.practice)startPractice(this,rng);
+    // Stash the actual primary after any mode-specific ammunition limits.
+    if(this.startPistol){equip(this.player,this.secondary);this.player.draw=0}
     this.field=this.ally?[...this.bots,this.ally]:null;
     this.actors=[this.player,...(this.field||this.bots)];this.input=emptyInput();this.emit('reset');
   }
@@ -341,7 +347,7 @@ export class Match {
         const records=s.transferBest??={};
         const gun=this.transferGun;
         records[gun]=Math.min(records[gun]??Infinity,this.scoredSeconds);
-        s.best=records[this.primary]??Infinity;
+        s.best=records[this.openingGun]??Infinity;
       }else if(this.ranked)s.best=Math.min(s.best,this.scoredSeconds);
     }
     else s.streak=0;
@@ -415,7 +421,7 @@ export class Match {
     const p=this.player;
     if(this.ballMode||this.loopFlash||this.ended||p.hp<=0)return;
     if(this.burst||this.practice===4)return;
-    const weapon=code==='KeyQ'?p.previous:code==='Digit3'?'knife':code==='Digit2'?'deagle':code==='Digit1'?p.primary:null;
+    const weapon=code==='KeyQ'?p.previous:code==='Digit3'?'knife':code==='Digit2'?p.secondary:code==='Digit1'?p.primary:null;
     if(!weapon||p.weapon===weapon)return;
     const interrupted=p.reload>0;
     this.attempt=null;
@@ -552,7 +558,9 @@ export class Match {
     if(isUser&&this.flick)flickShot(this,scoped,landed);
     const s=this.stats;
     if(isUser){
-      this.makeNoise(p);s.shots++;
+      if(p.weapon==='usp')this.quietShot={x:p.x,z:p.z,time:this.clock};
+      else this.makeNoise(p);
+      s.shots++;
       const stop=this.attempt,prior=this.lastShot;
       const newStop=stop&&!stop.scored&&stop.reached;
       if(first){
@@ -664,7 +672,7 @@ export class Match {
     // exhaustion. A knife is still a valid fallback outside head-only mode.
     if(isUser&&!this.ended&&!p.infinite&&!p.mag&&!p.reserve&&(this.headOnly||this.practice)&&!(this.practice===2&&!this.drill.left&&(this.drill.single||this.drill.leg===-1))){
       if(this.burst||this.practice===4){this.finish(false);return}
-      const spare=p.holster[p.weapon==='deagle'?p.primary:'deagle'];
+      const spare=p.holster[p.weapon===p.secondary?p.primary:p.secondary];
       if(!spare?.mag&&!spare?.reserve){
         if(this.practice===2)this.metrics.ammoFail=1;
         this.finish(false);
@@ -766,7 +774,7 @@ export class Match {
       // Only the player moves between fixed guards on a pre-aim route.
       if(this.practice!==5)separate(this.actors,this.practice===2||this.practice>=6);
       if(p.weapon!=='knife'&&!p.mag&&!p.reserve&&p.idle>1.48&&!this.ended){
-        const side=p.weapon!=='deagle',next=p.holster[side?'deagle':p.primary];
+        const side=p.weapon!==p.secondary,next=p.holster[side?p.secondary:p.primary];
         this.weaponKey(next&&(next.mag||next.reserve)?(side?'Digit2':'Digit1'):'Digit3');
       }
     }
@@ -843,7 +851,10 @@ export class Match {
     const inSight=p===this.ally||(b.fixed?guardSight(p,b):canSee(b,eye(b),p,eye(p)))||
       ((p.y>0||b.y>0)&&canSee(b,eye(b),p,eye(p)-.31));
     if(inSight&&p===this.player)this.observe(b);
-    const visible=inSight&&(Math.abs(wrap(angle(b,p)-b.yaw))<1.71||d<2.25||b.hurt>.2||t-this.noiseTime<.26);
+    const quiet=this.quietShot;
+    const nearShot=quiet&&quiet.time>this.noiseTime&&t-quiet.time<3.3&&dist(quiet,b)<12;
+    const noiseAge=t-(nearShot?quiet.time:this.noiseTime);
+    const visible=inSight&&(Math.abs(wrap(angle(b,p)-b.yaw))<1.71||d<2.25||b.hurt>.2||noiseAge<.26);
     const adaptive=!push&&!hold&&!this.duel&&!a.midPeek;
     if(adaptive&&visible&&b.hp<=40&&!a.withdrew&&d>4){
       a.withdrew=true;a.retreat=escapePoint(b,p,t);
@@ -959,14 +970,15 @@ export class Match {
         [dx,dz]=brake(b);
         duck=a.duck&&canSee(b,b.y+1.15,p,eye(p));
       }
-     }else if(hold){if(this.practice===12&&t-this.noiseTime<.26)b.yaw+=clamp(wrap(angle(b,p)-b.yaw),-.00696,.00696);
+     }else if(hold){if(this.practice===12&&noiseAge<.26)b.yaw+=clamp(wrap(angle(b,p)-b.yaw),-.00696,.00696);
       a.contact=false;a.shots=0;return}
     else{
       if(a.contact){
         a.contact=false;a.shots=0;a.plan=[];a.replan=0;a.duck=false;
       }
       const lastKnown=a.remember&&t-a.remember.time<6?a.remember:null;
-      const heard=this.lastNoise&&t-this.noiseTime<3.3&&t-this.noiseTime>.09&&dist(this.lastNoise,b)<24?this.lastNoise:null;
+      const cue=nearShot?quiet:this.lastNoise;
+      const heard=cue&&noiseAge<3.3&&noiseAge>.09&&dist(cue,b)<24?cue:null;
       if(lastKnown&&!this.duel&&!push&&!a.trade&&t-lastKnown.time<(a.repeat?.68:.32)&&!heard){
         const elevation=Math.atan2((lastKnown.y??1.62)-eye(b)-.09,Math.max(.25,dist(b,lastKnown)));
         b.pitch+=clamp(elevation-b.pitch,-dt*3,dt*3);
@@ -1004,7 +1016,7 @@ export class Match {
         const mod=(b.id%2?1:-1)*(a.fail>=2?1.23:.58);
         const x=dx;dx-=mod*dz;dz+=mod*x;
       }
-      lookAt=a.trade||(heard&&t-this.noiseTime<.9?heard:null)||lastKnown||(a.route.length?this.home:wp);
+      lookAt=a.trade||(heard&&noiseAge<.9?heard:null)||lastKnown||(a.route.length?this.home:wp);
       if(dist(lookAt,b)<.8)lookAt=wp;
       if(lastKnown&&t-lastKnown.time<1.35){
         const targetPitch=Math.atan2((lastKnown.y??1.62)-eye(b)-.11,Math.max(.4,dist(b,lastKnown)));

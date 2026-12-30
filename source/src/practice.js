@@ -178,7 +178,7 @@ export function describeDeath(g,b,zone){
 
 // Keep approximately 2 s at 10 Hz. Reuse the same buffers and replay PRNG
 // positions. No framebuffer, audio buffers or unbounded shot history is copied.
-const fields=['woundStart','metrics','strafe','lastTurn','pendingStop','feedbackUntil','stopFeedback','clock','player','bots','duel','lanes','contacts','origin','stats','lastKill','lastShot','lastBrake','attempt','pierce','lastNoise','noiseTime','peekX','peekZ','roundSeed','central','skipStart','startIndex'];
+const fields=['woundStart','metrics','strafe','lastTurn','pendingStop','feedbackUntil','stopFeedback','clock','player','bots','duel','lanes','contacts','origin','stats','lastKill','lastShot','lastBrake','attempt','pierce','lastNoise','noiseTime','quietShot','peekX','peekZ','roundSeed','central','skipStart','startIndex'];
 const streams=['rng','botRandom','aiRandom','peekRandom'];
 function copy(v,out){
   if(!v||typeof v!=='object')return v;

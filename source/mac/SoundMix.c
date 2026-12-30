@@ -37,9 +37,9 @@ int rushBank(const void *ptr,int byteCount){
 // Slots are assigned by clipNames in src/audio.js. No file access is needed
 // after the menu hands off mono little-endian PCM at the mixer's sample rate.
 #define USER_LENGTH (44100*5)
-static float userClips[3][USER_LENGTH];
+static float userClips[4][USER_LENGTH];
 void rushCustomClip(int slot,const void *ptr,int byteCount){
-    const int row=slot==0?0:slot==14?1:slot==15?2:-1;
+    const int row=slot==0?0:slot==14?1:slot==15?2:slot==18?3:-1;
     if(row<0 || slot>=count || !ptr || byteCount<64 || (byteCount&1) || byteCount>USER_LENGTH*2)return;
     const uint8_t *buf=ptr;
     const int n=byteCount/2;

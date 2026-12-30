@@ -7,7 +7,7 @@ import {panels,MAX_TARGETS} from './placement.js';
 import {eye,pose,person,RELOAD,guns,zoomScale,KNIFE_DRAW,SLASH} from './physics.js';
 import {horizontalScale,frameScale} from './view.js';
 const TAU=Math.PI*2;
-const STRIDE=20,VM=121,IMPACT=135,TRACE=191;
+const STRIDE=20,VM=121,IMPACT=138,TRACE=194;
 export const SLOTS=TRACE+TRAILS, FOV=2*Math.atan(.75), HORIZON=[.686,.816,.909,1];
 // Tagged cloth stores a negative green channel. Slot 20 is the unused last
 // transform of the first rig. Its first two lanes specify the player's
@@ -486,6 +486,42 @@ export function vertices(range=false){
   box(0,.06,-.236,.006,.013,.012,black);
   box(0,.061,-.229,.004,.008,.002,0xe8aa4f);
   shape(0,.028,0,black,[[.253,.015],[.271,.015]],9,true);
+  // Original matte sidearm. Fixed barrel, knurled can and separate moving upper.
+  slot=VM+14;
+  const graphite=0x253344,edge=0x465972,rail=0x121c29;
+  box(0,-.006,-.082,.044,.032,.195,graphite);
+  box(0,-.075,.009,.044,.132,.066,rail,-.20);
+  box(0,-.038,-.06,.012,.032,.009,black,.22);
+  box(0,-.053,-.047,.016,.007,.08,graphite);
+  box(0,-.032,-.084,.016,.043,.011,graphite,-.12);
+  box(.025,-.078,.018,.076,.100,.083,glove,-.14);
+  box(-.023,-.046,.018,.045,.049,.076,glove,.25);
+  box(-.027,-.074,-.016,.064,.071,.091,0x22303e,-.18);
+  for(let i=0;i<3;i++)box(-.005,-.061-i*.022,-.052,.072,.020,.03,KIT|0x93282c);
+  box(.037,-.023,-.054,.018,.024,.103,glove,.05);
+  box(0,-.141,.024,.051,.012,.076,rail,-.2);
+  box(-.024,0,.001,.006,.01,.044,edge);
+  shape(0,.028,0,rail,[[.105,.012],[.236,.012]],12,true);
+  shape(0,.028,0,graphite,[[.219,.016],[.226,.021],[.391,.021],[.404,.018]],12,true);
+  for(const z of [.227,.238,.366,.39])shape(0,.028,0,rail,[[z,.022],[z+.004,.022]],12,true);
+  shape(0,.028,0,0x4195c8,[[.246,.0215],[.249,.0215]],12,true);
+  slot=VM+15;
+  box(0,.019,-.085,.042,.027,.216,graphite);
+  shape(0,.032,0,0x38495e,[[-.024,.022,.017],[.105,.022,.017],[.194,.020,.016]],8,true);
+  box(0,.048,-.077,.024,.004,.054,rail);
+  box(.004,.05,-.077,.015,.002,.046,edge);
+  for(const s of [-1,1]){
+    for(let j=0;j<6;j++)box(s*.021,.026,.017-j*.008,.003,.024,.003,rail,-.2);
+    box(s*.012,.052,.008,.012,.016,.016,rail);
+    box(s*.012,.054,.017,.004,.004,.003,0xc9e7e1);
+  }
+  box(0,.053,-.18,.006,.013,.012,rail);
+  box(0,.055,-.173,.004,.006,.002,0x70e7ff);
+  // Compact third-person silhouette used in an opponent's killcam.
+  slot=VM+16;
+  box(0,0,-.097,.047,.056,.236,graphite);
+  box(0,-.064,.009,.04,.122,.065,rail,-.2);
+  shape(0,.006,0,rail,[[.18,.012],[.24,.012],[.25,.022],[.412,.022]],8,true);
   // Bolt action rifle. Separate scope housing, turrets, rings, bolt and box mag.
   const olive=0x758052,oliveHi=0x939b68,greenDark=0x47523a;
   slot=VM+11;
@@ -633,7 +669,7 @@ export class FlatScene{
       const mark=this.scars[i]??=mat4.create();
       mat4.fromRotationTranslation(mark,q,point);
     }
-    if(enabled)this.trails.enqueue(p,hit.end||hit,ray,this,this.m[VM+(p.weapon==='awp'?11:p.weapon==='deagle'?10:0)],left);
+    if(enabled)this.trails.enqueue(p,hit.end||hit,ray,this,this.m[VM+(p.weapon==='awp'?11:p.weapon==='usp'?14:p.weapon==='deagle'?10:0)],left);
   }
   standingActor(a,id,extra){
     const {m,model:root,temp}=this,rig=standingRig();
@@ -705,7 +741,7 @@ export class FlatScene{
   }
 
   weapon(p,aspect,t,dt,left,menu){
-    const profile=guns[p.weapon],pistol=p.weapon==='deagle',sniper=p.weapon==='awp';
+    const profile=guns[p.weapon],usp=p.weapon==='usp',pistol=usp||p.weapon==='deagle',sniper=p.weapon==='awp';
     const side=left?-1:1,k=p.kick,run=p.stride,r=p.reload>0?1-p.reload/profile.reload:0;
     const draw=eased(p.draw/profile.draw,0,1);
     const roll=eased(r,0,.195)-eased(r,.714,.992)+.51*draw;
@@ -738,11 +774,11 @@ export class FlatScene{
       this.sx*=Math.exp(-dt*15);this.sy*=Math.exp(-dt*15);
       return;
     }
-    const body=m[VM+(sniper?11:pistol?9:0)];
+    const body=m[VM+(sniper?11:usp?14:pistol?9:0)];
     mat4.multiply(body,proj,root);
     if(pistol){
       let slide=p.mag===0&&r<.63?.044:Math.max(0,.048*(1-p.idle/.102));
-      mat4.translate(m[VM+10],body,[0,0,slide]);
+      mat4.translate(m[VM+(usp?15:10)],body,[0,0,usp?slide*.77:slide]);
       for(const d of [-1,1]){
         vec3.set(pivot,.038*d,-.098,d<0?.008:.048);vec3.transformMat4(pivot,pivot,root);
         this.segment(m[VM+(d<0?7:8)],proj,[d*.245*side,-.33,-.195],pivot);
@@ -844,6 +880,10 @@ export class FlatScene{
     if(!p.id){kit[0]=VM;kit[1]=IMPACT}
     else{
       const own=actors.findIndex(a=>a.id===0);
+      if(replay&&own>=0&&actors[own].weapon==='usp'){
+        const rifle=m[1+own*STRIDE+16];
+        mat4.copy(m[VM+16],rifle);rifle.fill(0);
+      }
       kit[0]=own<0?0:1+own*STRIDE;kit[1]=own<0?0:kit[0]+STRIDE;
     }
     if(this.leanMode)return this.data;

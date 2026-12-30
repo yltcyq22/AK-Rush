@@ -23,7 +23,7 @@ function aim(g,i=0){
 }
 function click(g){g.triggerDown();g.input.shoot=false}
 const keys=new Set(),mesh=vertices(true),scene=new FlatScene();
-assert.equal(BALL_BASE+BALL_RECORDS,recordCount);
+assert.equal(BALL_BASE+BALL_RECORDS,276);assert.equal(recordCount,282);
 assert.deepEqual(ballOptions({ballCount:2,ballSize:5}),{ballMode:false,ballStop:false,ballCount:3,ballSize:1});
 for(const ballCount of counts)for(const ballSize of [0,1,2])for(const ballStop of [false,true]){
   const g=open({ballCount,ballSize,ballStop}),p=g.player,b=p.balls;

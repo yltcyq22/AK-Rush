@@ -112,6 +112,12 @@ export class HUD{
   silhouette(name,x,y,c){
     if(name==='knife'){this.knife(x,y,c);return}
     if(name==='ak'){this.rifle(x,y,c);return}
+    if(name==='usp'){
+      this.rect(x-25,y-4,21,5,c);this.rect(x-5,y-3,4,2,c);
+      this.rect(x-2,y-5,23,6,c);this.rect(x+15,y-7,4,3,c);
+      this.line(x+3,y,x+6,y+5,1.4,c);this.rect(x+6,y+4,9,1.3,c);
+      this.line(x+14,y,x+17,y+10,7,c);return;
+    }
     if(name==='deagle'){
       this.rect(x-15,y-5,29,6,c);this.rect(x-13,y+1,17,1.4,c);
       this.line(x-1,y,x+2,y+5,1.1,c);this.rect(x+2,y+4,7,1.3,c);
