@@ -6,7 +6,7 @@ import {angle,isFree,R,canSee,wrap} from '../src/arena.js';
 import {speed,steady,spread,DEG} from '../src/physics.js';
 import {FrameMeter,resultNotes} from '../src/training.js';
 import {requestTrade,aimError} from '../src/practice.js';
-import {FlatScene,vertices,indexScene} from '../src/flat.js';
+import {FlatScene,vertices,indexScene,RANGE_MASK} from '../src/flat.js';
 import {calibration} from '../src/profiles.js';
 const near=(a,b,e=1e-7)=>assert(Math.abs(a-b)<e,[a,b].join(' vs '));
 const tick=(g,n)=>{while(n-->0)g.step()};
@@ -202,7 +202,7 @@ console.log('PASS same-frame scope, flick, fire and reversal, 100 ms focus, DPI 
     assert.equal(dst[indices[i]*7+k],src[i*7+k]);
   const scene=new FlatScene();
   for(const [mask,calls] of batches.entries()){
-    scene.setLean(!!((mask>=133?mask-133:mask)&64));scene.mask=mask;
+    scene.setLean(!!((mask>=RANGE_MASK?mask-RANGE_MASK:mask)&64));scene.mask=mask;
     assert(calls[0]<=15);
     const slots=scene.uploadFloats/16;
     for(let i=0;i<calls[0];i++){

@@ -34,8 +34,21 @@ for(const ballCount of counts)for(const ballSize of [0,1,2])for(const ballStop o
     setViewport(g,16/9,mode);
     scene.update(p,[],16/9,.01,0,false,false,mode);
     const [n,start,length]=mesh.batches[scene.mask];
-    assert(n===3&&start===0&&length>500&&start+length<=mesh.length/7&&scene.data.every(Number.isFinite));
-    assert(mesh.batches[scene.mask][6]>1000);
+    assert(start+length<=mesh.length/7&&scene.data.every(Number.isFinite));
+    if(ballStop){
+      assert.equal(n,1);assert(start>0);
+      const slots=new Set();
+      for(let j=start;j<start+length;j++){
+        const slot=mesh[j*7+6];slots.add(slot);
+        if(slot===6)assert(Math.abs(mesh[j*7+1])<.01,'no raised geometry');
+        if(slot===0)assert(mesh[j*7+2]>.999,'backdrop only');
+      }
+      assert.deepEqual(slots,new Set([0,6,...Array.from({length:ballCount},(_,i)=>i+1)]));
+      assert.deepEqual(scene.m[6],scene.world);
+    }else{
+      assert(n===3&&start===0&&length>500);
+      assert(mesh.batches[scene.mask][6]>1000);
+    }
     const m=scene.m[1];assert(Math.abs(m[0]*16/9-m[5])<1e-5);
   }
   if(ballStop)continue;
@@ -196,3 +209,44 @@ import {mergeBest,resultNotes} from '../src/training.js';
   delete globalThis.localStorage;
 }
 console.log('PASS 10.19 per-spec archive, midnight, empty rounds, record merge, timing errors and recommendation isolation');
+
+// A ball behind the camera must never tell the player to turn farther
+// into the pitch stop. Test both corners, projections and aspect ratios.
+for(const mode of [0,1])for(const aspect of [4/3,16/9,21/9]){
+  const g=open({ballStop:true,ballCount:1}),p=g.player,b=p.balls;
+  setViewport(g,aspect,mode);
+  for(const sign of [-1,1])for(const pitch of [-.48,.72])for(const y of [1,5.65]){
+    Object.assign(p,{x:10.8*sign,z:-6,yaw:1.32*sign,pitch});
+    b.targets[0]={x:-6.88*sign,y,z:-12};
+    assert.equal(findBalls(g),sign>0?'向左找球':'向右找球');
+    aim(g);assert.equal(findBalls(g),'');
+  }
+  aim(g);click(g);assert.equal(ballTip(g),'先移动再急停');
+  run(g,320);assert.doesNotMatch(ballTip(g),/^先移动再急停$/);
+}
+import {ballValues,ballStance} from '../src/balls.js';
+{
+  const g=open({ballStop:true,ballCount:3}),p=g.player,b=p.balls;
+  const a=ballValues(g,prefs);run(g,13);
+  assert.equal(ballValues(g,prefs,a),a);
+  // Exercise the same ray with two intersecting silhouettes. The nearer
+  // surface must be substituted even if the far one is first in the array.
+  const far={x:0,y:b.center,z:-13},near={x:0,y:b.center,z:-12};
+  b.targets[0]=far;b.targets[1]=near;b.ready=0;
+  click(g);
+  assert.equal(b.targets[0],far);assert.notEqual(b.targets[1],near);
+  const h=ballValues(g,prefs,a);
+  assert.equal(h.hits,1);assert.notEqual(h,a);
+  g.reset(true);
+  const r=ballValues(g,prefs,h);assert.equal(r.hits,0);
+  assert.notEqual(ballValues(g,prefs,a),a);
+}
+for(const [s,f] of [[-1,0],[1,0],[0,1],[0,-1],[-1,-1],[1,-1],[-1,1],[1,1]]){
+  const g=open({ballStop:true}),p=g.player,b=p.balls;
+  Object.assign(g.input,{s,f});run(g,6200);
+  assert.equal(b.ready,null);assert.equal(ballStance(g),'边界');
+  aim(g);click(g);assert.equal(g.stats.hits,0);assert.equal(b.noBrake,1);
+  p.yaw=p.pitch=0;g.input.s=-s;g.input.f=-f;run(g,350);g.input.s=g.input.f=0;run(g,350);
+  assert.equal(ballStance(g),'可点击');aim(g);click(g);assert.equal(g.stats.hits,1);
+}
+console.log('PASS 10.30.1 open floor, all boundaries, angular cue, first click, nearest sphere, HUD cache reset');

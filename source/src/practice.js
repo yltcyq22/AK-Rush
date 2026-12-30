@@ -1,25 +1,9 @@
 import {startEngagement,updateEngagement,engagementHint} from './engagement.js';
 import {startPlacement,updatePlacement} from './placement.js';
 import {startCourse,updateCourse,courseHint,guardSight} from './course.js';
-import {dist,angle,wrap,randomStream,R} from './arena.js';
-import {eye,move,aimError,STEP,DEG} from './physics.js';
+import {dist,angle,wrap,randomStream} from './arena.js';
+import {move,aimError,STEP,DEG} from './physics.js';
 
-export const practiceNames=['残局','急停','预瞄','转火','甩狙','站桩定位','架点','防补枪','手撕双架','切割枪线','跟进补枪','听声辨位','自定义布点'];
-export const practiceInfo=[
-  '',
-  '用 A 或 D 从箱边横拉，按反方向键急停。在停稳后 100 ms 内用第一枪命中。命中正常扣血，急停单独评分。',
-  '站架、蹲架和原地 AD 随机混排。留意箱缝、贴箱位和角箱。清完去绿圈换边，阵亡后按 B 重练本侧。',
-  '四个目标依次出现。击中当前目标后立即转向下一个，尽量在一组扫射内完成。',
-  '对手从随机方向横拉，开镜后用 AWP 命中躯干或头部。按 Y 重练同一条路线。',
-  '红方原地不还击。击杀后随机补位，其他目标保持不动。',
-  '架住远端箱边。对手随机小拉、大拉、蹲拉或骗枪，结算看预留距离与首枪偏差。',
-  '从角箱横拉，击杀第一人后回掩体。第二人会随机延迟拉出，准备再次接敌。',
-  '从角箱横拉，同时面对内外两条枪线。击杀顺序不限，争取首发命中并快速转火。',
-  '贴角箱逐条清线，先独立击杀一人。两名敌人同时看到你的累计时间不能超过 60 ms。',
-  '等蓝方队友先出角，再跟进击杀。队友阵亡后，尽快完成补枪。',
-  '听左右脚步，预架即将出现的对手。小心急停、静步和假回头。',
-  '按设定的时机逐个清除红方。'
-];
 export function startPractice(g,rng){
   const kind=g.practice,drawnSide=rng()<.5?-1:1;
   if(kind===5){startPlacement(g);return}

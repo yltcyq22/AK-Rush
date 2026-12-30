@@ -16,19 +16,22 @@ const snap=async name=>{
       d.render(D.game,'locked',.016,1,{...D.prefs,leanMode});
       const px=new Uint8Array(w*h*4);
       gl.readPixels(0,0,w,h,gl.RGBA,gl.UNSIGNED_BYTE,px);
-      let white=0,blue=0,red=0,floor=0;
+      let white=0,blue=0,red=0,floor=0,brick=0;
       for(let i=0;i<px.length;i+=4){
         const r=px[i],g=px[i+1],b=px[i+2];
         if(r>65&&r<200&&Math.abs(r-g)<18&&Math.abs(g-b)<20)floor++;
         if(r===255&&g===255&&b===255)white++;
         if(b>150&&b>g*1.2&&b>r*2)blue++;
         if(r>150&&r>b*2)red++;
+        if(r>g+12&&g>b+10)brick++;
       }
-      return {white:white/(w*h),floor:floor/(w*h),blue,red};
+      return {white:white/(w*h),floor:floor/(w*h),blue,red,brick,calls:d.batches[d.fx.mask][0]};
     },leanMode);
     console.log(name,leanMode,counts);
     assert(counts.blue>800&&!counts.red);
-    assert(counts.white<.20&&counts.floor>.25,'warehouse geometry and floor must be visible');
+    assert(counts.white<.20&&counts.floor>.25,'visible floor');
+    if(name==='stop118'){assert.equal(counts.brick,0);assert.equal(counts.calls,1)}
+    else {assert(counts.brick>1000);assert.equal(counts.calls,3)}
   }
 };
 try{
@@ -88,6 +91,12 @@ try{
   await snap('freeMenu121');assert.match(await page.innerText('#drillRule'),/WASD/);
   await page.click('#start');await page.waitForFunction(()=>D.owned());
   await page.evaluate(()=>{D.freeze();const g=D.game;g.roundSeed=1234;g.reset(true);g.freeze=0;g.input.s=1;});
+  assert.match(await page.getAttribute('#game','aria-label'),/开放地板/);
+  // An invalid click should show the actual scoring reason in the HUD.
+  await page.evaluate(()=>{D.game.triggerDown();D.game.input.shoot=false;D.ui.render()});
+  assert.equal(await page.innerText('#ballHint'),'先移动再急停');
+  assert(await page.locator('#ballHint').evaluate(el=>el.classList.contains('miss')));
+  await page.evaluate(()=>{const g=D.game;g.reset(true);g.freeze=0;g.input.s=1});
   await tick(256);await snap('stop118');
   assert(await page.isVisible('#stop'));
   assert(await page.isVisible('#ballHint'));

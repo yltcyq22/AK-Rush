@@ -372,7 +372,7 @@ select#behavior{width:152px;text-align:left;padding:0 12px;cursor:pointer}
 #cueMap{text-align:center;font-size:12px;color:#9cd8ff}
 @media(max-height:580px){.replayPanel{padding:9px 14px;bottom:2vh}.replayRail{margin:8px 0}#cueNote{font-size:12px;margin:4px 0}}
 
-/* The same round header, clock, preparation panel and movement coach on white. */
+/* Shared by the static range and open floor. */
 #hud.balls{--accent:#73baff;--number:#fff;--label:#e2edf9;--rule:#a3b5cc88}
 #hud.balls #planClock{background:#e5f1ff;color:#155195;bottom:auto;top:11%;font-weight:600}
 #hud.balls>:not(#planClock,#ballHud,#hudRound,#scoreTop,#stop,#aimPoint,#end,#framePlot,#inputTime,#fallback){display:none!important}
@@ -409,7 +409,6 @@ select#behavior{width:152px;text-align:left;padding:0 12px;cursor:pointer}
 #ballHint.higher{margin-bottom:clamp(56px,7.8vh,95px)}
 #ballHint.miss{color:#ff9f86}
 #hud.balls #aimPoint i{box-shadow:0 0 0 1px #13253bd9}
-body:has(#hud.balls) #fpsValue,#hud.balls #inputTime{color:#506379;text-shadow:none}
 #hud.balls #end{background:#06142659}
 #hud.balls #resultStats{align-items:center}
 #hud.balls #resultStats b{margin:0}

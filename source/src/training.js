@@ -4,7 +4,6 @@ import {placementPace,progress} from './placement.js';
 import {autoAdvance} from './series.js';
 import {drawFlick,flickText,stopNotes} from './analysis.js';
 import {engagementNotes} from './engagement.js';
-import {practiceNames} from './practice.js';
 import {wrap} from './arena.js';
 import {drillReview} from './flash.js';
 import {DEG,TURN_THRESHOLD} from './physics.js';
@@ -44,9 +43,24 @@ export function mergeBest(best,index,value){
   best[index]=value;
   return true;
 }
-import {survivalName} from './drillOptions.js';
+import {survivalName,practiceName} from './drillOptions.js';
 import {mixedTitle} from './mixed.js';
-export const modeName=g=>g.exercise?.kind==='mixed'?(g.exercise.dynamic?'动态难度':'随机应变')+(g.headOnly?' · 仅爆头':''):g.duelType===1?'残血残局':g.duelType===2?'极限生存':g.ballMode?ballLabel(g):g.loopFlash?'连续回拉':g.drill?.single?'本侧重练':(g.retrying?'死亡重练':g.burst?'急停连射':g.advanced?'进阶背闪':g.practice?(g.practice===12?rangeTitle(g):g.practice===8&&g.count===3?'手撕三架':practiceNames[g.practice])+'训练':g.flashMode?(g.flashSide>0?'背闪 · 右区':'背闪 · 左区'):styles[g.behavior])+(g.headOnly?' · 仅爆头':'');
+const practiceTitle=g=>g.practice===12?rangeTitle(g):practiceName(g.practice,g.count);
+export function modeName(g){
+  const suffix=g.headOnly?' · 仅爆头':'';
+  if(g.exercise?.kind==='mixed')return (g.exercise.dynamic?'动态难度':'随机应变')+suffix;
+  if(g.duelType===1)return '残血残局';
+  if(g.duelType===2)return '极限生存';
+  if(g.ballMode)return ballLabel(g);
+  if(g.loopFlash)return '连续回拉';
+  if(g.drill?.single)return '本侧重练';
+  if(g.retrying)return '死亡重练'+suffix;
+  if(g.burst)return '急停连射'+suffix;
+  if(g.advanced)return '进阶背闪'+suffix;
+  if(g.practice)return practiceTitle(g)+'训练'+suffix;
+  if(g.flashMode)return (g.flashSide>0?'背闪 · 右区':'背闪 · 左区')+suffix;
+  return styles[g.behavior]+suffix;
+}
 const rate=(a,n)=>n?Math.round(100*a/n)+'%':'—';
 export const gpuLabel=ms=>'GPU '+(Number.isFinite(ms)&&ms>0?ms.toFixed(2)+' ms':'—');
 export function statRows(g){
@@ -312,7 +326,7 @@ export function resultTitle(g){
   if(g.exercise?.done)return '错题全部通过';
   if(g.duelType===2)return '极限生存  ·  '+g.stats.kills+' 杀';
   if(g.duelType===1)return g.win?'残局获胜':'残局复盘';
-  if(g.practice>=6)return (g.practice===12?rangeTitle(g):g.practice===8&&g.count===3?'手撕三架':practiceNames[g.practice])+(g.win?'完成':'复盘');
+  if(g.practice>=6)return practiceTitle(g)+(g.win?'完成':'复盘');
   if(g.practice===5&&g.win)return g.goal?'定位挑战完成':'站桩定位结算';
   if(g.run===3&&!g.retrying){
     if(g.ballMode)return '无限点球结算';

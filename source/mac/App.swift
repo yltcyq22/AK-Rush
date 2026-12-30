@@ -696,8 +696,9 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
                 guard let data=str.data(using:.utf8),
                       let g=try? JSONSerialization.jsonObject(with:data) as? [String:Any],
                       let d=g["duel"] as? [String:Any],
-                      let bots=g["bots"] as? [[String:Any]],bots.count==1
-                else {print("FAIL no solo match",str.prefix(300));exit(82)}
+                      let bots=g["bots"] as? [[String:Any]],bots.count==5,
+                      bots.dropFirst().allSatisfy({$0["hidden"] as? Bool==true})
+                else {print("FAIL expected five sequential opponents",str.prefix(300));exit(82)}
                 action(g,d)
             }
         }
@@ -719,11 +720,14 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
                             let azimuth=atan2(sx-x,z-sz)
                             let elevation=atan2(sy-64*0.0254,hypot(sx-x,z-sz))
                             let yaw=azimuth+acos(cos(70*Double.pi/180)/cos(elevation))
-                            let dx=yaw/(0.022*1.2*Double.pi/180)
+                            let radiansPerCount=0.022*1.2*Double.pi/180
+                            let dx=yaw/radiansPerCount
+                            // Return toward the actual random endpoint of the flash.
+                            let back=(azimuth-yaw)/radiansPerCount
                             if self.usingRaw { self.rawMotion(dx,0) } else { self.systemMotion(dx,0);self.flush() }
                             try? FileManager.default.copyItem(atPath:"shots/native-play.png",toPath:"shots/native-flash.png")
                             DispatchQueue.main.asyncAfter(deadline:.now()+0.52){
-                                if self.usingRaw { self.rawMotion(-dx,0) } else { self.systemMotion(-dx,0);self.flush() }
+                                if self.usingRaw { self.rawMotion(back,0) } else { self.systemMotion(back,0);self.flush() }
                                 DispatchQueue.main.asyncAfter(deadline:.now()+0.175){
                                     check{ g,d in
                                         guard d["dodged"] as? Bool==true,

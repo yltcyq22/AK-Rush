@@ -1,8 +1,8 @@
 import {survivalName} from './drillOptions.js';
 import {placementLine,placementResult} from './placement.js';
 import {autoAdvance,seriesLabel} from './series.js';
-import {ballValues,ballTip,ballResult,saveBallScore,ballPoints,ballStance} from './balls.js';
-import {angle,wrap,clamp} from './arena.js';
+import {ballValues,ballTip,ballResult,saveBallScore,ballPoints,ballStance,showBallMotion} from './balls.js';
+import {angle} from './arena.js';
 import {plotRoute,routeGuide,paintGate} from './course.js';
 import {planLabel} from './plan.js';
 import {replayKeys,coachTip,paintCoach} from './replay.js';
@@ -28,6 +28,7 @@ export class HUD{
     this.tab=false;this.clear();
   }
   clear(){
+    this.ballView=null;
     this.flash=this.hurt=this.tipAt=-100;
     this.tip='';this.deadMask=0;this.feed=[];this.record=false;this.top='';
   }
@@ -194,7 +195,7 @@ export class HUD{
     }
   }
   ballHUD(g,s,w,h){
-    const b=g.player.balls,v=ballValues(g,s),x=w/2;
+    const v=this.ballView=ballValues(g,s,this.ballView),x=w/2;
     const blue=0x73baff,muted=0xe2edf9,rule=0xa3b5cc;
     if(!s.minimal){
       this.rect(24,h-138,181,117,ink,.48);
@@ -237,13 +238,13 @@ export class HUD{
         this.rect(q,h-42,6.5*clip(20*v.progress-i),5,blue);
       }
     }
-    const moving=g.ballStop&&s.coach&&!s.minimal&&!g.ended&&!g.freeze;
+    const moving=showBallMotion(g,s);
     if(moving)this.velocity(g,x,h);
     const tip=ballTip(g);
     if(tip){
       const y=h-(moving?97:49);
       this.rect(x-139,y-17,278,34,ink,.91);
-      this.label(tip,x,y,17,!b.hit&&tip===b.message?0xff9f86:0xa6d4ff,.5);
+      this.label(tip,x,y,17,tip===g.player.balls.message?0xff9f86:0xa6d4ff,.5);
     }
     if(g.ended)this.rect(0,0,w,h,0x061426,.35);
   }
@@ -380,8 +381,8 @@ export class HUD{
       this.rect(35,113,330,1,0xff925f,.48);
       meter.chart((j,a,b,badFrame)=>this.line(35+j*2.77,138-a,35+(j+1)*2.77,138-b,1.45,badFrame?bad:good));
     }
-    if(!s.minimal&&s.inputMeter&&timing)this.label(timing,11,h-28,12,g.ballMode?0x506379:0xa1f49a,0,1,!g.ballMode);
-    if(!s.minimal&&s.fps&&fps)this.label(fps,11,h-14,12,g.ballMode?0x506379:0xa1f49a,0,1,!g.ballMode);
+    if(!s.minimal&&s.inputMeter&&timing)this.label(timing,11,h-28,12,0xa1f49a,0,1,true);
+    if(!s.minimal&&s.fps&&fps)this.label(fps,11,h-14,12,0xa1f49a,0,1,true);
     if(p.reload>0&&!g.ended){
       this.label('换弹中',x,y+69,15,white,.5,1,true);
       this.rect(x-58,y+85,116,4,ink,.61);this.rect(x-58,y+85,116*(1-p.reload/gun.reload),4,gold);

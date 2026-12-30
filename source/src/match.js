@@ -1,4 +1,4 @@
-import {drillCount,survivalLevel} from './drillOptions.js';
+import {drillCount,survivalLevel,practiceName} from './drillOptions.js';
 import {prepareCoach} from './adaptive.js';
 import {positionMixed} from './mixed.js';
 import {resetGhost,finishGhost} from './ghost.js';
@@ -9,11 +9,11 @@ import {placementCount,placementGoal,placementDown,panelHit,resizePlacement} fro
 import {seriesMode} from './series.js';
 import {ballIndex,ballOptions,startBalls,shootBall,stepBalls} from './balls.js';
 import {nextBlock} from './plan.js';
-import {randomStream,angle,wrap,dist,hypot,clamp,canSee,isFree,pathFree,entries,searchSpots,findPath,spawn,starts,opponents,MAX,R,U,FIRST_EDGE,FIRST_FACE,OUTER} from './arena.js';
+import {randomStream,angle,wrap,dist,hypot,clamp,canSee,isFree,pathFree,entries,searchSpots,findPath,spawn,starts,opponents,MAX,R,FIRST_EDGE,FIRST_FACE,OUTER} from './arena.js';
 import {beginBrake,initRound,sideStep,resolveStop,scoreBrake,intended,trackFlick,flickShot} from './analysis.js';
 import {guardSight,strafeGuard,courseCheckpoint,courseFire,guardDown,courseDamage,reviewCourseDeath} from './course.js';
 import {ReplayTape} from './replay.js';
-import {History,contactLead,lostContact,checkPreaim,startPractice,updatePractice,practiceShot,requestTrade,describeDeath,aimError,practiceNames} from './practice.js';
+import {History,contactLead,lostContact,checkPreaim,startPractice,updatePractice,practiceShot,requestTrade,describeDeath,aimError} from './practice.js';
 import {SprayReview,transferRecord} from './training.js';
 import {flashHistory,checkLock,flashOpacity,makeDrill,drillStart,updateDrill,patrols} from './flash.js';
 import {zoomScale,focusStep,setScope,person,STEP,fire,reload,move,brake,updateGun,updateHitFeedback,speed,separate,steady,speedLimit,overLimit,eye,trace,traceBullet,damage,guns,equip,SLASH} from './physics.js';
@@ -118,7 +118,7 @@ export class Match {
     if(this.duel?.previous)return Math.max(0,this.clock-this.duel.previous.pop);
     return this.duel?.pop!=null?Math.max(0,this.clock-this.duel.pop):this.clock;
   }
-  get clearTitle(){return this.duelType===1?'残局获胜':this.practice===2?(this.drill?.single?'本侧完成':'往返清点完成'):this.loopFlash?'连续回拉完成':this.burst?'急停连射完成':this.practice===4?(this.flick?.scoped?'开镜命中':'盲狙命中'):this.duel&&!this.duel.real?'识破干扰':this.practice?practiceNames[this.practice]+'完成':this.duel?'背闪击杀':['三','四','五'][this.count-3]+'杀清场'}
+  get clearTitle(){return this.duelType===1?'残局获胜':this.practice===2?(this.drill?.single?'本侧完成':'往返清点完成'):this.loopFlash?'连续回拉完成':this.burst?'急停连射完成':this.practice===4?(this.flick?.scoped?'开镜命中':'盲狙命中'):this.duel&&!this.duel.real?'识破干扰':this.practice?practiceName(this.practice,this.count)+'完成':this.duel?'背闪击杀':['三','四','五'][this.count-3]+'杀清场'}
   get ranked(){return !this.plan?.coach&&!this.duelType&&!this.exercise&&this.practice<5&&this.run!==3&&!this.ballMode&&!this.retrying&&!this.loopFlash&&!this.advanced&&this.practice!==2}
   settlePlacement(){
     if(this.practice!==5||this.goal||this.ended||this.freeze)return false;

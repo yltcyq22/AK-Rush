@@ -16,8 +16,14 @@ export const SLOTS=TRACE+TRAILS, FOV=2*Math.atan(.75), HORIZON=[.686,.816,.909,1
 const KIT=0x1000000;
 const shade=(col,s)=>[Math.min(1,((col>>16)&255)*s/255),(col&KIT?-1:1)*Math.min(1,((col>>8)&255)*s/255),Math.min(1,(col&255)*s/255)];
 const VISOR=0x151e29,JERSEY=KIT|0xf53c34,ARMOR=KIT|0xa6282b,AK=0x222b37,AKHI=0x394756,WOOD=0xb35a2d;
-// Baked lighting, with one white background quad and a contiguous
-// range per target. No CPU mesh rebuild, textures or per-pixel light pass.
+// The two renderers consume the same packed [count, start, length, ...] list.
+const BALL_MASK=128,FLOOR_MASK=BALL_MASK+5;
+export const RANGE_MASK=FLOOR_MASK+5;
+function span(calls,from,to){
+  if(to<=from)return;
+  const i=1+2*calls[0]++;
+  calls[i]=from;calls[i+1]=to-from;
+}
 // Ordinary bots use slots 0..17 of each 20-matrix rig. Standing
 // targets 7..10 fit into the spare slots with one body and one head
 // transform each. Slot 20 remains reserved for the player's team color.
@@ -43,14 +49,23 @@ function addRange(base,coverStart,bodyStart,effectStart,bodyStep,effectStep){
       v.push(...a,...b,...c,...a,...c,...d);
     }
   }
-  // Draw the same open warehouse as placement, without the target panels,
-  // rigs or crate footprints. The blue boundary is in local drill space.
+  const meshStart=base.length/7,offset=()=>meshStart+v.length/7;
+  // A clip-space backdrop and an unobstructed plane. Both precede the
+  // shared spheres, so a moving drill needs only one indexed draw.
+  grid(1,1,(u,t)=>[2*u-1,2*t-1,.99998,.95-.35*t,.97-.29*t,1-.23*t,0]);
+  grid(1,1,(u,t)=>[(2*u-1)*64,0,(2*t-1)*64,.32,.37,.435,6]);
   const {halfWidth:w,halfDepth:d}=ballFloor;
+  const mark=(x,z,width,depth,color)=>grid(1,1,(u,t)=>
+    [x+(u-.5)*width,.005,z+(t-.5)*depth,...color,6]);
+  const edge=[.21,.64,1],tick=[.49,.56,.635];
   for(const side of [-1,1]){
-    grid(1,1,(u,t)=>[(2*u-1)*w,.009,side*d+.09*(.5-t),.1,.49,.98,6]);
-    grid(1,1,(u,t)=>[side*w+.09*(u-.5),.009,(1-2*t)*d,.1,.49,.98,6]);
+    mark(0,side*d,2*w,.065,edge);
+    mark(side*w,0,.065,2*d,edge);
   }
-  const meshStart=base.length/7;
+  // Sparse ground references make strafing visible without a wall or grid.
+  for(let z=-d+2;z<d;z+=2)for(let x=-10;x<=10;x+=2)
+    mark(x,z,.065,.065,tick);
+  const ballsStart=offset();
   for(let slot=1;slot<=5;slot++){
     grid(36,24,(u,t)=>{
       const az=u*TAU,el=(t-.5)*Math.PI;
@@ -61,15 +76,20 @@ function addRange(base,coverStart,bodyStart,effectStart,bodyStep,effectStep){
       return [x,y,z,.015+.093*l+.34*highlight+.06*rim,
         .27+.32*l+.23*highlight+.14*rim,Math.min(1,.76+.28*l+.18*rim),slot];
     });
-    const calls=new Uint32Array(32);
-    calls.set([2,0,coverStart,meshStart,v.length/7]);base.batches[127+slot]=calls;
+    const floor=new Uint32Array(32),room=new Uint32Array(32);
+    span(floor,meshStart,offset());
+    span(room,0,coverStart);
+    span(room,ballsStart,offset());
+    base.batches[FLOOR_MASK+slot-1]=floor;
+    base.batches[BALL_MASK+slot-1]=room;
   }
   // Firing line and metre arcs use the world transform, and exist only
   // in the open gallery. No per-frame geometry allocation.
-  const rail=meshStart+v.length/7;
+  const rail=offset();
   const blue=[.19,.62,1],paint=[.54,.59,.65];
   for(const z of [10.8,13.6])grid(1,1,(u,t)=>[-2.54+5.08*u,.006,z+.08*t-.04,...blue,0]);
   for(const x of [-2.5,2.5])grid(1,1,(u,t)=>[x+.08*u-.04,.006,10.8+2.8*t,...blue,0]);
+  const arcs=offset();
   for(const r of [10,15,20,25]){
     const max=Math.asin(Math.min(.83,10.45/r));
     grid(32,1,(u,t)=>{
@@ -81,10 +101,7 @@ function addRange(base,coverStart,bodyStart,effectStart,bodyStep,effectStep){
       grid(1,1,(u,t)=>[Math.sin(a)*(r-t*(j%4?.22:.43))+.055*(u-.5),.005,12.2-Math.cos(a)*(r-t*(j%4?.22:.43)),...paint,0]);
     }
   }
-  for(let n=128;n<=132;n++){
-    const calls=base.batches[n];
-    calls[0]=3;calls[5]=rail+24;calls[6]=meshStart+v.length/7-calls[5];
-  }
+  for(let n=BALL_MASK;n<FLOOR_MASK;n++)span(base.batches[n],arcs,offset());
   // Project the front face of each switch onto the very plane used
   // for bullets. The rear supports terminate inside the sloped wall.
   for(const {x,y,z,size,delta} of panels){
@@ -109,7 +126,7 @@ function addRange(base,coverStart,bodyStart,effectStart,bodyStep,effectStep){
   bar(1.04,2.08,14.625,[.075,.12,.19]);
   bar(0,1,14.619,[.14,.61,1],99);
   for(let i=0;i<=10;i++)bar(1.04-.206*i,.02,14.607,[.075,.12,.19]);
-  const panelEnd=meshStart+v.length/7;
+  const panelEnd=offset();
   // Bake only the stationary part of the existing rig. Its articulated
   // neutral pose is the exact one used by hitBody. Heads retain hit flinch.
   const rig=standingRig();
@@ -125,29 +142,27 @@ function addRange(base,coverStart,bodyStart,effectStart,bodyStep,effectStep){
   };
   const bodies=[panelEnd],shadows=[];
   for(let i=0;i<MAX_TARGETS-6;i++){
-    copy(bodyStart,bodyStep,i);bodies.push(meshStart+v.length/7);
+    copy(bodyStart,bodyStep,i);bodies.push(offset());
   }
-  shadows.push(meshStart+v.length/7);
+  shadows.push(offset());
   for(let i=0;i<MAX_TARGETS-6;i++){
-    copy(base.leanCount+effectStart,effectStep,i);shadows.push(meshStart+v.length/7);
+    copy(base.leanCount+effectStart,effectStep,i);shadows.push(offset());
   }
   // Preserve every character/weapon draw span, subtract only cover and
   // its footprint. Ball masks 128..132 keep their old meaning.
   for(let mask=0;mask<128;mask++){
     const src=base.batches[mask],dst=new Uint32Array(32);
-    const keep=(a,b)=>{if(b>a){const i=1+2*dst[0]++;dst[i]=a;dst[i+1]=b-a}};
     for(let i=0;i<src[0];i++){
       const a=src[1+2*i],b=a+src[2+2*i];
-      keep(a,Math.min(b,coverStart));
-      keep(Math.max(a,bodyStart),Math.min(b,base.leanCount));
-      keep(Math.max(a,base.leanCount+effectStart),b);
+      span(dst,a,Math.min(b,coverStart));
+      span(dst,Math.max(a,bodyStart),Math.min(b,base.leanCount));
+      span(dst,Math.max(a,base.leanCount+effectStart),b);
     }
     for(let n=0;n<bodies.length;n++){
       const calls=dst.slice();
-      const span=(a,b)=>{if(b>a){const i=1+2*calls[0]++;calls[i]=a;calls[i+1]=b-a}};
-      span(rail,bodies[n]);
-      if(!(mask&64))span(shadows[0],shadows[n]);
-      base.batches[133+mask+n*128]=calls;
+      span(calls,rail,bodies[n]);
+      if(!(mask&64))span(calls,shadows[0],shadows[n]);
+      base.batches[RANGE_MASK+mask+n*128]=calls;
     }
   }
   const out=new Float32Array(base.length+v.length);
@@ -580,16 +595,13 @@ export function vertices(range=false){
   mesh.batches=Array.from({length:128},(_,mask)=>{
     const calls=new Uint32Array(32),end=mask&64?mesh.leanCount:mesh.length/7;
     let from=0;
-    function keep(to){
-      if(to>from){const i=1+2*calls[0]++;calls[i]=from;calls[i+1]=to-from}
-    }
     for(const [start,step] of [[bodyStart,bodyStep],[mesh.leanCount+effectStart,effectStep]]){
       if(start>=end)break;
       for(let i=0;i<6;i++)if(!(mask&(1<<i))){
-        const first=start+i*step;keep(first);from=first+step;
+        const first=start+i*step;span(calls,from,first);from=first+step;
       }
     }
-    keep(end);return calls;
+    span(calls,from,end);return calls;
   });
   return range?addRange(mesh,coverStart,bodyStart,effectStart,bodyStep,effectStep):mesh;
 }
@@ -622,9 +634,8 @@ export function indexScene(source){
   const mesh=new Float32Array(bank.buffer,0,used*7).slice();
   return {mesh,indices,batches:source.batches,leanCount:source.leanCount};
 }
-const origin=[0,0,0],one=[1,1,1],up=[0,1,0],forward=[0,0,1];
+const up=[0,1,0],forward=[0,0,1];
 const q=quat.create(),delta=vec3.create(),pivot=vec3.create(),stretch=vec3.create();
-const axisX=[1,0,0],axisY=[0,1,0],axisZ=[0,0,1];
 function local(out,x,y,z,rx=0,ry=0,rz=0){
   mat4.identity(out);out[12]=x;out[13]=y;out[14]=z;
   if(ry)mat4.rotateY(out,out,ry);if(rx)mat4.rotateX(out,out,rx);if(rz)mat4.rotateZ(out,out,rz);
@@ -647,7 +658,7 @@ export class FlatScene{
   }
   // Ball drills use matrices 0..6 (the last is the floor). Lean frames
   // never reference the impact and tracer slots. Units are Float32 elements.
-  get uploadFloats(){return (this.mask>=128&&this.mask<133?7:this.leanMode?IMPACT:SLOTS)*16}
+  get uploadFloats(){return (this.mask>=BALL_MASK&&this.mask<RANGE_MASK?7:this.leanMode?IMPACT:SLOTS)*16}
   setLean(enabled){
     if(this.leanMode===!!enabled)return;
     this.leanMode=!!enabled;this.mark=0;this.trails.clear();
@@ -827,12 +838,15 @@ export class FlatScene{
     this.projection[0]*=zoom;this.projection[5]*=scale*zoom;
     mat4.multiply(this.world,this.projection,this.view);
     if(p.balls){
-      const {r,targets}=p.balls;
-      this.mask=127+targets.length;
-      vec3.set(delta,0,0,-ballFloor.origin);
-      mat4.translate(m[0],this.world,delta);
-      if(p.balls.free)mat4.copy(m[6],this.world);
-      else m[6].fill(0);
+      const {r,targets,free}=p.balls;
+      this.mask=(free?FLOOR_MASK:BALL_MASK)+targets.length-1;
+      if(free){
+        mat4.identity(m[0]);
+        mat4.copy(m[6],this.world);
+      }else{
+        vec3.set(delta,0,0,-ballFloor.origin);
+        mat4.translate(m[0],this.world,delta);
+      }
       // Cancel just the target's horizontal stretch in camera space.
       // Centres still follow the user's projection and aim sensitivity.
       vec3.set(stretch,r/horizontalScale(mode),r,r);
@@ -869,7 +883,7 @@ export class FlatScene{
     }
     if(actors.length<6)this.data.fill(0,(1+actors.length*STRIDE)*16,VM*16);
     if(p.range){
-      this.mask+=133+128*extras;
+      this.mask+=RANGE_MASK+128*extras;
       local(this.temp,1.03,0,0,0,0,0);
       this.temp[0]=.206*p.rangeCount;
       mat4.multiply(m[99],this.world,this.temp);

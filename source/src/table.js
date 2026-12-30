@@ -6,7 +6,6 @@ import {X,Z,cover,banks,randomStream} from './arena.js';
 // objects are local to this canvas, independent of the live random streams.
 const PI=Math.PI;
 const corners=b=>b.corners||[[b.x0,b.z0],[b.x0,b.z1],[b.x1,b.z1],[b.x1,b.z0]];
-const rect=(x,z)=>[[-x,-z],[-x,z],[x,z],[x,-z]];
 const blue=['#85e4ff','#218cff','#0654d5','#063689'];
 const red=['#ffb79b','#ff654b','#e03822','#962e28'];
 const orange=['#ffefa0','#ffb62c','#ff8300','#c95808'];
