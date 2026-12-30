@@ -53,7 +53,7 @@ function bindSegments(slide){
     group.addEventListener('keydown',e=>{
       if(!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;
       e.preventDefault();
-      const available=btns.filter(b=>!b.disabled);
+      const available=btns.filter(b=>!b.disabled&&!b.hidden);
       const i=available.indexOf(e.target);
       const dest=e.key==='Home'?0:e.key==='End'?available.length-1:(i+(e.key==='ArrowRight'?1:-1)+available.length)%available.length;
       available[dest].focus({preventScroll:true});available[dest].click();

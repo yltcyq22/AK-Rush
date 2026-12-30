@@ -15,7 +15,7 @@ export const runHelp=(run,balls)=>[
   '重复相同开局，按 T 换组，按 H 暂停结算',
   balls?'不限时，按 Enter 结算。单独计分，不计入 30 秒纪录':'击杀回复 25 HP，清场后带着剩余血量进入下一波。阵亡后重新挑战'
 ][run];
-export const autoAdvance=(g,s)=>g.exercise?(g.exercise.kind==='book'&&!g.exercise.done&&s.autoNext):g.practice===5&&!g.goal||g.run===3&&g.ballMode?false:g.run?true:s.autoNext;
+export const autoAdvance=(g,s)=>g.exercise?(g.exercise.kind==='book'&&!g.exercise.done&&s.autoNext):g.practice===5&&!g.goal&&!g.plan||g.run===3&&g.ballMode?false:g.run?true:s.autoNext;
 // A pinned result or an active replay must survive loss of pointer lock.
 // Native pause snapshots carry the active tape flag at the top level.
 export const keepReview=g=>!!(g.ended&&g.pinned&&(!g.plan?.done||g.tape?.playing||g.playing));

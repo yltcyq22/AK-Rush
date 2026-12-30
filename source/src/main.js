@@ -2,10 +2,10 @@ import {resumePlacement} from './placement.js';
 import {autoAdvance,keepReview} from './series.js';
 import {bindLab} from './lab.js';
 import {startExercise} from './scenarios.js';
-import {weaknesses,smartPlan,samples,priorities} from './learning.js';
+import {profile,smartPlan} from './learning.js';
 import {beginPlan,schedule,describePlan,recommend,weakLabel} from './plan.js';
 import {recent,saveRound,lastPlan} from './diary.js';
-import {roundData} from './analysis.js';
+import {trainingRecord} from './analysis.js';
 import {FrameMeter,InputMeter,mergeBest} from './training.js';
 const meter=new FrameMeter(),timing=new InputMeter();
 let sampleAt=0,sampleWait=0;
@@ -45,7 +45,7 @@ function emit(type,...args){
   if(type==='reset')display.reset();
   if(type==='shot')display.fx.shot(args[0],args[1],args[2],prefs.tracers,prefs.leftHand);
   ui.event(type,...args);
-  if(type==='end')saveRound(roundData(game));
+  if(type==='end')saveRound(trainingRecord(game));
   if(type!=='reset')sound.event(type,game.player,...args);
 }
 const game=new Match(emit);
@@ -411,12 +411,13 @@ function frame(time){
 }
 function bindPlans(){
   const panel=$('plans'),check=$('adaptive');
-  let weak,smart=false,ranked=[],summary,recap=false;
+  let weak,smart=false,ranked=[],summary,history,recap=false;
   const show=on=>{
     panel.hidden=!on;$('front').inert=on;
     if(!on){$('openPlan').focus();return}
     summary=lastPlan();recap=false;$('lastPlan').hidden=!summary;
-    const rows=recent();weak=recommend(rows);ranked=priorities(weaknesses());smart=ranked.length>0;
+    $('planTabs').style.setProperty('--n',summary?3:2);
+    const rows=recent();weak=recommend(rows);history=profile();ranked=history.ranked;smart=history.rounds>0;
     check.disabled=!weak;check.checked=!!weak;
     $('weakDesc').textContent='最近 '+rows.length+' / 20 局 · '+weakLabel(weak);
     draw();$('closePlan').focus();
@@ -430,8 +431,8 @@ function bindPlans(){
       $(id).classList.toggle('on',on);$(id).setAttribute('aria-pressed',String(on));
     }
     if(recap){
-      const {day,minutes,rounds,wins,rows}=summary;
-      $('planTotals').textContent=day+'  ·  '+minutes+' 分钟计划  ·  '+rounds+' 局 '+wins+' 胜';
+      const {day,minutes,rounds,wins,combat,rows}=summary;
+      $('planTotals').textContent=day+'  ·  '+minutes+' 分钟计划  ·  '+rounds+' 局'+(combat===rounds?' '+wins+' 胜':combat?' · 对战 '+wins+' / '+combat+' 胜':'');
       $('planRows').replaceChildren(...rows.map(row=>{
         const li=document.createElement('li');
         const title=document.createElement('strong'),metric=document.createElement('span'),bar=document.createElement('div');
@@ -443,8 +444,13 @@ function bindPlans(){
       return;
     }
     if(smart){
-      const title=ranked.length?'最近 '+samples().length+' 局 · 成功次数 / 尝试次数':'先测基础';
-      $('advice').textContent=title+'\n'+(ranked.slice(0,3).map(q=>q.label+' '+q.success+'/'+q.n).join('　')||'每项至少 3 次样本。先练急停、预瞄和对枪，再按表现安排。');
+      const {rounds,groups}=history;
+      const title='全模式记录'+(groups?'  ·  '+groups+' 种模式':'')+(rounds?'  ·  '+rounds+' 局':'');
+      const outcomes=ranked.map(q=>q.label+' '+q.success+'/'+q.n).join('　');
+      const help=!rounds?'平时练任意模式，结算后自动调整计划。现在就能开始。':
+        !outcomes?'暂未发现明显弱项，已安排均衡练习。':
+        ranked.some(q=>q.n<3)?'成功次数 / 尝试次数。少于 3 次的项目仅供参考。':'按日常表现排课，数字为成功次数 / 尝试次数。';
+      $('advice').textContent=title+(outcomes?'\n'+outcomes:'')+'\n'+help;
     }
     $('sessions').replaceChildren(...[5,15,30].map((minutes,i)=>{
       const slots=smart?smartPlan(minutes,ranked):schedule(minutes,check.checked?weak:null);

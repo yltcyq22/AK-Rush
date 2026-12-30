@@ -188,6 +188,7 @@ export class HUD{
   ballHUD(g,s,w,h){
     const b=g.player.balls,v=ballValues(g,s),x=w/2;
     const blue=0x0875ed,muted=0x53657b,rule=0xdce5ef;
+    if(g.plan)this.label(planLabel(g.plan),w-38,84,17,0x155195,1);
     if(g.freeze)this.preparation(g,x);
     else if(!g.ended){
       this.label(clock(v.time),x,39,30,ink,.5);

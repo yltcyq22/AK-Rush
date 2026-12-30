@@ -695,8 +695,10 @@ export class Match {
       else for(const p of this.actors){if(p.hp<=0)p.dead+=dt;updateGun(p,dt)}
       return;
     }
-    if(this.ballMode){stepBalls(this);return}
     if(this.plan&&this.plan.left>0&&!this.retrying)this.plan.left--;
+    if(this.ballMode){stepBalls(this);return}
+    // The free range has no kill quota. Finish at the plan boundary.
+    if(this.practice===5&&this.plan&&!this.plan.left){this.finish(true);return}
     if((!this.practice&&!this.retrying||this.practice===2||this.practice>=6)&&!this.loopFlash){
       if(!this.practice&&this.clock+1e-9>=this.history.at)this.history.take(this);
       if(this.clock+1e-9>=this.tape.next)this.tape.take(this);

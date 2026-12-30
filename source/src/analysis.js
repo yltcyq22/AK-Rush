@@ -173,10 +173,21 @@ function report(g,mode,m){
   const day=g.exercise?.kind==='daily'?daily():null;
   return {...record,scenario:{code,ms:Math.round(g.clock*1000),daily:day?.code===code?day.day:null,filler:g.exercise?.filler}};
 }
-export function roundData(g){
-  if(g.run===3||g.retrying||g.archived)return null;
+// Infinite waves supply the same skill counters, without creating a rated round.
+export function trainingRecord(g){
+  if(g.run!==3)return roundData(g);
+  if(!g.ended||g.retrying||g.archived)return null;
+  const record=roundData(g,true);
+  return record?{mode:record.mode,m:record.m,learningOnly:true}:null;
+}
+export function roundData(g,unrated=false){
+  if(g.run===3&&!unrated||g.retrying||g.archived)return null;
   g.archived=true;
-  if(g.ballMode)return ballRecord(g);
+  if(g.ballMode){
+    const record=ballRecord(g,unrated);
+    if(record)return report(g,record.mode,record.m);
+    return g.plan?report(g,g.ballStop?'brakeBall':'staticBall',{rounds:1,wins:0,empty:true}):null;
+  }
   const m={...g.metrics,rounds:1,wins:+g.win};
   // Old days mix prefire and real reactions. Keep old totals readable,
   // with a separate denominator for the corrected diary series.
@@ -230,12 +241,11 @@ export function roundData(g){
     }
   }
   if(g.practice===5){
-    if(!g.stats.shots)return null;
-    // A manual end isn't a duel victory. Keep the practice series
-    // separate from win rate, first shots and recommendations.
-    return {mode:'placement',m:{rounds:1,rangeRounds:1,rangeKills:m.kills,rangeHeads:m.hs,
+    if(!g.stats.shots)return g.plan?report(g,'placement',{rounds:1,wins:0,empty:true}):null;
+    // Range stats are separate from combat, including plan recaps.
+    return report(g,'placement',{rounds:1,rangeRounds:1,rangeKills:m.kills,rangeHeads:m.hs,
       rangeShots:m.shots,rangeHits:m.hits,rangeOpen:m.openHits,rangeFirst:m.first,
-      rangeMinutes:g.clock/60}};
+      rangeMinutes:g.clock/60});
   }
   if(g.practice>=6){
     const d=g.drill;

@@ -1,14 +1,8 @@
 import {learn} from './learning.js';
 import {remember} from './scenarios.js';
-import {ballGroup,ballSpec,counts,sizeNames} from './balls.js';
-// One compact aggregate per local calendar day and drill. No input paths,
-// imported settings, sounds or user identifiers are persisted here.
-const prefix='akRush.days.v1.';
-export const modes={wounded:'残血残局',survival:'极限生存',slice:'切割枪线',support:'跟进补枪',sound:'听声辨位',custom:'自定义布点',hold:'架点',antiTrade:'防补枪',double:'手撕双架',placement:'站桩定位',duel:'对枪',preaim:'往返预瞄',stop:'急停首发',burst:'急停连射',transfer:'转火',transfer_ak:'转火 AK',transfer_awp:'转火 AWP',transfer_deagle:'转火沙鹰',transfer_mixed:'转火混用',scope:'开镜甩狙',blind:'盲狙',return:'连续回拉',flash:'经典背闪',mixed:'进阶背闪'};
-const ballModes={staticBall:'静态点球',brakeBall:'急停点球'};
-const specs=counts.flatMap(n=>sizeNames.map((s,i)=>[n+'_'+i,n+' 个'+s+'球']));
-const drills=new Set(Object.keys(modes));
-for(const id of Object.keys(ballModes))for(const [spec] of specs)drills.add(id+'_'+spec);
+import {ballGroup,ballSpec} from './balls.js';
+import {prefix,modes,ballModes,specs,drills,readDays as days} from './records.js';
+export {modes};
 const $=id=>document.getElementById(id);
 const day=t=>t.getFullYear()+'-'+String(t.getMonth()+1).padStart(2,'0')+'-'+String(t.getDate()).padStart(2,'0');
 const ago=(t,n)=>day(new Date(t.getFullYear(),t.getMonth(),t.getDate()-n));
@@ -58,31 +52,24 @@ export function lastPlan(){
 }
 let failed=false;
 export function saveRound(record,now=new Date()){
-  if(!record||!drills.has(record.mode))return;
+  if(!record)return;
   try{
-    const key=prefix+day(now),data=JSON.parse(localStorage.getItem(key)||'{}');
-    add(data[record.mode]??={},record.m);
-    localStorage.setItem(key,JSON.stringify(data));
-    remember(record);learn(record);
     if(record.planSummary){
       const summary={...record.planSummary,day:day(now)};
       if(planRecap(summary))localStorage.setItem(lastPlanKey,JSON.stringify(summary));
     }
+    if(!drills.has(record.mode)||record.m?.empty)return;
+    if(record.learningOnly){learn(record);return true}
+    const key=prefix+day(now),data=JSON.parse(localStorage.getItem(key)||'{}');
+    add(data[record.mode]??={},record.m);
+    localStorage.setItem(key,JSON.stringify(data));
+    remember(record);
     // Ball drills must never evict a combat sample from the recent 20.
     if(!['placement','hold','antiTrade','double','wounded','survival','slice','support','sound','custom'].includes(record.mode)&&Object.hasOwn(modes,record.mode))localStorage.setItem(recentKey,JSON.stringify([...recent().slice(-19),actions(record)]));
     return true;
   }catch{failed=true;return false}
 }
-export function readDays(){
-  const days=[];
-  try{
-    for(let i=0;i<localStorage.length;i++){
-      const k=localStorage.key(i);if(!k?.startsWith(prefix))continue;
-      try{days.push([k.slice(prefix.length),JSON.parse(localStorage.getItem(k))])}catch{failed=true}
-    }
-  }catch{failed=true}
-  return days.sort(([a],[b])=>a.localeCompare(b));
-}
+export function readDays(){return days(()=>{failed=true})}
 export function summarize(days,span,mode,now=new Date()){
   const curr={},prev={},trend=[];
   const today=day(now),start=span?ago(now,span-1):'',past=span?ago(now,span*2-1):'';
@@ -167,7 +154,7 @@ export function bindDiary(prefs){
     $('logCharts').hidden=!m.rounds;
     $('archiveInfo').textContent=failed?'本机存储不可用或已满，部分记录未保存。':'按本地日期汇总已结束的回合，死亡重练除外。';
     if(!m.rounds)return;
-    if(!failed&&m.rangeRounds)$('archiveInfo').textContent='站桩定位单独计分，不影响对枪胜率和训练建议。每分钟击杀按总用时折算。';
+    if(!failed&&m.rangeRounds)$('archiveInfo').textContent='站桩定位单独计分，首发命中可用于智能训练，不影响对枪胜率。每分钟击杀按总用时折算。';
     if(!failed&&ballsOnly)$('archiveInfo').textContent='最高连中 '+m.ballPeak+' 个 · 仅统计完成的 30 秒回合。'+(m.brakeClicks?'10.21 起停稳可连续点球，延迟只看每次停稳后的首点。旧分数保留。':'');
     if(!failed&&m.ballRounds&&m.combatRounds)$('archiveInfo').textContent='点球独立计分，胜率与首发数据不含点球。';
     if(m.survivalRounds&&!failed)$('archiveInfo').textContent+=' 极限生存不计入胜率。';

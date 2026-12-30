@@ -373,7 +373,8 @@ select#behavior{width:152px;text-align:left;padding:0 12px;cursor:pointer}
 
 /* The same round header, clock, preparation panel and movement coach on white. */
 #hud.balls{--accent:#0875ed;--number:#162739;--label:#53657b;--rule:#dce5ef}
-#hud.balls>:not(#ballHud,#hudRound,#scoreTop,#stop,#aimPoint,#end,#framePlot,#inputTime,#fallback){display:none!important}
+#hud.balls #planClock{background:#e5f1ff;color:#155195;bottom:auto;top:11%;font-weight:600}
+#hud.balls>:not(#planClock,#ballHud,#hudRound,#scoreTop,#stop,#aimPoint,#end,#framePlot,#inputTime,#fallback){display:none!important}
 #hud.balls :is(#hudRound,#scoreTop,#ballHud,#stop){text-shadow:none}
 #hud.balls #hudRound,#hud.balls #timer,#ballHud :is(.bottomLeft,.bottomRight){color:var(--number)}
 #hud.balls #hudRound .brandic,#ballHud .ic{color:var(--accent);filter:none}

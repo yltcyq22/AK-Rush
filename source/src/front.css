@@ -520,7 +520,8 @@ body.clutch #game{cursor:default}
 #repeatPlan:hover,#repeatPlan:focus-visible{background:#055cbf}
 #repeatPlan .ic{color:inherit}
 #planTabs button{justify-content:center;border-radius:16px;height:100%;margin:0;padding:0;background:transparent;box-shadow:none;color:#51637a;font:600 14px var(--ui)}
-#planTabs button.on,#labTabs button.on,#duelTypes button.on{background:white;color:#086cdb;box-shadow:0 1px 4px #1a243a25}
+#planTabs button.on{color:#086cdb}
+#labTabs button.on,#duelTypes button.on{background:white;color:#086cdb;box-shadow:0 1px 4px #1a243a25}
 #advice{white-space:pre-line}
 #aimHeat{background:white}
 #aimHeat>div{display:grid;grid-template-columns:72px auto 34px;gap:10px;align-items:center}

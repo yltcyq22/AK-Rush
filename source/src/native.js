@@ -2,7 +2,7 @@ import {resumePlacement} from './placement.js';
 import {autoAdvance,keepReview} from './series.js';
 import {exerciseOptions,startExercise} from './scenarios.js';
 import {beginPlan,planOptions} from './plan.js';
-import {roundData} from './analysis.js';
+import {trainingRecord} from './analysis.js';
 import {InputMeter,FrameMeter,mergeBest,recordCount,roundDelay} from './training.js';
 const meter=new FrameMeter(),timing=new InputMeter();
 import {Match,emptyInput} from './match.js';
@@ -35,7 +35,7 @@ function emit(type,a,b,c,d,passes,detail){
   if(type==='shot')scene.shot(a,b,c,prefs.tracers,prefs.leftHand);
   hud.event(game,prefs,type,a,b,c,d,passes,detail);
   if(type==='end'){
-    const record=roundData(game);
+    const record=trainingRecord(game);
     if(record){
       // Persist a new best at round end, even when the next round starts
       // automatically and the player never returns to the pause menu.
@@ -93,7 +93,9 @@ function begin(json,reset,newSession,now){
   hud.tab=false;
   started=true;channels[0]=0;
   if(reset||game.ended&&!keepReview(game))restart(prefs.manualStart?'manual':false);
-  return prefs.leanMode&&!game.ballMode?leanCount:indices.length;
+  // Batches suppress optional effects. Practice targets and ball geometry
+  // live past the warehouse's lean span, even after a mid-plan switch.
+  return prefs.leanMode&&!game.ballMode&&game.practice!==5&&!game.plan?leanCount:indices.length;
 }
 function input(kind,x,y,time){
   if(!prefs.frameGraph)return applyInput(kind,x,y,time);

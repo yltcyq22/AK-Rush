@@ -1,19 +1,22 @@
 import {sectionName} from './course.js';
 // A finished plan retains the schedule and aggregate results only.
-const labels={slice:'切割枪线',support:'跟进补枪',sound:'听声辨位',near:'近点',far:'远点',double:'手撕双架',antiTrade:'防补枪',hold:'架点',wounded:'残血残局',stop:'急停',preaim:'预瞄',flash:'背闪',return:'回拉',transfer:'转火',duel:'对枪',scope:'甩狙'};
-const kinds={near:12,far:12,hold:6,antiTrade:7,double:8,slice:9,support:10,sound:11,stop:1,preaim:2,transfer:3,scope:4};
+const labels={staticBall:'静态点球',brakeBall:'急停点球',placement:'站桩定位',slice:'切割枪线',support:'跟进补枪',sound:'听声辨位',near:'近点',far:'远点',double:'手撕双架',antiTrade:'防补枪',hold:'架点',wounded:'残血残局',stop:'急停',preaim:'预瞄',flash:'背闪',return:'回拉',transfer:'转火',duel:'对枪',scope:'甩狙'};
+const kinds={placement:5,near:12,far:12,hold:6,antiTrade:7,double:8,slice:9,support:10,sound:11,stop:1,preaim:2,transfer:3,scope:4};
 const schedules={
   5:[['stop',1],['transfer',1],['duel',3]],
   15:[['stop',3],['preaim',5],['flash',3],['duel',4]],
   30:[['stop',4],['preaim',8],['return',3],['flash',4],['transfer',4],['duel',7]]
 };
 const goals={
+  staticBall:['点球命中','ballHits','ballClicks'],brakeBall:['急停并命中','brakeHits','brakeClicks'],
+  placement:['定位首发','rangeOpen','rangeFirst'],
   stop:['停稳命中','stopsHit','stops'],preaim:['清点','gates','guards'],flash:['成功背闪','dodges','flashes'],
   return:['背闪并回正','loopDone','loopTries'],hold:['架点首枪','duelOpenHits','duelOpen'],
   near:['近点首枪','nearHits','near'],far:['远点首枪','farHits','far'],antiTrade:['首杀回掩体','tradeCovered','tradeFirst'],
   double:['转火首枪','switchHits','switchShots'],slice:['逐条清线','isolated','slices'],support:['跟进补枪','assists','supports'],
   sound:['脚步预判','predictions','cues'],wounded:['残局取胜','wins','rounds']
 };
+const nonCombat=id=>id==='staticBall'||id==='brakeBall'||id==='placement';
 const opener=['首发命中','openHits','first'];
 const goal=id=>goals[id]||opener;
 const slotName=([id,,side])=>(side?(side<0?'左拉':'右拉'):'')+labels[id];
@@ -21,7 +24,11 @@ const slotName=([id,,side])=>(side?(side<0?'左拉':'右拉'):'')+labels[id];
 export function collectPlan(plan,m){
   const results=plan.results??=plan.slots.map(()=>({rounds:0,wins:0,hit:0,total:0}));
   const row=results[plan.i],[,num,den]=goal(plan.slots[plan.i][0]);
-  row.rounds++;row.wins+=m.wins;
+  if(m.empty){
+    if(plan.done)return {slots:plan.slots,results};
+    return;
+  }
+  row.rounds++;row.wins+=m.wins||0;
   row.hit+=m[num]||0;row.total+=m[den]||0;
   if(plan.done)return {slots:plan.slots,results};
 }
@@ -29,7 +36,7 @@ export function planRecap(data){
   const {day,slots,results}=data||{};
   if(typeof day!=='string'||!/^\d{4}-\d\d-\d\d$/.test(day)||!Array.isArray(slots)||slots.length<3||slots.length>7||
      !Array.isArray(results)||results.length!==slots.length)return null;
-  let minutes=0,rounds=0,wins=0;
+  let minutes=0,rounds=0,wins=0,combat=0;
   const rows=[];
   for(const [i,slot] of slots.entries()){
     if(!Array.isArray(slot)||slot.length<2||slot.length>3)return null;
@@ -37,11 +44,11 @@ export function planRecap(data){
     if(typeof id!=='string'||!Object.hasOwn(labels,id)||!Number.isInteger(n)||n<1||n>30||
        ![0,-1,1].includes(side)||side&&id!=='stop'||![r,w,hit,total].every(v=>Number.isSafeInteger(v)&&v>=0&&v<=1e7)||
        w>r||hit>total||!r&&total)return null;
-    minutes+=n;rounds+=r;wins+=w;
+    minutes+=n;rounds+=r;wins+=w;if(!nonCombat(id))combat+=r;
     rows.push({title:slotName(slot),minutes:n,rounds:r,metric:goal(id)[0],hit,total});
   }
   if(![5,15,30].includes(minutes)||!rounds)return null;
-  return {day,slots,minutes,rounds,wins,rows};
+  return {day,slots,minutes,rounds,wins,combat,rows};
 }
 const faults={jump:'跳起暴露或空中开火',cross:'同时暴露多条枪线',skip:'漏停',stance:'站蹲错误',run:'移动开火',path:'路线错误',ammo:'弹药耗尽',fight:'对枪落败'};
 export function recommend(records){
@@ -101,7 +108,8 @@ export function planOptions(plan,p){
     const z=id==='near'?2:-10;
     layout=[-1,1].map(s=>({x:s*6.2,z,yaw:180,duck:false,delay:0}));
   }
-  return {...p,layout,duelType:id==='wounded'?1:0,specialRun:0,duelRun:0,courseRun:0,ballRun:0,practiceRun:0,flashRun:0,ballMode:false,practice:kinds[id]||0,flashMode:id==='flash'||id==='return',
+  const balls=id==='staticBall'||id==='brakeBall';
+  return {...p,layout,placementRun:0,placementGoal:0,ballStop:id==='brakeBall',duelType:id==='wounded'?1:0,specialRun:0,duelRun:0,courseRun:0,ballRun:0,practiceRun:0,flashRun:0,ballMode:balls,practice:kinds[id]||0,flashMode:id==='flash'||id==='return',
     flashRandom:true,loopFlash:id==='return',advancedFlash:false,stopBurst:false,stopSide:id==='stop'?plan.slots[plan.i][2]||0:0};
 }
 export function beginPlan(g,p,slots){
@@ -126,7 +134,7 @@ export function rangeTitle(g){
 }
 export function planLabel(a){
   if(!a)return '';
-  if(a.done)return '计划完成 · '+a.rounds+' 局 / '+a.wins+' 胜';
+  if(a.done)return '计划完成 · '+a.rounds+' 局'+(a.slots.some(([id])=>nonCombat(id))?'':' / '+a.wins+' 胜');
   const side=a.slots[a.i][2];
   const direction=side?(side<0?'左拉':'右拉'):'';
   const n=Math.ceil(a.left/1000),num=x=>String(x).padStart(2,'0');

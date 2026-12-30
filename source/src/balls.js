@@ -171,9 +171,9 @@ export function ballValues(g,s){
 // preserve all 18 configurations without retaining individual click data.
 export const ballGroup=o=>o.ballStop?'brakeBall':'staticBall';
 export const ballSpec=o=>o.ballCount+'_'+o.ballSize;
-export function ballRecord(g){
+export function ballRecord(g,unrated=false){
   const {shots,hits,braked}=g.stats,b=g.player.balls;
-  if(g.run===3||!g.ended||b.ticks!==ROUND_MS||!shots)return null;
+  if(!g.ended||!shots||(g.run===3?!unrated:b.ticks!==ROUND_MS))return null;
   const m={rounds:1,ballRounds:1,ballPoints:ballPoints(g),ballClicks:shots,ballHits:hits,
     ballPace:pace(g),ballMisses:b.misses,ballPeak:b.longest};
   if(g.ballStop)Object.assign(m,{brakeRounds:1,brakeErrors:b.badStop,brakeHits:hits,

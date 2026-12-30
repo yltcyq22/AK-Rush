@@ -394,7 +394,7 @@ export class UI{
       put('startText',mode==='menu'?'开始训练':keepReview(this.match)?'继续复盘':this.match.ended?'下一回合':'继续训练');
       if(mode==='paused'){
         const g=this.match;
-        put('pauseData',g.practice===5?'站桩定位  ·  '+progress(g)+'  ·  '+clockText(g.clock):g.ballMode?modeName(g)+' · 命中 '+g.stats.hits+' · '+ballPoints(g)+' 分':g.exercise?seriesLabel(g)+' · 换模式退出挑战':g.duelType===2?seriesLabel(g):g.plan?planLabel(g.plan)+' · 换模式退出计划':g.practice===2?'往返预瞄  ·  已清 '+g.drill.rounds.length+' / '+g.drill.total:g.loopFlash?'连续回拉  ·  '+g.loopResults.length+' / 5':'第 '+(g.session.rounds+(g.ended?0:1))+' 回合　·　击杀 '+g.stats.kills+' / '+g.count+'　·　'+clockText(g.clock));
+        put('pauseData',g.plan?planLabel(g.plan)+' · 换模式退出计划':g.practice===5?'站桩定位  ·  '+progress(g)+'  ·  '+clockText(g.clock):g.ballMode?modeName(g)+' · 命中 '+g.stats.hits+' · '+ballPoints(g)+' 分':g.exercise?seriesLabel(g)+' · 换模式退出挑战':g.duelType===2?seriesLabel(g):g.practice===2?'往返预瞄  ·  已清 '+g.drill.rounds.length+' / '+g.drill.total:g.loopFlash?'连续回拉  ·  '+g.loopResults.length+' / 5':'第 '+(g.session.rounds+(g.ended?0:1))+' 回合　·　击杀 '+g.stats.kills+' / '+g.count+'　·　'+clockText(g.clock));
       }
       this.best();
     }
@@ -571,6 +571,7 @@ export class UI{
   render(){
     const g=this.match,el=this.els,p=g.player,now=g.clock+g.after;
     const s=this.prefs;
+    see('planClock',g.plan);if(g.plan)put('planClock',planLabel(g.plan));
     if(g.ballMode){
       const b=p.balls,tick=Math.floor(b.ticks/50);
       if(this.ballTick!==tick||this.ballShots!==g.stats.shots){
@@ -619,7 +620,6 @@ export class UI{
       });
       return;
     }
-    see('planClock',g.plan);if(g.plan)put('planClock',planLabel(g.plan));
     const route=g.practice===2&&(!g.noGuide||g.ended);see('routeCard',route);
     if(route&&(this.routeTime!==g.clock||this.routeYaw!==p.yaw||this.routeEnd!==g.ended)){
       this.routeTime=g.clock;this.routeYaw=p.yaw;this.routeEnd=g.ended;
