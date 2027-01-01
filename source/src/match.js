@@ -23,6 +23,13 @@ export const difficulties=[
   {name:'标准',delay:.44,pace:.92,base:.35,slope:.014,burst:3,head:.155,tracking:.19,move:.49},
   {name:'挑战',delay:.268,pace:.64,base:.17,slope:.009,burst:4,head:.24,tracking:.105,move:.36}
 ];
+// Both hosts sample held keys only after stepping up to the event.
+export function readMovement(i,held){
+  i.s=+held.has('KeyD')- +held.has('KeyA');
+  i.f=+held.has('KeyW')- +held.has('KeyS');
+  i.walk=held.has('ShiftLeft')||held.has('ShiftRight');
+  i.duck=held.has('KeyC')||held.has('ControlLeft')||held.has('ControlRight');
+}
 export const weaponKeys=['Digit1','Digit2','Digit3','KeyQ'];
 function practiceCount(mode,options){
   switch(mode){

@@ -14,6 +14,18 @@ let presentation = false
 let assetRoot = Bundle.main.resourceURL!
 let gameURL = assetRoot.appendingPathComponent("arena.html")
 
+// Only the serial mouse queue touches the active route. A capture change
+// drains earlier handlers before installing its new destination.
+private final class RawFeed {
+    let queue=DispatchQueue(label:"local.akrush.mouse",qos:.userInteractive)
+    typealias Route=(ObjectIdentifier,Double,Double,Double)->Void
+    private var route:Route?
+    func connect(_ next:Route?){queue.sync{route=next}}
+    func move(_ id:ObjectIdentifier,_ x:Double,_ y:Double,_ stamp:Double){
+        route?(id,x,y,stamp)
+    }
+}
+
 final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler {
     private var window: NSWindow!
     private var web: WKWebView!
@@ -25,6 +37,8 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     private var motionTimer: Timer?
     private var pendingX: Double = 0
     private var pendingY: Double = 0
+    private let feed=RawFeed()
+    private var captureID=0
     private var rawDevices = Set<ObjectIdentifier>()
     private var rawRequested = true
     private var usingRaw = false
@@ -186,12 +200,11 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         updateSource()
     }
     private func setRawHandler(_ mouse:GCMouse){
+        mouse.handlerQueue=feed.queue
         guard let input=mouse.mouseInput else { return }
         let id=ObjectIdentifier(mouse)
-        mouse.handlerQueue = .main
-        input.mouseMovedHandler = { [weak self] _,x,y in
-            guard let self=self,self.captured,self.usingRaw,self.rawDevices.contains(id) else {return}
-            self.rawMotion(Double(x),Double(y))
+        input.mouseMovedHandler = { [weak feed] profile,x,y in
+            feed?.move(id,Double(x),Double(y),Runner.eventTime(profile.lastEventTimestamp))
         }
         rawDevices.insert(id)
         updateSource()
@@ -201,6 +214,22 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     private func updateSource(force:Bool=false){
         guard captured else {return}
         let next=rawRequested && !rawDevices.isEmpty
+        // Rebind even when a second device joins an already raw session.
+        let devices=rawDevices,token=captureID
+        if !next {feed.connect(nil)}
+        else if inMetal,let loop=panel?.loop {
+            feed.connect{[weak loop] id,x,y,t in
+                if devices.contains(id){loop?.send("move",x,-y,time:t)}
+            }
+        }else{
+            feed.connect{[weak self] id,x,y,_ in
+                guard devices.contains(id) else{return}
+                DispatchQueue.main.async{[weak self] in
+                    guard let self=self,self.captureID==token,self.rawDevices.contains(id) else{return}
+                    self.rawMotion(x,y)
+                }
+            }
+        }
         guard force || next != usingRaw else {return}
         pendingX=0;pendingY=0
         usingRaw=next
@@ -212,11 +241,11 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         if inMetal {panel?.loop.send("move",x,-y)}
         else {pendingX+=x;pendingY-=y}
     }
-    private func systemMotion(_ x:Double,_ y:Double){
+    private func systemMotion(_ x:Double,_ y:Double,time:Double=CACurrentMediaTime()){
         guard captured,!usingRaw else {return}
         // The Metal runner already batches without dropping timestamps.
         // Only the WebKit fallback needs to coalesce bridge traffic.
-        if inMetal {panel?.loop.send("move",x,y)}
+        if inMetal {panel?.loop.send("move",x,y,time:time)}
         else {pendingX+=x;pendingY+=y}
     }
     private func command(_ code:String){
@@ -235,8 +264,8 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         let options=payload?["options"] as? String
         let settings=options?.data(using:.utf8).flatMap { try? JSONSerialization.jsonObject(with:$0) as? [String:Any] }
         rawRequested=settings?["rawInput"] as? Bool ?? payload?["rawInput"] as? Bool ?? true
+        captureID+=1
         captured=true
-        updateSource(force:true)
         if let options=options,let prefs=settings,let panel=panel{
             let limit=prefs["fpsCap"] as? Int ?? 360
             let cap=[0,180,240,360].contains(limit) ? limit:360
@@ -251,6 +280,7 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
             if verification {print("Metal surface",panel.pixels,"cap",cap,"visible",window.occlusionState.contains(.visible));panel.loop.track=presentation}
             #endif
             panel.loop.start(options,reset:payload?["reset"] as? Bool ?? true,fresh:payload?["fresh"] as? Bool ?? true,cap:cap,sound:enabled,msaa:prefs["msaa"] as? Int ?? 4)
+            updateSource(force:true)
             command("'metal'")
         }else{
             if !verification {
@@ -258,11 +288,13 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
                 RunLoop.main.add(timer,forMode:.common)
                 motionTimer=timer
             }
+            updateSource(force:true)
             command("'captured'")
         }
     }
     private func releaseMouse(_ sync:Bool=false){
         guard captured else { return }
+        feed.connect(nil)
         motionTimer?.invalidate();motionTimer=nil
         if !verification {
             CGAssociateMouseAndMouseCursorPosition(1)
@@ -294,9 +326,9 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         releaseMouse()
         command("'fallback'")
     }
-    private func key(_ code:String,_ down:Bool){
+    private func key(_ code:String,_ down:Bool,time:Double=CACurrentMediaTime()){
         flush()
-        if inMetal{panel?.loop.send("key",code,down ? 1:0)}
+        if inMetal{panel?.loop.send("key",code,down ? 1:0,time:time)}
         else{command("'key','\(code)',"+(down ? "true":"false"))}
     }
     private func flush(){
@@ -310,23 +342,24 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     }
     private func route(_ event:NSEvent) -> NSEvent?{
         guard captured, event.window == window || event.window == nil else { return event }
+        let stamp=Runner.eventTime(event.timestamp)
         switch event.type {
         case .mouseMoved,.leftMouseDragged,.rightMouseDragged,.otherMouseDragged:
-            systemMotion(Double(event.deltaX),Double(event.deltaY))
+            systemMotion(Double(event.deltaX),Double(event.deltaY),time:stamp)
         case .scrollWheel:
             if event.scrollingDeltaY<0 && event.momentumPhase.isEmpty {
                 flush()
-                if inMetal {panel?.loop.send("wheel",1,0)} else {command("'wheel'")}
+                if inMetal {panel?.loop.send("wheel",1,0,time:stamp)} else {command("'wheel'")}
             }
         case .rightMouseDown:
             flush()
-            if inMetal {panel?.loop.send("scope",1,0)} else {command("'scope'")}
+            if inMetal {panel?.loop.send("scope",1,0,time:stamp)} else {command("'scope'")}
         case .rightMouseUp:
             return nil
         case .leftMouseDown,.leftMouseUp:
             let down=event.type == .leftMouseDown
             flush()
-            if inMetal{panel?.loop.send("click",down ? 1:0,0)}
+            if inMetal{panel?.loop.send("click",down ? 1:0,0,time:stamp)}
             else{command("'mouse',"+(down ? "true":"false"))}
         case .keyDown,.keyUp:
             if event.modifierFlags.contains(.command) {return event}
@@ -335,7 +368,7 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
             if event.type == .keyDown && (code=="Escape" || code=="KeyP") {
                 pause();return nil
             }
-            key(code,event.type == .keyDown)
+            key(code,event.type == .keyDown,time:stamp)
         case .flagsChanged:
             // When Command takes over a shortcut AppKit can omit keyUp for
             // a game key which was already down. Do not leave it latched.
@@ -344,7 +377,7 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
                 return event
             }
             if let (flag,code)=modifiers[event.keyCode] {
-                key(code,event.modifierFlags.contains(flag))
+                key(code,event.modifierFlags.contains(flag),time:stamp)
             } else {return event}
         default: break
         }
@@ -462,8 +495,11 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
                 // Long enough to have re-enabled the former 48 ms fallback.
                 DispatchQueue.main.asyncAfter(deadline:.now()+0.075){
                     self.systemMotion(7,3)
-                    self.rawMotion(16,2)
-                    self.rawMotion(14,6)
+                    self.feed.queue.sync{
+                        self.feed.move(device,16,2,CACurrentMediaTime())
+                        self.feed.move(device,14,6,CACurrentMediaTime())
+                        self.feed.move(ObjectIdentifier(self.web!),200,200,CACurrentMediaTime())
+                    }
                     guard self.pendingX==0,self.pendingY==0,self.motionTimer==nil else{exit(68)}
                     readAngles{xx,yy in
                         let gain=0.022*1.2*Double.pi/180

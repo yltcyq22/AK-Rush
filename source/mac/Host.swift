@@ -25,6 +25,12 @@ final class Runner {
     }
     private let inputLock=NSLock()
     private var pending=[Input](),batch=[Input]()
+    // AppKit and GameController report uptime. Ignore stale or foreign
+    // clocks (including synthetic events with a zero timestamp).
+    static func eventTime(_ stamp:Double)->Double{
+        let now=CACurrentMediaTime()
+        return stamp>0 && stamp<=now && now-stamp<=0.134 ? stamp:now
+    }
     private func drain(){
         inputLock.lock()
         if pending.isEmpty{inputLock.unlock();return}
@@ -74,6 +80,21 @@ final class Runner {
         layer.maximumDrawableCount=3
         layer.allowsNextDrawableTimeout=true
         layer.colorspace=CGColorSpace(name:CGColorSpace.sRGB)
+        #if VERIFY
+        if offline && CommandLine.arguments.contains("--verify-input"){
+            let t=CACurrentMediaTime()
+            precondition(Runner.eventTime(t-0.003)==t-0.003 && Runner.eventTime(t-1)>=t)
+            send("move",2.0,0,time:t)
+            send("key","KeyD",0,time:t-0.002)
+            send("move",1.0,0,time:t-0.003)
+            send("click",1,0,time:t-0.002)
+            send("click",0,0,time:t-0.001)
+            precondition(pending.map{$0.kind}==["move","key","click","click","move"])
+            precondition(pending.map{$0.stamp}==pending.map{$0.stamp}.sorted())
+            pending.removeAll(keepingCapacity:true)
+            print("PASS Mac out-of-order mouse and click, stable ties and stale clocks")
+        }
+        #endif
     }
     func start(_ json:String,reset:Bool,fresh:Bool,cap:Int,sound:Bool,msaa:Int){
         inputLock.lock();pending.removeAll(keepingCapacity:true);inputLock.unlock()
@@ -121,7 +142,15 @@ final class Runner {
     }
     func send(_ kind:String,_ x:Any,_ y:Double,time:Double=CACurrentMediaTime()){
         inputLock.lock()
-        pending.append(Input(kind:kind,x:x,y:y,stamp:time))
+        // Mouse packets arrive on a dedicated queue. A delayed key or
+        // button must precede newer motion still pending in the same frame.
+        // Equal timestamps retain delivery order. Never rewind a drawn frame.
+        let event=Input(kind:kind,x:x,y:y,stamp:time)
+        if let last=pending.last,last.stamp>time {
+            var at=pending.count-1
+            while at>0 && pending[at-1].stamp>time {at-=1}
+            pending.insert(event,at:at)
+        }else{pending.append(event)}
         inputLock.unlock()
     }
     private func fail(){
@@ -133,8 +162,10 @@ final class Runner {
     }
     // Invoked synchronously by ArenaRenderer just before simulation.
     private func sampleInputs(_ drawable:CAMetalDrawable?)->Double {
-        drain()
+        // Do not charge the time spent walking the input batch to the
+        // previous key state while the next batch is already arriving.
         let now=CACurrentMediaTime()
+        drain()
         if now-epoch>0.51{
             fps=Int((Double(frames)/(now-epoch)).rounded())
             frames=0;epoch=now

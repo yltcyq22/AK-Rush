@@ -179,11 +179,19 @@ export function updateGun(p,dt){
   if(p.seq&&p.idle<=.122){
     // The view and bore move during the interval BETWEEN shots. Don't
     // jump straight to the following bullet while displaying the last one.
-    const t=Math.min(1,p.idle/.096),f=t*(1.35-.35*t);
+    const t=Math.min(1,p.idle/.096),f=t*(2-t);
     p.rx=lerp(p.startX,p.goalX,f);p.ry=lerp(p.startY,p.goalY,f);
   }else if(p.seq){
     const decay=Math.exp(-dt*4.55/rec);
-    p.rx*=decay;p.ry*=decay;p.phase*=decay;
+    // Fade the last part to zero instead of a one-tick snap. The
+    // pattern index still recovers on the original cadence.
+    const left=rec-p.idle,tail=Math.min(.09,rec*.25);
+    let gain=decay;
+    if(left>0&&left<tail){
+      const u=left/tail,v=Math.min(1,(left+dt)/tail);
+      gain*=u*u*(3-2*u)/(v*v*(3-2*v));
+    }
+    p.rx*=gain;p.ry*=gain;p.phase*=decay;
     if(p.idle>=rec){p.seq=0;p.phase=0;p.rx=0;p.ry=0}
   }
   // Mouse motion is applied immediately and independently of the kick.
@@ -224,7 +232,11 @@ export function accelerate(p,dx,dz,walking,dt){
     // the surplus instead of deleting it on the first frame on the ground.
     p.carry=p.carry&&after>cap?Math.min(p.carry,after):0;
     if(len){
-      const inc=Math.min(5.5*limit*dt,Math.max(0,top-(p.vx*dx+p.vz*dz)));
+      // Ground traction is independent of the running speed cap. Keep
+      // braking, creeping, scoped movement and bot timings as before.
+      const along=p.vx*dx+p.vz*dz;
+      const drive=p.id===0&&!walking&&!p.zoom&&along>=0?lerp(KNIFE_SPEED,limit,p.duck):limit;
+      const inc=Math.min(5.5*drive*dt,Math.max(0,top-along));
       p.vx+=dx*inc;p.vz+=dz*inc;
     }
     const end=speed(p);
@@ -438,7 +450,9 @@ export function spread(p){
   const base=lerp(gun.stand,gun.crouch,p.duck);
   const floor=p.zoom?lerp(lerp(.002,.0015,p.duck),base,clamp(p.focus/FOCUS,0,1)):base;
   // The running/walking and vertical-velocity curves are approximations.
-  const motion=gun.move*(p.walk?run:Math.sqrt(Math.sqrt(run)));
+  // Velocity alone determines the movement penalty. The slope is zero
+  // at both endpoints, including the instant the stop threshold is crossed.
+  const motion=gun.move*run*run*(3-2*run);
   const jump=p.ground?0:gun.jump+lerp(gun.apex||0,gun.takeoff,Math.min(1,Math.sqrt(Math.abs(p.vy)/JUMP_IMPULSE)));
   return Math.min(1,floor+motion+jump+p.impact+p.bloom)+gun.spread;
 }

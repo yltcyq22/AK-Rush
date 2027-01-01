@@ -27,7 +27,7 @@ const reverse=(g,d)=>{
   assert(steady(p));near(spread(p),.00701);
   return t;
 };
-for(const [duration,release,brake] of [[45,0,0],[90,0,0],[150,81,24],[260,153,50],[700,207,75]]){
+for(const [duration,release,brake] of [[45,0,0],[90,32,9],[150,117,36],[260,184,64],[700,207,75]]){
   for(const side of [1,-1])for(const opposite of [0,1]){
     const g=open();g.player.x=side===1?5:9;g.input.s=side;tick(g,duration);
     const ms=reverse(g,-side*opposite);

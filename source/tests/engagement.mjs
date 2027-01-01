@@ -21,7 +21,8 @@ function fire(g,b,body=false){
   g.rng=()=>0;g.triggerDown();g.input.shoot=false;
 }
 function peek(g){
-  g.input.s=-g.drill.side;tick(g,376);g.input.s=0;
+  // Reach the same visible lane after the faster ground launch.
+  g.input.s=-g.drill.side;tick(g,331);g.input.s=0;
   tick(g,175);
 }
 const layout=g=>JSON.stringify([g.drill.side,g.drill.delay,g.drill.runner,g.player.x,g.player.z,...g.bots.map(b=>[b.x,b.z])]);

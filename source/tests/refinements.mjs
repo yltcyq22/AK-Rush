@@ -51,7 +51,8 @@ for(const behavior of [0,1])for(const count of [3,4,5]){
   const g=new Match(()=>{},162);g.session.rounds=1;g.reset();
   assert.equal(mark(g),4);
   const b=g.bots[3],p=g.player;
-  g.input.s=-1;tick(g,3300);g.input.s=1;tick(g,75);g.input.s=0;tick(g,235);
+  // Brake behind the outer box, just before the reinforcement sightline.
+  g.input.s=-1;tick(g,3257);g.input.s=1;tick(g,75);g.input.s=0;tick(g,235);
   assert.equal(speed(p),0);assert.equal(g.lanes[1],Infinity);assert.equal(b.ai.lane,1);
   for(const [x,y,z] of pose(b).arms.flat()){
     const dx=b.x-x-p.x,dy=b.y+y-eye(p),dz=b.z-z-p.z,len=Math.hypot(dx,dy,dz);

@@ -664,9 +664,13 @@ export class FlatScene{
     this.leanMode=!!enabled;this.mark=0;this.trails.clear();
     this.data.fill(0,IMPACT*16);
   }
+  relaxSway(dt){
+    const decay=Math.exp(-dt*27);
+    this.sx*=decay;this.sy*=decay;
+  }
   sway(x,y){
-    this.sx=clamp(this.sx+x*.39,-.119,.119);
-    this.sy=clamp(this.sy+y*.39,-.119,.119);
+    this.sx=clamp(this.sx+x*.24,-.082,.082);
+    this.sy=clamp(this.sy+y*.24,-.082,.082);
   }
   segment(out,base,a,b){
     vec3.subtract(delta,b,a);
@@ -789,7 +793,7 @@ export class FlatScene{
     }
     if(p.weapon==='knife'){
       this.blade(p,proj,side,w);
-      this.sx*=Math.exp(-dt*15);this.sy*=Math.exp(-dt*15);
+      this.relaxSway(dt);
       return;
     }
     const body=m[VM+(sniper?11:usp?14:pistol?9:0)];
@@ -802,7 +806,7 @@ export class FlatScene{
         this.segment(m[VM+(d<0?7:8)],proj,[d*.245*side,-.33,-.195],pivot);
       }
       if(!this.leanMode&&p.flash>.007)mat4.translate(m[VM+4],body,profile.tip);
-      this.sx*=Math.exp(-dt*15);this.sy*=Math.exp(-dt*15);
+      this.relaxSway(dt);
       return;
     }
     if(sniper){
@@ -819,7 +823,7 @@ export class FlatScene{
     this.segment(m[VM+3],proj,[-.125*side,-.371,-.217],pivot);
     if(!this.leanMode&&p.flash>.007)mat4.translate(m[VM+4],body,profile.tip);
     else m[VM+4].fill(0);
-    this.sx*=Math.exp(-dt*15);this.sy*=Math.exp(-dt*15);
+    this.relaxSway(dt);
   }
   update(p,actors,aspect,dt,t,mirrored=false,menu=false,mode=0,replay=false){
     this.time+=dt;

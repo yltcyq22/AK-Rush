@@ -23,7 +23,7 @@ try{
     for(let j=0;j<24000&&!g.ended;j++){
       const d=g.duel,p=g.player;
       if(d.phase==='flight'&&g.clock>d.cast+.13)p.yaw=1.95;
-      if(d.phase==='pop'&&g.clock>d.pop+.18)p.yaw=0;
+      if(d.phase==='pop'&&g.clock>d.pop+.18)p.yaw=Math.atan2(d.spot.x-p.x,p.z-d.spot.z);
       g.step();
     }
     D.ui.render();D.paint();return [g.win,g.stats.dodges,g.stats.shots,g.loopResults.length];

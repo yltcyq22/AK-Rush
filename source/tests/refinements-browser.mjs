@@ -38,7 +38,7 @@ try{
   await page.evaluate(()=>{
     const g=D.game;g.reset();g.freeze=0;D.freeze();
     const tick=n=>{while(n-->0)g.step()};
-    g.triggerDown();g.input.shoot=false;g.input.s=1;tick(130);g.input.s=-1;tick(16);g.input.s=0;tick(12);
+    g.triggerDown();g.input.shoot=false;g.input.s=1;tick(130);g.input.s=-1;tick(28);g.input.s=0;tick(12);
     g.triggerDown();g.input.shoot=false;
   });
   await capture('brake111');

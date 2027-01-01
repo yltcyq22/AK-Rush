@@ -6,7 +6,7 @@ import {beginPlan,planOptions} from './plan.js';
 import {trainingRecord} from './analysis.js';
 import {InputMeter,FrameMeter,mergeBest,recordCount,roundDelay} from './training.js';
 const meter=new FrameMeter(),timing=new InputMeter();
-import {Match,emptyInput,weaponKeys} from './match.js';
+import {Match,emptyInput,weaponKeys,readMovement} from './match.js';
 import {FlatScene,vertices,indexScene} from './flat.js';
 import {Sound,clipNames as clips} from './audio.js';
 import {clamp} from './arena.js';
@@ -49,14 +49,8 @@ function emit(type,a,b,c,d,passes,detail){
 const game=new Match(emit);
 game.stamp=()=>globalThis.frameClock?.()??Date.now();
 let cpuCost=0,inputCost=0;
-function read(){
-  const i=game.input;
-  i.s=+held.has('KeyD')- +held.has('KeyA');i.f=+held.has('KeyW')- +held.has('KeyS');
-  i.walk=held.has('ShiftLeft')||held.has('ShiftRight');
-  i.duck=held.has('KeyC')||held.has('ControlLeft')||held.has('ControlRight');
-}
 function restart(repeat=false){
-  game.reset(repeat);read();
+  game.reset(repeat);readMovement(game.input,held);
 }
 function advance(now){
   if(!active||now<=cursor)return;
@@ -139,7 +133,7 @@ function applyInput(kind,x,y,time){
     if(y&&weaponKeys.includes(x)){game.weaponKey(x);return}
     if(y){held.add(x);if(x==='Space')game.input.jump=true;if(x==='KeyR')game.input.reload=true}
     else held.delete(x);
-    read();
+    readMovement(game.input,held);
   }
 }
 const packets=new Float64Array(256*3);

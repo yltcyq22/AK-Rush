@@ -14,7 +14,7 @@ let sampleAt=0,sampleWait=0;
 import recordings from './recordings.js';
 import {setViewport} from './view.js';
 import {Display} from './display.js';
-import {Match,emptyInput,weaponKeys} from './match.js';
+import {Match,emptyInput,weaponKeys,readMovement} from './match.js';
 import {Sound} from './audio.js';
 import {UI,load,save,$,see,notice,delay,winHost} from './interface.js';
 import {clamp} from './arena.js';
@@ -66,7 +66,7 @@ function startRound(repeat=false){
   sound.stop();clearInput();game.reset(repeat);
   if(keepStats)ui.tab(true);
   for(const k of keysStillDown)held.add(k);
-  readKeys();
+  readMovement(game.input,held);
   if(!game.ballMode)sound.play('rack',.19,1.078);
 }
 function advance(now){
@@ -226,13 +226,6 @@ function fullscreenChanged(){
   $('fullBtn').title=yes?'退出全屏':'全屏';$('fullBtn').setAttribute('aria-label',$('fullBtn').title);
   display.resize();refresh=true;
 }
-function readKeys(){
-  const i=game.input;
-  i.s=Number(held.has('KeyD'))-Number(held.has('KeyA'));
-  i.f=Number(held.has('KeyW'))-Number(held.has('KeyS'));
-  i.walk=held.has('ShiftLeft')||held.has('ShiftRight');
-  i.duck=held.has('KeyC')||held.has('ControlLeft')||held.has('ControlRight');
-}
 const keys=new Set([...weaponKeys,'KeyV','KeyA','KeyW','KeyS','KeyD','ControlLeft','ControlRight','ShiftLeft','ShiftRight','KeyC','KeyR','KeyT','KeyY','KeyB','KeyK','KeyJ','KeyL','KeyH','ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Space','KeyP','Tab','Enter','Escape']);
 // Input event timestamps can precede delivery by several ms on busy frames.
 // Native host and synthetic events without a compatible clock use arrival time.
@@ -257,7 +250,7 @@ function keyDown(e){
     if(live()&&!e.repeat&&(e.code==='MetaLeft'||e.code==='MetaRight')){
       advanceInput(e);
       for(const k of ['KeyW','KeyA','KeyS','KeyD','KeyC'])held.delete(k);
-      readKeys();ui.tab(false);
+      readMovement(game.input,held);ui.tab(false);
     }
     return;
   }
@@ -305,7 +298,7 @@ function keyDown(e){
   if(k==='Tab'){ui.tab(true);return}
   if(k==='KeyV'){game.scope();return}
   if(weaponKeys.includes(k)){game.weaponKey(k);return}
-  held.add(k);readKeys();
+  held.add(k);readMovement(game.input,held);
   if(k==='Space')game.input.jump=true;
   if(k==='KeyR')game.input.reload=true;
 }
@@ -316,7 +309,7 @@ function keyUp(e){
   if(keys.has(e.code))e.preventDefault();
   advanceInput(e);
   if(e.code==='Tab')ui.tab(false);
-  held.delete(e.code);readKeys();
+  held.delete(e.code);readMovement(game.input,held);
 }
 function press(e){
   if(!live()||!ready||!running)return;
@@ -360,13 +353,18 @@ function look(e,now){
 function rawMotion(e){
   if(hostLocked||pointerSource!=='raw'||!running||!owned()||e.pointerType!=='mouse'||game.ended)return;
   const samples=e.getCoalescedEvents?.();
-  if(samples?.length>1){
+  // Even a single coalesced sample can have an earlier timestamp
+  // than the envelope. Use the envelope only if no usable delta exists.
+  if(samples?.length){
     const now=performance.now();
+    let moved=false;
     for(const sample of samples){
       if(!sample.movementX&&!sample.movementY)continue;
-      rawPackets=true;look(sample,now);
+      moved=true;look(sample,now);
     }
-  }else if(e.movementX||e.movementY){
+    if(moved){rawPackets=true;return}
+  }
+  if(e.movementX||e.movementY){
     rawPackets=true;look(e);
   }
 }
