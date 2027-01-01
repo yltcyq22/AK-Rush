@@ -145,10 +145,24 @@ export function finishExercise(g,win){
   if(!a.queue.length){a.done=true;g.pinned=true}
 }
 const key='akRush.challenges.v1';
+// A full book and retest queue can repeat 120 validated codes at every
+// round end. Keep only the two immutable flags used when filtering.
+// Never cache a mutable journal, layout or set of exercise options.
+const savedCodes=new Map();
+function savedRules(code){
+  const prior=savedCodes.get(code);
+  if(prior)return prior;
+  const opts=decode(code)?.opts;
+  if(!opts)return null;
+  const rules={practice:opts.practice,duelType:opts.duelType};
+  if(savedCodes.size>=192)savedCodes.delete(savedCodes.keys().next().value);
+  savedCodes.set(code,rules);
+  return rules;
+}
 export function journal(){
   try{
     const data=JSON.parse(localStorage.getItem(key));
-    if(Array.isArray(data?.book))return {...data,book:data.book.filter(v=>decode(v?.code)).slice(0,40)};
+    if(Array.isArray(data?.book))return {...data,book:data.book.filter(v=>savedRules(v?.code)).slice(0,40)};
   }catch{}
   return {book:[]};
 }
@@ -159,9 +173,9 @@ export const studyDate=t=>t.getFullYear()*10000+(t.getMonth()+1)*100+t.getDate()
 export function reviewPool(data){
   if(!Array.isArray(data.review))return [];
   return data.review.slice(0,40).filter(r=>{
-    const o=decode(r?.source)?.opts;
+    const o=savedRules(r?.source);
     return o&&o.duelType!==2&&o.practice!==1&&Number.isSafeInteger(r.day)&&r.day>0&&
-      (r.previous==null||decode(r.previous));
+      (r.previous==null||savedRules(r.previous));
   });
 }
 function storeVariant(data,q,m,day){

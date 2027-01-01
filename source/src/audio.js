@@ -1,4 +1,5 @@
-import {report,bolt} from './gunAudio.js';
+import {eye} from './physics.js';
+import {report} from './gunAudio.js';
 import {clamp,randomStream,dist,angle} from './arena.js';
 const PI2=Math.PI*2;
 const hz=44100;
@@ -16,22 +17,6 @@ function filter(rng,cut){
   let x=0,y=0;
   const k=1-Math.exp(-PI2*cut/hz);
   return ()=>{x+=k*(rng()-x);y+=k*(x-y);return y};
-}
-function click(ctx,kind=0){
-  return sample(ctx,.213+kind*.001,(d,rnd)=>{
-    const r=filter(rnd,kind===2?898:3304);
-    for(let i=0;i<d.length;i++){
-      let t=i/hz;
-      const a=kind===0?[0,.019,.028]:kind===1?[0,.007,.031,.074]:[0,.025,.054];
-      let y=0;
-      for(let j=0;j<a.length;j++){
-        const dt=t-a[j];if(dt<0)continue;
-        y+=r()*Math.exp(-dt*85)+.055*Math.sin(PI2*dt*(1076+331*j+kind*216))*Math.exp(-dt*61);
-        y+=.15*Math.sin(PI2*dt*(251+kind*130))*Math.exp(-dt*63);
-      }
-      d[i]=y;
-    }
-  });
 }
 function stride(ctx){
   return sample(ctx,.289,(d,rnd)=>{
@@ -56,45 +41,31 @@ function tone(ctx,duration,start,end,rate,noise=0){
     }
   });
 }
-function swish(ctx){
-  return sample(ctx,.264,(d,rnd)=>{
-    const air=filter(rnd,1350),edge=filter(rnd,5250);
-    for(let i=0;i<d.length;i++){
-      const t=i/hz,u=(t-.103)/.058;
-      const k=Math.exp(-u*u)*Math.min(t*200,1);
-      d[i]=k*(air()*1.46+edge()*.31+.037*Math.sin(PI2*(550*t-615*t*t)));
-    }
-  });
-}
-function suppressed(ctx){
-  return sample(ctx,.47,(d,rnd)=>{
-    const air=filter(rnd,1750),low=filter(rnd,470),metal=filter(rnd,7300);
-    for(let i=0;i<d.length;i++){
-      const t=i/hz,attack=1-Math.exp(-t*5100);
-      const pop=1.3*low()+.74*air()+.44*Math.sin(PI2*(102*t+1.07*(1-Math.exp(-210*t))));
-      let a=pop*Math.exp(-t*48)+.48*metal()*Math.exp(-t*175);
-      for(const [delay,rate,gain] of [[.011,2970,.32],[.062,1360,.26],[.066,3250,.14]]){
-        const u=t-delay;
-        if(u>=0)a+=gain*(metal()+.27*Math.sin(PI2*rate*u))*Math.exp(-u*212);
-      }
-      d[i]=a*attack;
-    }
-    for(let i=d.length-1;i>=0;i--){
-      for(const [delay,gain] of [[730,.125],[1320,-.12],[2094,.08],[3291,.044],[5347,-.023],[7433,.013]]){
-        if(i>=delay)d[i]+=d[i-delay]*gain;
-      }
-    }
-  });
-}
-export const clipNames=['rifle','snap','rack','mag','step','hit','helmet','zip','tick','ok','bass','chime','swish','steel','awp','deagle','bolt','distant','usp'];
+// Preserve custom shot slot numbers shared with SoundMix.c (0, 14, 15, 18).
+const flybys=['zip','zip1','zip2','zip3','zip4','zip5','zip6','zip7','zip8'];
+export const clipNames=['rifle','snap','rack','mag','step','hit','helmet','zip','tick','ok','bass','chime','swish','steel',
+  'awp','deagle','bolt','distant','usp','headBreak',...flybys.slice(1),'close','akOut','akBolt','awpIn','awpOut',
+  'deagleIn','deagleOut','deagleSlide','uspIn','uspOut','uspSlide','slash','knifeHit','zoom','dryPistol','wall0','wall1','wall2'];
 export function soundBank(c,records){
-  return {
-    rifle:report(c,records.rifle),snap:click(c),rack:click(c,1),mag:click(c,2),step:stride(c),
-    hit:tone(c,.16,357,125,42,.89),helmet:tone(c,.215,1824,1126,29,.39),
-    zip:tone(c,.173,3255,986,36,.76),tick:tone(c,.131,823,865,46,.12),
-    ok:tone(c,.295,733,742,16,.016),bass:tone(c,.59,127,64,8.7,.12),chime:tone(c,.382,1121,1115,14,.016),swish:swish(c),steel:tone(c,.254,3350,2240,18,.58),
-    awp:report(c,records.awp),deagle:report(c,records.deagle),bolt:bolt(c),distant:report(c,records.distant),usp:suppressed(c)
-  };
+  const bank={};
+  for(const [name,planes] of Object.entries(records))bank[name]=report(c,planes);
+  return Object.assign(bank,{
+    step:stride(c),
+    tick:tone(c,.131,823,865,46,.12),ok:tone(c,.295,733,742,16,.016),
+    bass:tone(c,.59,127,64,8.7,.12),chime:tone(c,.382,1121,1115,14,.016)
+  });
+}
+const reloadCues={
+  ak:[['akOut',.43],['mag',1.37],['akBolt',1.91]],
+  awp:[['awpOut',.68],['awpIn',2.02],['bolt',2.71]],
+  deagle:[['deagleOut',.39],['deagleIn',1.19],['deagleSlide',1.72]],
+  usp:[['uspOut',.37],['uspIn',1.05],['uspSlide',1.69]]
+};
+// Enemy AK shots always have a distance filter, even with a user recording.
+// Reserve precedence for local fire and hit confirmation under heavy overlap.
+export function foregroundSound(id,cutoff){
+  return id==='headBreak'||id==='helmet'||id==='hit'||id==='knifeHit'||
+    !cutoff&&(id==='rifle'||id==='awp'||id==='usp'||id==='deagle');
 }
 export class Sound {
   constructor(records){
@@ -140,9 +111,18 @@ export class Sound {
     for(const src of this.live)if(src.reloadSound)try{src.stop()}catch{}
   }
   play(id,vol=1,rate=1,pan=0,delay=0,cutoff=0){
-    if(!this.initialized||!this.volume||!this.buffers[id]||this.live.size>72)return;
+    if(!this.initialized||!this.volume||!this.buffers[id])return;
+    const foreground=foregroundSound(id,cutoff);
+    if(this.live.size>=72){
+      // A long custom AK tail can otherwise mute the next shot entirely.
+      let oldest=null;
+      for(const voice of this.live)if(!voice.foreground&&!voice.reloadSound){oldest=voice;break}
+      if(!oldest&&!foreground)return;
+      oldest??=this.live.values().next().value;
+      this.live.delete(oldest);oldest.stop();
+    }
     const c=this.ctx,src=c.createBufferSource(),g=c.createGain();
-    src.reloadSound=this.reloading;src.buffer=this.buffers[id];src.playbackRate.value=rate;g.gain.value=vol;
+    src.foreground=foreground;src.reloadSound=this.reloading;src.buffer=this.buffers[id];src.playbackRate.value=rate;g.gain.value=vol;
     let out=src;
     if(cutoff){const f=c.createBiquadFilter();f.type='lowpass';f.frequency.value=cutoff;out.connect(f);out=f}
     if(pan&&c.createStereoPanner){
@@ -151,7 +131,25 @@ export class Sound {
     out.connect(g);g.connect(this.master);src.start(c.currentTime+delay);
     this.live.add(src);src.onended=()=>{this.live.delete(src);src.disconnect();g.disconnect()};
   }
-  event(type,me,p,b,c){
+  // Project the listener onto the actual, finite bullet path. The nearest
+  // point must be in front of the muzzle and before the stopping surface.
+  passBy(me,hit,ray){
+    if(hit.target||!ray)return;
+    const {x,y,z,dx,dy,dz}=ray,ex=x-me.x,ey=y-eye(me),ez=z-me.z;
+    const along=-(ex*dx+ey*dy+ez*dz);
+    if(!(along>.35&&along<(hit.end||hit).t))return;
+    const rx=ex+dx*along,ry=ey+dy*along,rz=ez+dz*along;
+    const distance=Math.hypot(rx,ry,rz);
+    if(distance>=1.38)return;
+    const side=(rx*Math.cos(me.yaw)+rz*Math.sin(me.yaw))/Math.max(.25,distance);
+    const clip=flybys[Math.floor(Math.random()*flybys.length)];
+    this.play(clip,.39*(1-distance/1.38),1,.92*side,along/880);
+  }
+  draw(weapon){
+    const clip=weapon==='knife'?'steel':weapon==='ak'?'rack':weapon==='awp'?'awpIn':weapon+'Slide';
+    this.play(clip,.30,1,.12);
+  }
+  event(type,me,p,b,c,amount,extra,detail){
     if(type==='ball'){
       if(p){this.play('ok',.19,1.4);this.play('hit',.12,1.6)}
       else this.play('tick',.115,.61);
@@ -175,64 +173,56 @@ export class Sound {
       case 'step':this.play('step',self?.245:.419*fall,vary()*(self?.86:1),pan,0,self?0:4902);break;
       case 'jump':this.play('step',.21,1.36);break;
       case 'land':this.play('step',.49,.75);this.play('mag',.123,.85,0,.032);break;
-      case 'zoom':this.play('snap',.14,1.64);break;
+      case 'zoom':this.play('zoom',.60);break;
       case 'shot':
         if(self){
           if(p.weapon==='awp'){
             this.play('awp',.81);
             if(p.mag&&!this.custom.awp){
               this.reloading=true;
-              this.play('bolt',.35,1,.16,.19);
+              this.play('bolt',.58,1,.16,.24);
               this.reloading=false;
             }
           }else if(p.weapon==='usp'){
-            this.play('usp',.57,this.custom.usp?1:.985+.03*Math.random());
+            this.play('usp',.57);
           }else if(p.weapon==='deagle'){
             this.play('deagle',.73);
           }else this.play('rifle',.70);
-          if(!b.target&&b.t<36)this.play('mag',.074,.951+Math.random()*.65,Math.random()*.44-.22,b.t/346+.017);
+          if(!b.target&&b.object&&b.t<36)this.play('wall'+Math.floor(Math.random()*3),.115/(1+.09*b.t),1,0,b.t/346+.01);
         }else{
-          this.play(this.custom.rifle?'rifle':'distant',.19+.46*fall,.982+Math.random()*.036,pan,0,3000+6300*fall);
-          if(!b.target&&Math.random()<.19)this.play('zip',.127,vary(),pan,0,.017);
+          const near=d<10;
+          const clip=this.custom.rifle?'rifle':near?'close':'distant';
+          this.play(clip,((near||this.custom.rifle) ? .19 : .29)+.46*fall,.982+Math.random()*.036,pan,0,3000+6300*fall);
+          this.passBy(me,b,c);
         }
         break;
-      case 'equip':{
+      case 'equip':
         if(self)this.cancelReload();
-        if(b==='knife'){
-          this.play('swish',.14,1.2);this.play('steel',.115,.77,.16,.067);
-          this.play('snap',.17,1.28,.18,.207);
-        }else{
-          this.play('mag',.21,.91);this.play('rack',.26,1.04,.07,.232);
-        }
+        this.draw(b);
         break;
-      }
-      case 'swing':this.play('swish',.43,vary(),.17*p.hand);break;
+      case 'swing':this.play(p.hand>0?'swish':'slash',.76,vary(),.17*p.hand);break;
       case 'reload':{
         if(self)this.cancelReload();
         this.reloading=self;
-        const vol=self?.39:.31*fall;
-        if(p.weapon==='awp'||p.weapon==='deagle'||p.weapon==='usp'){
-          const factor=p.weapon==='awp'?1.48:.87;
-          this.play('mag',vol,.94,pan,.23*factor);this.play('snap',vol,.95,pan,.56*factor);
-          this.play('mag',vol,.89,pan,1.38*factor);this.play('rack',vol,.95,pan,1.96*factor);
-          this.reloading=false;break;
-        }
-        this.play('mag',vol,.84,pan,.212);
-        this.play('snap',vol,1.119,pan,.482);this.play('mag',vol,.92,pan,.671);
-        this.play('mag',vol,.79,pan,1.311);this.play('snap',vol*1.45,.86,pan,1.475);
-        this.play('rack',vol*1.1,.85,pan,1.909);this.play('snap',vol*1.21,1.04,pan,2.047);
+        for(const [id,delay] of reloadCues[p.weapon])this.play(id,self?.46:.29*fall,1,pan,delay);
         this.reloading=false;
         break;
       }
       case 'hit':
-        if(self){this.play('hit',.36,1.04);if(c==='head')this.play('helmet',.33,vary(),0,.012)}
+        if(detail?.secondary||amount===0)break;
+        if(self&&c==='head'){
+          const gain=(b.hp<=0 ? .92 : .64)*clamp(1.04-dist(me,b)*.009,.77,1);
+          this.play(b.hp<=0?'headBreak':'helmet',gain,1,Math.sin(angle(me,b)-me.yaw)*.65);
+        }else if(self)this.play(c==='knife'?'knifeHit':'hit',.40);
         else{this.play('hit',.69,.7,pan);this.play('mag',.22,.62,pan)}
         break;
       case 'kill':
-        if(self){this.play('tick',.133,c==='head'?1.49:.99,0,.027);this.play('bass',.24,1.32)}
+        if(self&&c!=='head'&&!extra){this.play('tick',.133,.99,0,.027);this.play('bass',.24,1.32)}
         break;
-      case 'empty':this.play('snap',.14,1.1);break;
-      case 'end':this.play('bass',.33,p?1.14:.72,0,.087);
+      case 'empty':this.play(p.weapon==='usp'||p.weapon==='deagle'?'dryPistol':'snap',.29);break;
+      case 'end':
+        if(b===true)break; // Leave the final headshot clear.
+        this.play('bass',.33,p?1.14:.72,0,.087);
         if(p){this.play('ok',.135,1,0,.104);this.play('chime',.14,1,0,.204)}
         break;
     }

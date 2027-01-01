@@ -37,7 +37,10 @@ assert.deepEqual(feedback.map(s=>[s.ok,s.bullet]),[[false,1],[true,8]]);
 advance(40,-1);advance(370,0);
 assert(steady(session.player));assert.equal(session.lastShot.bullet,12);
 advance(240,-1);advance(120,1);advance(100,0);
-assert.deepEqual(feedback.map(s=>s.ok),[false,true,false,true]);
+// The second peek now exceeds the threshold by bullet 13. The next
+// reversal has its own early-shot report; never count it as a clean brake.
+assert.deepEqual(feedback.map(s=>[s.bullet,s.ok]),[[1,false],[8,true],[13,false],[15,false],[16,true]]);
+assert.equal(feedback[3].offset,-10);
 for(const {ok,bullet,ray} of frames){
   const [x,y]=reference[bullet-1];
   const err=Math.hypot(Math.atan2(ray.dx,-ray.dz)-x,Math.asin(ray.dy)-y);

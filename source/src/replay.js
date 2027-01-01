@@ -6,7 +6,7 @@ import {wrap,clamp,canSee,cover} from './arena.js';
 
 // 2 seconds at 50 Hz and one terminal sample. This buffer is purely visual,
 // isolated from the deterministic checkpoint used by B.
-const keys='x y z yaw pitch vx vy vz duck stride facing bob lean dead hurt flash rx ry camX camY draw reload cool idle kick slash focus zoomTime zoomFrom zoom mag hand hidden ground hp life'.split(' ');
+const keys='x y z yaw pitch vx vy vz duck stride facing bob lean dead hurt flash rx ry camX camY draw reload cool idle kick slash focus zoomTime zoomFrom zoom mag hand hidden ground hp life headHit'.split(' ');
 const life=keys.indexOf('life'),discrete=keys.indexOf('zoomTime'),weapons=['ak','awp','deagle','knife','usp'];
 const size=keys.length+1,stride=size*7,capacity=102;
 export const replayKeys=g=>(g.tape.canSwap?'J 视角   ':'')+'空格 播放/暂停   ← → 逐帧   左键拖动   L 变速   K 返回'+(g.practice>=6?'   Y 重练':'   B 重练');
@@ -218,6 +218,9 @@ export class ReplayTape{
     }
     if(this.at>this.duration+.35*this.rate)this.stop(g);
   }
+  // A held scrub can move without a keyboard event. Only the released,
+  // paused view can sleep until the next control or resize.
+  get still(){return this.playing&&this.paused&&!this.dragging}
   get legend(){
     return !this.paused?'':'蓝线 走位   青点 急停   黄点 开枪   红线 敌方枪线'+(this.ref?'   绿 遮挡点':this.routeGoal?'   绿 路线目标':'');
   }

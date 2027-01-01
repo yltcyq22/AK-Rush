@@ -20,8 +20,10 @@ const hashes={
 const html=fs.readFileSync('../outputs/AK Rush.html');
 const icon=fs.readFileSync('win/Rush.ico');
 const appName='AK Rush';
+const release=JSON.parse(fs.readFileSync('package.json','utf8')).version;
+const [major,minor,patch]=release.split('.').map(Number);
 fs.writeFileSync(join(src,'package.json'),JSON.stringify({
-  name:'ak-rush',productName:appName,version:'10.30.2',main:'main.cjs',private:true
+  name:'ak-rush',productName:appName,version:release,main:'main.cjs',private:true
 }));
 for(const k of ['main.cjs','preload.cjs','Rush.ico'])fs.copyFileSync('win/'+k,join(src,k));
 fs.writeFileSync(join(src,'arena.html'),html);
@@ -48,7 +50,7 @@ function brand(source,dest){
   const group=pe.Resource.IconGroupEntry.fromEntries(res.entries)[0];
   pe.Resource.IconGroupEntry.replaceIconsForResource(res.entries,group.id,group.lang,icons);
   const vi=pe.Resource.VersionInfo.fromEntries(res.entries)[0];
-  vi.setFileVersion(10,30,2,0,1033);vi.setProductVersion(10,30,2,0,1033);
+  vi.setFileVersion(major,minor,patch,0,1033);vi.setProductVersion(major,minor,patch,0,1033);
   vi.setStringValues({lang:1033,codepage:1200},{FileDescription:'AK RUSH - Warehouse 01',
     ProductName:appName,InternalName:'AKRush',OriginalFilename:'AK Rush.exe',CompanyName:'AK RUSH'});
   vi.outputToResourceEntries(res.entries);

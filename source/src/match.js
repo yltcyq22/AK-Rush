@@ -9,7 +9,7 @@ import {placementCount,placementGoal,placementDown,panelHit,resizePlacement} fro
 import {seriesMode} from './series.js';
 import {ballIndex,ballOptions,startBalls,shootBall,stepBalls} from './balls.js';
 import {nextBlock} from './plan.js';
-import {randomStream,angle,wrap,dist,hypot,clamp,canSee,isFree,pathFree,entries,searchSpots,findPath,spawn,starts,opponents,MAX,R,FIRST_EDGE,FIRST_FACE,OUTER} from './arena.js';
+import {randomStream,angle,wrap,dist,hypot,clamp,canSee,movingSight,isFree,pathFree,entries,searchSpots,findPath,spawn,starts,opponents,MAX,R,FIRST_EDGE,FIRST_FACE,OUTER} from './arena.js';
 import {beginBrake,initRound,sideStep,resolveStop,scoreBrake,intended,trackFlick,flickShot} from './analysis.js';
 import {guardSight,strafeGuard,courseCheckpoint,courseFire,guardDown,courseDamage,reviewCourseDeath} from './course.js';
 import {ReplayTape} from './replay.js';
@@ -23,6 +23,14 @@ export const difficulties=[
   {name:'标准',delay:.44,pace:.92,base:.35,slope:.014,burst:3,head:.155,tracking:.19,move:.49},
   {name:'挑战',delay:.268,pace:.64,base:.17,slope:.009,burst:4,head:.24,tracking:.105,move:.36}
 ];
+// Both hosts sample held keys only after stepping up to the event.
+export function readMovement(i,held){
+  i.s=+held.has('KeyD')- +held.has('KeyA');
+  i.f=+held.has('KeyW')- +held.has('KeyS');
+  i.walk=held.has('ShiftLeft')||held.has('ShiftRight');
+  i.duck=held.has('KeyC')||held.has('ControlLeft')||held.has('ControlRight');
+}
+export const AUTO_RELOAD_IDLE=.15;
 export const weaponKeys=['Digit1','Digit2','Digit3','KeyQ'];
 function practiceCount(mode,options){
   switch(mode){
@@ -352,7 +360,7 @@ export class Match {
     if(this.flashFive&&current.type!=='double')next.cast=Math.max(this.clock+.65+next.delay*.47,current.pop+current.blind+.2);
     this.duel=next;
   }
-  finish(win){
+  finish(win,headFinish=false){
     if(this.ended)return;
     this.player.rescope=0;
     resolveStop(this,true);
@@ -375,7 +383,7 @@ export class Match {
       this.plan.rounds++;if(win)this.plan.wins++;
       if(!this.plan.left&&this.plan.i===this.plan.slots.length-1){this.plan.done=true;this.pinned=true}
     }
-    if(this.retrying){this.emit('end',win);return}
+    if(this.retrying){this.emit('end',win,headFinish);return}
     const s=this.session;s.rounds++;
     if(this.run===3&&!this.ballMode){
       s.bestWave=Math.max(s.bestWave,this.wave);
@@ -396,7 +404,7 @@ export class Match {
     }
     else s.streak=0;
     for(const k in this.stats)s[k]+=this.stats[k];
-    this.emit('end',win);
+    this.emit('end',win,headFinish);
   }
   makeNoise(p){
     this.lastNoise={x:p.x,z:p.z};this.noiseTime=this.clock;
@@ -501,7 +509,7 @@ export class Match {
       const hit=trace({x:p.x,y:eye(p),z:p.z,dx:Math.sin(yaw)*Math.cos(pitch),dy:Math.sin(pitch),dz:-Math.cos(yaw)*Math.cos(pitch)},this.bots);
       if(!hit.target||hit.t>1.32)continue;
       const foe=hit.target;
-      foe.hp=Math.max(0,foe.hp-40);foe.hurt=1;foe.tag=.24;foe.ai.wake=0;
+      foe.hp=Math.max(0,foe.hp-40);foe.headHit=false;foe.hurt=1;foe.tag=.24;foe.ai.wake=0;
       this.stats.dmg+=40;
       this.emit('hit',p,foe,'knife',40);
       if(foe.hp===0){
@@ -575,7 +583,7 @@ export class Match {
     // that cone before the AWP cycles, even between simulation ticks.
     if(isUser&&(!this.practice||this.practice===2||this.practice>=6))for(const b of this.bots){
       if(this.practice>=6)sampleVision(this,b);
-      if(!b.hidden&&b.hp>0&&(b.fixed?guardSight(p,b):canSee(p,eye(p),b,eye(b))))this.observe(b);
+      if(!b.hidden&&b.hp>0&&(b.fixed?guardSight(p,b):movingSight(p,eye(p),b,eye(b),b)))this.observe(b);
     }
     if(isUser&&this.flick)trackFlick(this,this.clock,true);
     const range=isUser&&this.practice===5;
@@ -688,6 +696,8 @@ export class Match {
     }
     // Count an accurate shot once even if it hits more than one opponent.
     if(isUser&&contacts.length)s.hits++;
+    // One impact cue per bullet when a head is hit. Still record every victim.
+    let helmet=null;
     for(const hit of contacts){
       const foe=hit.target;
       const dealt=hit.dealt=hit.penetratedDamage??damage(hit.zone,hit.t,isUser,p.weapon);
@@ -695,6 +705,8 @@ export class Match {
       foe.tagScale=guns[p.weapon].tag[foe.tag>0?1:0];foe.tag=.24;
       if(range)this.drill.feedbackLeft=foe.tag;
       if(isUser){
+        foe.headHit=hit.zone==='head'&&dealt>0;
+        if(foe.headHit&&(!helmet||helmet.target.hp>0&&foe.hp===0))helmet=hit;
         s.dmg+=dealt;
         if(this.practice===1){
           this.drill.damage=dealt;
@@ -727,16 +739,17 @@ export class Match {
       }
     }
     const firstHit=contacts[0]||end;
-    this.emit('shot',p,{...firstHit,end,marks},ray,firstHit.dealt||0);
+    this.emit('shot',p,{...firstHit,end,marks,helmet},ray,firstHit.dealt||0);
     for(const hit of contacts){
       const {target,zone,dealt,passes}=hit;
+      if(helmet&&hit!==helmet)hit.secondary=true;
       if(!target.friend)this.emit('hit',p,target,zone,dealt,passes,hit);
-      if(target.hp<=0)this.emit('kill',p,target,zone,passes);
+      if(target.hp<=0)this.emit('kill',p,target,zone,passes,hit.secondary);
     }
     if(isUser&&this.duel?.next&&this.stats.kills)this.nextExit();
     if(contacts.length&&(isUser?(this.practice===5?this.goal>0&&s.kills>=this.goal:this.duelType!==2&&this.practice!==2&&s.kills>=this.bots.length):this.player.hp<=0)){
       if(this.burst&&this.lastShot.burstHead)this.drill.passed=true;
-      this.finish(isUser&&(this.practice!==1||this.drill.passed));
+      this.finish(isUser&&(this.practice!==1||this.drill.passed),helmet?.target.hp===0);
     }
     // Resolve the final shot (including collateral kills) before testing
     // exhaustion. A knife is still a valid fallback outside head-only mode.
@@ -829,7 +842,7 @@ export class Match {
       if(p.strike&&p.slash<=SLASH-.118)this.knifeContact();
       if(i.shoot||i.tap)this.swing();
     }else if(!p.draw){
-      if((i.reload||p.mag===0&&p.idle>.15)&&reload(p)){
+      if((i.reload||p.mag===0&&p.idle>AUTO_RELOAD_IDLE)&&reload(p)){
         if(this.flick)this.flick.scope=this.flick.entered=null;
         this.emit('reload',p);
       }
@@ -895,7 +908,7 @@ export class Match {
     const hold=this.behavior===2||this.practice===2||this.practice>=6,push=this.behavior===1;
     if(this.duel?.phase==='peek'){
       const duel=this.duel;
-      if(duel.visibleAt!=null&&canSee(b,eye(b),p,eye(p)))this.observe(b);
+      if(duel.visibleAt!=null&&movingSight(b,eye(b),p,eye(p)))this.observe(b);
       const wp=duel.path[0];
       const len=dist(b,wp);
       if(len<.22||t-duel.pop>1.78||
@@ -910,7 +923,7 @@ export class Match {
     }
     // A waiting enemy may already be in the player's view. The player's
     // reaction clock is independent of the AI's wake-up delay.
-    if((a.lane!==null||t<a.wake||t<a.trade?.at)&&canSee(p,eye(p),b,eye(b)))this.observe(b);
+    if((a.lane!==null||t<a.wake||t<a.trade?.at)&&movingSight(p,eye(p),b,eye(b),b))this.observe(b);
     if(a.lane!==null&&!hold){
       // The two far corner guards are independent. Only the second pair
       // waits for the player's first exposure to its lane. The opposite
@@ -927,13 +940,14 @@ export class Match {
     const d=dist(p,b), dt=STEP;
     // Floor-level obstacles are solid from the ground up, so a blocked
     // eye ray also blocks the lower chest. Keep both probes at elevation.
-    const inSight=p===this.ally||(b.fixed?guardSight(p,b):canSee(b,eye(b),p,eye(p)))||
+    const inSight=p===this.ally||(b.fixed?guardSight(p,b):movingSight(b,eye(b),p,eye(p)))||
       ((p.y>0||b.y>0)&&canSee(b,eye(b),p,eye(p)-.31));
     if(inSight&&p===this.player)this.observe(b);
     const quiet=this.quietShot;
     const nearShot=quiet&&quiet.time>this.noiseTime&&t-quiet.time<3.3&&dist(quiet,b)<12;
     const noiseAge=t-(nearShot?quiet.time:this.noiseTime);
-    const visible=inSight&&(Math.abs(wrap(angle(b,p)-b.yaw))<1.71||d<2.25||b.hurt>.2||noiseAge<.26);
+    const toward=inSight?angle(b,p):0;
+    const visible=inSight&&(Math.abs(wrap(toward-b.yaw))<1.71||d<2.25||b.hurt>.2||noiseAge<.26);
     if(visible&&this.tracePath)this.tracePath.lines++;
     const adaptive=!push&&!hold&&!this.duel&&!a.midPeek;
     if(adaptive&&visible&&b.hp<=40&&!a.withdrew&&d>4){
@@ -1014,7 +1028,7 @@ export class Match {
         a.ready=Math.max(a.ready,a.repeek+.38);
       }
       if(a.repeek&&t>=a.repeek){a.repeek=0;a.side*=-1;a.width=.08}
-      const dir=angle(b,p),c=Math.cos(dir),s=Math.sin(dir);
+      const c=Math.cos(toward),s=Math.sin(toward);
       if((t>=a.nextAim)&&!a.shots){
         // Estimate a position from the latest sighting. Do not home in on the player mid-burst.
         const e=(k.base+d*k.slope)*(a.repeat?.84:1);
@@ -1044,11 +1058,11 @@ export class Match {
         // A long diagonal across a box can hide an already spotted player
         // before the bot brakes. Hold the angle instead of looping around it.
         const check=a.probe??={};check.x=b.x+dx*.47;check.z=b.z+dz*.47;
-        if(!canSee(check,eye(b),p,eye(p)))[dx,dz]=brake(b);
-        duck=a.duck&&a.style==='duck'&&t>=a.lowerAt&&canSee(b,b.y+1.15,p,eye(p));
+        if(!movingSight(check,eye(b),p,eye(p)))[dx,dz]=brake(b);
+        duck=a.duck&&a.style==='duck'&&t>=a.lowerAt&&movingSight(b,b.y+1.15,p,eye(p));
       }else{
         [dx,dz]=brake(b);
-        duck=a.duck&&canSee(b,b.y+1.15,p,eye(p));
+        duck=a.duck&&movingSight(b,b.y+1.15,p,eye(p));
       }
      }else if(hold){if(this.practice===12&&noiseAge<.26)b.yaw+=clamp(wrap(angle(b,p)-b.yaw),-.00696,.00696);
       a.contact=false;a.shots=0;
@@ -1109,12 +1123,12 @@ export class Match {
     b.yaw+=clamp(da,-6.96*dt,6.96*dt);
     // Slow lane pushes, not the sideways peek out of a box. Inside a
     // duel favour strafing and holding range over running at the target.
-    const approach=((p.x-b.x)*dx+(p.z-b.z)*dz)/(Math.max(.1,d)*Math.max(.01,hypot(dx,dz)));
-    const advancing=!visible&&approach>.54&&Math.abs(dz)>.51;
+    const advancing=!visible&&Math.abs(dz)>.51&&
+      ((p.x-b.x)*dx+(p.z-b.z)*dz)/(Math.max(.1,d)*Math.max(.01,hypot(dx,dz)))>.54;
     b.pace=advancing&&!push?(a.trade?.84:d<9?.48:.68):1;
     if(b.strafe)strafeGuard(this,b,true);
     else move(b,dx,dz,false,duck,false,dt,this.movementEvent);
-    if(visible&&t>=a.ready&&b.cool<=0&&steady(b)&&!b.reload&&Math.abs(da)<.047&&canSee(b,eye(b),p,eye(p))){
+    if(visible&&t>=a.ready&&b.cool<=0&&steady(b)&&!b.reload&&Math.abs(da)<.047&&movingSight(b,eye(b),p,eye(p))){
       if(!a.shots)a.shots=1+Math.floor(rng()*k.burst);
       this.shoot(b,oldCool>0?dt-oldCool:0);a.shots--;
       if(a.shots<=0){

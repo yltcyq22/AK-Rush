@@ -9,10 +9,11 @@
 <key>CFBundleIdentifier</key><string>local.warehouse.akrush</string>
 <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleVersion</key><string>10.30.2</string>
-<key>CFBundleShortVersionString</key><string>10.30.2</string>
+<key>CFBundleVersion</key><string>10.31.12</string>
+<key>CFBundleShortVersionString</key><string>10.31.12</string>
 <key>LSMinimumSystemVersion</key><string>13.3</string>
 <key>LSApplicationCategoryType</key><string>public.app-category.action-games</string>
+<key>LSSupportsGameMode</key><true/>
 <key>NSHighResolutionCapable</key><true/>
 <key>NSSupportsAutomaticGraphicsSwitching</key><true/>
 <key>NSPrincipalClass</key><string>NSApplication</string>

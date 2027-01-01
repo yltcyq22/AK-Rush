@@ -188,7 +188,7 @@ import {mergeBest,resultNotes} from '../src/training.js';
     if(ballStop){
       g.input.s=1;run(g,400);g.input.s=-1;
       for(let j=0;j<100&&g.player.balls.ready==null;j++)g.step();
-      assert.equal(g.player.balls.ready-400,66);
+      assert.equal(g.player.balls.ready-400,75);
       g.input.s=0;run(g,25);
     }
     aim(g);click(g);aim(g);click(g);run(g,30000);

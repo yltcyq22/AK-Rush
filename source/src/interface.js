@@ -2,13 +2,13 @@ import {drillCount,sizes,survivalName,practiceName,practiceInfo,practiceBrief} f
 import {MAX_TARGETS,placementCount,placementGoal,placementLine,placementResult,progress} from './placement.js';
 import {autoAdvance,keepReview,seriesLabel,seriesPrefs,seriesMode,runName,runHelp,runKey,allowsEndless} from './series.js';
 import {ballOptions,ballIndex,ballStance,showBallMotion,ballValues,ballPoints,pace,ballTip,saveBallScore,sizeNames} from './balls.js';
-import {plotRoute,routeGuide,paintGate} from './course.js';
+import {plotTrail,trailKey,plotMarkers,routeGuide,routeLabel,gateVisible,paintGate} from './course.js';
 import {planLabel} from './plan.js';
 import {replayKeys,paintCoach,coachTip} from './replay.js';
 import {initFront} from './front.js';
 import {bindDiary} from './diary.js';
 import {bindProfiles} from './profiles.js';
-import {practiceHint,stopIndicator} from './practice.js';
+import {practiceHint,stopIndicator,needsDrillHUD} from './practice.js';
 import {paintOrb,flashOpacity,drillHint} from './flash.js';
 import {bindShots} from './shotFiles.js';
 import {clamp,angle,wrap} from './arena.js';
@@ -287,7 +287,7 @@ export class UI{
     for(const b of $('duelTypes').children){
       b.classList.toggle('on',+b.value===p.duelType);b.setAttribute('aria-pressed',String(+b.value===p.duelType));
     }
-    put('specialInfo',special===1?'28–40 HP · 随机弹量 · 1–3 名敌人。主武器仅一份备用弹匣。':'场上 3 人，击杀回复 12 HP。热身起步，10 杀升标准，20 杀升挑战并封顶。');
+    put('specialInfo',special===1?'35–40 HP · 随机弹量 · 1–3 名敌人。主武器仅一份备用弹匣。':'场上 3 人，击杀回复 12 HP。热身起步，10 杀升标准，20 杀升挑战并封顶。');
     see('countLabel',!custom&&!special);see('opponents',!custom&&!special);see('drillOpts',p.flashMode);see('briefing',custom);
     see('guardRow',p.practice===2);
     const rule=sizes[p.practice],n=drillCount(p);
@@ -441,7 +441,9 @@ export class UI{
   }
   round(){
     const g=this.match;
-    this.hitAt=this.hurtAt=this.feedbackAt=-6;
+    // Pointer capture can expose the HUD before the first new frame.
+    this.hadDrill=false;
+    see('drillHint',false);see('blind',false);see('fireOrb',false);
     this.pierced=false;see('pierce',false);see('pierceDetail',false);see('analysis',false);see('wallResult',false);
     this.record=false;this.hitAt=this.hurtAt=this.feedbackAt=-100;
     $('feed').replaceChildren();
@@ -455,7 +457,7 @@ export class UI{
     put('levelLabel',g.duelType===2||g.practice===5||g.ballMode||g.loopFlash?modeName(g):difficulties[g.level].name+' · '+modeName(g));
     $('stop').classList.toggle('stopDrill',g.practice===1);
     this.lastSpeed=null;this.hp=-1;this.mag=-1;this.reserve=-1;
-    this.routeTime=-1;see('routeCard',g.practice===2&&!g.noGuide);
+    this.routeView=null;see('routeCard',g.practice===2&&!g.noGuide);
     $('hud').classList.toggle('balls',!!g.ballMode);
     see('ballHud',g.ballMode);see('ballBar',g.ballMode&&g.run!==3);
     put('ballCaption',g.run===3?'最高连中':'最高分');
@@ -516,6 +518,7 @@ export class UI{
         }
         break;
       case 'hit':
+        if(detail?.secondary)break;
         if(!a.id){
           this.hitAt=m.clock;
           this.isKill=b.hp<=0;
@@ -550,18 +553,46 @@ export class UI{
       }
     }
   }
+  routeFrame(g,cv){
+    const d=g.drill,p=g.player,key=trailKey(d),v=this.routeView??={};
+    const base=this.trailCanvas??=document.createElement('canvas');
+    const dirty=v.trail!==key||v.turn!==d.turn||base.width!==cv.width||base.height!==cv.height;
+    // Shots and changeovers can share a tick. Do not key the map by time.
+    if(!dirty&&v.x===p.x&&v.z===p.z&&v.yaw===p.yaw&&v.left===d.left&&v.leg===d.leg&&
+       v.exit===d.exit&&v.cleared===d.rounds.length&&v.total===d.total&&v.single===d.single&&
+       v.death===g.death&&v.win===g.win&&v.end===g.ended)return;
+    v.x=p.x;v.z=p.z;v.yaw=p.yaw;v.left=d.left;v.leg=d.leg;v.exit=d.exit;
+    v.cleared=d.rounds.length;v.total=d.total;v.single=d.single;
+    v.death=g.death;v.win=g.win;v.end=g.ended;
+    put('routeLabel',routeLabel(d));put('routeGuide',routeGuide(g));
+    const ctx=cv.getContext('2d');
+    const stroke=c=>(x,y,u,v,w,col)=>{
+      c.strokeStyle='#'+col.toString(16);c.lineWidth=w;c.beginPath();c.moveTo(x,y);c.lineTo(u,v);c.stroke();
+    };
+    if(dirty){
+      if(base.width!==cv.width)base.width=cv.width;
+      if(base.height!==cv.height)base.height=cv.height;
+      const bg=base.getContext('2d');
+      bg.setTransform(2,0,0,2,0,0);bg.clearRect(0,0,152,184);bg.lineCap='round';
+      plotTrail(d,stroke(bg));
+      v.trail=key;v.turn=d.turn;
+    }
+    ctx.resetTransform();ctx.clearRect(0,0,cv.width,cv.height);ctx.drawImage(base,0,0);
+    ctx.setTransform(2,0,0,2,0,0);ctx.lineCap='round';
+    plotMarkers(g,stroke(ctx),(x,y,r,c)=>{ctx.fillStyle='#'+c.toString(16);ctx.beginPath();ctx.arc(x,y,r,0,2*Math.PI);ctx.fill()});
+  }
   flashFrame(g,s){
     const d=g.duel,flight=d?.phase==='flight'&&!g.ended;
-    const active=d||g.drill||g.retrying||g.checkpoint;
-    if(!active&&!this.hadDrill&&!g.stopFeedback)return;
-    this.hadDrill=!!active;
+    const active=needsDrillHUD(g);
+    if(!active&&!this.hadDrill)return;
+    this.hadDrill=active;
     const veil=$('blind'),canvas=$('fireOrb');
     const alpha=d&&!g.ended?flashOpacity(d,g.clock):0;
     show(veil,alpha>0);
     if(alpha>0){style(veil,'opacity',String(alpha));veil.classList.toggle('dim',s.dimFlash)}
     const hint=g.exercise?.kind==='mixed'||g.exercise?.variant?.test?'':practiceHint(g)||drillHint(g);
     see('drillHint',hint);if(hint)put('drillHint',hint);
-    const gate=g.practice===2&&!g.noGuide&&!g.ended&&!g.player.zoom;
+    const gate=gateVisible(g);
     show(canvas,flight||gate);
     if(!flight&&!gate)return;
     const w=innerWidth,h=innerHeight;
@@ -645,6 +676,10 @@ export class UI{
       el.replayFill.style.transform='scaleX('+tape.fraction+')';
       el.cue.style.left=100*tape.mark/tape.duration+'%';
       put('cueMap',tape.legend);put('cueNote',tape.event+'  /  '+tape.tip);
+      // Coach lines are only visible on a held frame. Keep the full-size
+      // canvas out of playback, then redraw it at the current viewport.
+      show(el.guideOverlay,!!tape.paused);
+      if(!tape.paused)return;
       const cv=el.guideOverlay,w=innerWidth,h=innerHeight;
       if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h}
       const c=cv.getContext('2d');c.clearRect(0,0,w,h);
@@ -656,16 +691,7 @@ export class UI{
       return;
     }
     const route=g.practice===2&&(!g.noGuide||g.ended);see('routeCard',route);
-    if(route&&(this.routeTime!==g.clock||this.routeYaw!==p.yaw||this.routeEnd!==g.ended)){
-      this.routeTime=g.clock;this.routeYaw=p.yaw;this.routeEnd=g.ended;
-      put('routeLabel',g.drill.single?'本侧重练':'清点  '+g.drill.rounds.length+' / '+g.drill.total);
-      put('routeGuide',routeGuide(g));
-      const ctx=el.coursePlot.getContext('2d');
-      ctx.setTransform(2,0,0,2,0,0);ctx.clearRect(0,0,152,184);ctx.lineCap='round';
-      plotRoute(g,(x,y,u,v,w,c)=>{
-        ctx.strokeStyle='#'+c.toString(16);ctx.lineWidth=w;ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(u,v);ctx.stroke();
-      },(x,y,r,c)=>{ctx.fillStyle='#'+c.toString(16);ctx.beginPath();ctx.arc(x,y,r,0,2*Math.PI);ctx.fill()});
-    }
+    if(route)this.routeFrame(g,el.coursePlot);
     this.flashFrame(g,s);
     if(this.openTab&&Math.floor(now*10)!==this.statAt){this.statAt=Math.floor(now*10);this.updateStats()}
     if(g.practice===5){

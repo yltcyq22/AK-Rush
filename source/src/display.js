@@ -16,6 +16,8 @@ export class Display{
     canvas.addEventListener('webglcontextrestored',()=>{this.create();this.resize()});
   }
   create(){
+    // Sync objects belong to one WebGL context. A restored device starts empty.
+    this.fences=[];this.syncFailed=false;
     this.timerExt=undefined;this.query=null;this.gpu=0;this.nextSample=0;
     const gl=this.gl;
     const program=this.program=gl.createProgram();
@@ -41,7 +43,9 @@ export class Display{
     gl.attachShader(program,vs);gl.attachShader(program,fs);gl.linkProgram(program);
     if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));
     gl.deleteShader(vs);gl.deleteShader(fs);gl.useProgram(program);
-    const {mesh,indices,batches,leanCount}=indexScene(vertices(true));
+    const {mesh,indices,batches,groups,leanCount}=indexScene(vertices(true),true);
+    this.groups=groups;this.bytesPerIndex=indices.BYTES_PER_ELEMENT;
+    this.indexType=this.bytesPerIndex===2?gl.UNSIGNED_SHORT:gl.UNSIGNED_INT;
     this.count=indices.length;this.leanCount=leanCount;this.batches=batches;
     this.renderer.info.programs=[program];this.renderer.info.render.triangles=this.count/3;
     this.vao=gl.createVertexArray();gl.bindVertexArray(this.vao);
@@ -119,9 +123,28 @@ export class Display{
     const gl=this.gl;
     gl.viewport(0,0,gl.drawingBufferWidth,gl.drawingBufferHeight);
     this.allocate(gl.drawingBufferWidth,gl.drawingBufferHeight);
+    this.onResize?.();
   }
   reset(){this.fx.clear()}
   sway(x,y){this.fx.sway(x,y)}
+  // The Windows compositor can acknowledge draws much faster than the GPU.
+  // Keep at most two outstanding frames, without blocking the input thread.
+  frameBusy(){
+    if(this.fences.length<2)return false;
+    const gl=this.gl,state=gl.clientWaitSync(this.fences[0],0,0);
+    if(state===gl.TIMEOUT_EXPIRED)return true;
+    if(state===gl.WAIT_FAILED)this.syncFailed=true;
+    gl.deleteSync(this.fences.shift());
+    return false;
+  }
+  trackFrame(){
+    const gl=this.gl,fence=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0);
+    if(fence){this.fences.push(fence);gl.flush()}
+    else this.syncFailed=true;
+  }
+  clearFrames(){
+    while(this.fences.length)this.gl.deleteSync(this.fences.pop());
+  }
   sampleGPU(active,t){
     const gl=this.gl;
     if(!active){
@@ -146,7 +169,7 @@ export class Display{
     if(!this.query)return false;
     gl.beginQuery(ext.TIME_ELAPSED_EXT,this.query);return true;
   }
-  render(g,mode,dt,t,prefs){
+  render(g,mode,dt,t,prefs,remaining=0){
     const menu=mode==='menu';
     const replay=!menu&&g.tape?.frame();
     const p=menu?this.still:replay?.camera||g.player,bots=menu?(prefs.flashMode||prefs.practice?this.solo:this.previewGroups[(prefs.count||5)-3]):replay?.others||g.field||g.bots;
@@ -162,16 +185,17 @@ export class Display{
       for(const b of bots){b.bob=t*1.14+b.id*1.2;b.stride=.122;b.pitch=.017*Math.sin(t*1.12+b.id)-.034}
     }
     this.fx.setLean(prefs.leanMode);
-    const data=this.fx.update(p,bots,this.aspect,dt,t,prefs.leftHand,menu,prefs.viewMode,!!replay);
+    const data=this.fx.update(p,bots,this.aspect,dt,t,prefs.leftHand,menu,prefs.viewMode,!!replay,g.ended||g.freeze?0:remaining);
     const gl=this.gl;
     const timed=this.sampleGPU(prefs.frameGraph&&!menu&&!g.ended,t);
     const target=this.target;
     if(target)gl.bindFramebuffer(gl.FRAMEBUFFER,target.frame);
     gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.bufferSubData(gl.UNIFORM_BUFFER,0,data,0,this.fx.uploadFloats);
+    this.batches=this.groups(this.fx.mask,this.fx.held);
     const calls=this.batches[this.fx.mask];
     let count=0;
     for(let j=0;j<calls[0];j++){
-      const n=calls[2*j+2];gl.drawElements(gl.TRIANGLES,n,gl.UNSIGNED_INT,calls[2*j+1]*4);count+=n;
+      const n=calls[2*j+2];gl.drawElements(gl.TRIANGLES,n,this.indexType,calls[2*j+1]*this.bytesPerIndex);count+=n;
     }
     this.renderer.info.render.triangles=count/3;
     if(target){

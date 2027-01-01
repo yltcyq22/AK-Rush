@@ -108,12 +108,23 @@ export const searchSpots=[...sweep,...sweep.map(([x,z])=>[x,-z])];
 const contact={x:0,z:0,push:0};
 export function polygonContact(x,z,r,b){
   let far=-Infinity,plane=null,best=Infinity,bx=0,bz=0;
-  for(const e of b.edges){
+  const edges=b.edges;
+  for(let i=0;i<edges.length;i++){
+    const e=edges[i];
     const u=x-e.x,v=z-e.z,sep=u*e.nx+v*e.nz;
     if(sep>=r)return null;
     if(sep>far){far=sep;plane=e}
     const f=clamp((e.dx*u+e.dz*v)*e.inv,0,1);
     const dx=u-f*e.dx,dz=v-f*e.dz,q=dx*dx+dz*dz;
+    // An exterior point whose perpendicular foot is strictly within a
+    // convex edge is closest to that edge. Preserve the full search at
+    // vertices and at the near-zero threshold used for inside contacts.
+    if(sep>1e-7&&f>1e-6&&f<.999999){
+      if(q>=r*r)return null;
+      const d=Math.sqrt(q);
+      contact.x=dx/d;contact.z=dz/d;contact.push=r-d;
+      return contact;
+    }
     if(q<best){best=q;bx=dx;bz=dz}
   }
   if(far<=0||best<1e-16){
@@ -192,6 +203,9 @@ export function slab(x,y,z,dx,dy,dz,b,maxT=Infinity,pad=0,span=null){
   if(span)span.exit=t1;
   return t0;
 }
+// The geometry is static. Keep the broad-phase loop on a contiguous
+// set of bounds. Only potential blockers need the full shape and slope.
+const limits=Float64Array.from(hulls.flatMap(b=>[b.x-b.extX,b.x+b.extX,b.z-b.extZ,b.z+b.extZ]));
 function clearSegment(a,ay,b,by,pad){
   // Only visit boxes touched by the segment's bounds. Expanding both local
   // axes by pad moves the corner of a rotated rectangle by at most sqrt(2)*pad.
@@ -199,14 +213,50 @@ function clearSegment(a,ay,b,by,pad){
   const left=Math.min(a.x,b.x)-margin,right=Math.max(a.x,b.x)+margin;
   const near=Math.min(a.z,b.z)-margin,far=Math.max(a.z,b.z)+margin;
   const dx=b.x-a.x,dy=by-ay,dz=b.z-a.z;
-  for(const box of hulls){
-    if(box.x-box.extX>right||box.x+box.extX<left||box.z-box.extZ>far||box.z+box.extZ<near)continue;
-    if(slab(a.x,ay,a.z,dx,dy,dz,box,1,pad)!==Infinity)return false;
+  for(let i=0;i<limits.length;i+=4){
+    if(limits[i]>right||limits[i+1]<left||limits[i+2]>far||limits[i+3]<near)continue;
+    if(slab(a.x,ay,a.z,dx,dy,dz,hulls[i>>2],1,pad)!==Infinity)return false;
   }
   return true;
 }
 export function canSee(a,ay,b,by){
   return clearSegment(a,ay,b,by,0);
+}
+// A line between two moving eyes may cross a corner in a single tick.
+// Reuse only results valid for an entire neighbourhood of both endpoints.
+// At any point on the segment the displacement is a convex combination
+// of the two endpoint displacements, hence smaller than the padding.
+const rays=new WeakMap(),reach=.07,padding=.10;
+function sightBounds(a,b){
+  const dx=b.x-a.x,dz=b.z-a.z,margin=Math.SQRT2*padding+1e-8;
+  const left=Math.min(a.x,b.x)-margin,right=Math.max(a.x,b.x)+margin;
+  const near=Math.min(a.z,b.z)-margin,far=Math.max(a.z,b.z)+margin;
+  let clear=true;
+  for(let i=0;i<limits.length;i+=4){
+    if(limits[i]>right||limits[i+1]<left||limits[i+2]>far||limits[i+3]<near)continue;
+    const box=hulls[i>>2];
+    if(slab(a.x,1,a.z,dx,0,dz,box,1,padding)===Infinity)continue;
+    // Padded ramps are bounding prisms. They can prove a miss, never a hit.
+    if(!box.axis&&slab(a.x,1,a.z,dx,0,dz,box,1,-padding)!==Infinity)return false;
+    clear=null;
+  }
+  return clear;
+}
+export function movingSight(a,ay,b,by,key=a){
+  if(!(ay>0&&by>0&&ay<HEIGHT&&by<HEIGHT))return canSee(a,ay,b,by);
+  let q=rays.get(key);
+  if(q){
+    if(Math.abs(a.x-q.x)<reach&&Math.abs(a.z-q.z)<reach&&
+       Math.abs(b.x-q.bx)<reach&&Math.abs(b.z-q.bz)<reach)return q.open;
+    if(q.near>0){q.near--;return canSee(a,ay,b,by)}
+  }else{
+    q={x:Infinity,z:Infinity,bx:Infinity,bz:Infinity,open:false,near:0};
+    rays.set(key,q);
+  }
+  const open=sightBounds(a,b);
+  if(open===null){q.near=10;return canSee(a,ay,b,by)}
+  q.x=a.x;q.z=a.z;q.bx=b.x;q.bz=b.z;q.open=open;
+  return open;
 }
 export function pathFree(a,b,r=R+.045){
   return clearSegment(a,.3,b,.3,r);
@@ -291,18 +341,25 @@ function routeGraph(divided){
   return {cost,route};
 }
 const whole=routeGraph(false),divided=routeGraph(true);
+// Synchronous search. Only the returned path escapes this call.
+// Compute each endpoint distance once, preserving route and tie order.
+const startsAt=new Int16Array(count),endsAt=new Int16Array(count),toEnd=new Float64Array(count);
 export function findPath(a,b){
   const {cost,route}=a.half?divided:whole;
   if(pathFree(a,b,R-.008))return [b];
-  const starts=[],ends=[];
+  let ns=0,ne=0;
   for(let i=0;i<count;i++){
     if(a.half&&a.half*nodes[i].x<R)continue;
-    if(pathFree(a,nodes[i],R-.01))starts.push(i);
-    if(pathFree(b,nodes[i],R-.01))ends.push(i);
+    if(pathFree(a,nodes[i],R-.01))startsAt[ns++]=i;
+    if(pathFree(b,nodes[i],R-.01)){endsAt[ne++]=i;toEnd[i]=dist(b,nodes[i])}
   }
   let min=Infinity,x=-1,y=-1;
-  for(const i of starts)for(const j of ends){
-    const t=dist(a,nodes[i])+cost[i*count+j]+dist(b,nodes[j]);if(t<min){min=t;x=i;y=j}
+  for(let u=0;u<ns;u++){
+    const i=startsAt[u],entry=dist(a,nodes[i]),row=i*count;
+    for(let v=0;v<ne;v++){
+      const j=endsAt[v],t=entry+cost[row+j]+toEnd[j];
+      if(t<min){min=t;x=i;y=j}
+    }
   }
   if(x===-1){
     let near=null;

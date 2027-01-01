@@ -6,16 +6,17 @@ import {beginPlan,planOptions} from './plan.js';
 import {trainingRecord} from './analysis.js';
 import {InputMeter,FrameMeter,mergeBest,recordCount,roundDelay} from './training.js';
 const meter=new FrameMeter(),timing=new InputMeter();
-import {Match,emptyInput,weaponKeys} from './match.js';
+import {Match,AUTO_RELOAD_IDLE,emptyInput,weaponKeys,readMovement} from './match.js';
 import {FlatScene,vertices,indexScene} from './flat.js';
-import {Sound,clipNames as clips} from './audio.js';
+import {Sound,foregroundSound,clipNames as clips} from './audio.js';
 import {clamp} from './arena.js';
 import {STEP,turnView} from './physics.js';
 import {HUD} from './nativeHUD.js';
 import {crossShape,setViewport} from './view.js';
 
-const {mesh,indices,batches,leanCount}=indexScene(vertices(true)),commands=new Uint32Array(32);
+const {mesh,indices,groups,leanCount}=indexScene(vertices(true)),commands=new Uint32Array(32);
 const scene=new FlatScene(),sound=new Sound(),hud=new HUD();
+scene.project=globalThis.projectMatrices;
 const channels=new Float32Array(1+7*96);
 let prefs={},started=false,previous=0,cursor=0,residual=0,active=false;
 const held=new Set();
@@ -24,14 +25,14 @@ sound.play=(id,vol=1,rate=1,pan=0,delay=0,cut=0)=>{
   if(!prefs.volume||channels[0]>=96)return;
   const base=1+7*channels[0]++;
   channels[base]=clips.indexOf(id);channels[base+1]=vol*prefs.volume*.78;
-  channels[base+2]=rate;channels[base+3]=pan;channels[base+4]=delay;channels[base+5]=cut;channels[base+6]=sound.reloading?1:0;
+  channels[base+2]=rate;channels[base+3]=pan;channels[base+4]=delay;channels[base+5]=cut;channels[base+6]=sound.reloading?1:foregroundSound(id,cut)?2:0;
 };
 sound.cancelReload=()=>{
   if(channels[0]<96)channels[1+7*channels[0]++]=-2;
 };
 function emit(type,a,b,c,d,passes,detail){
   if(!started)return;
-  if(type==='reset'){scene.clear();hud.clear();channels[0]=0;channels[1]=-1;channels[0]=1;if(!game.ballMode)sound.play('rack',.188,1.075);return}
+  if(type==='reset'){scene.clear();hud.clear();channels[0]=0;channels[1]=-1;channels[0]=1;if(!game.ballMode)sound.draw(game.player.weapon);return}
   if(type==='placementCount'){prefs.placementCount=a;return}
   if(type==='shot')scene.shot(a,b,c,prefs.tracers,prefs.leftHand);
   hud.event(game,prefs,type,a,b,c,d,passes,detail);
@@ -44,19 +45,23 @@ function emit(type,a,b,c,d,passes,detail){
       globalThis.pushSummary?.(JSON.stringify(record));
     }
   }
-  sound.event(type,game.player,a,b,c,d);
+  sound.event(type,game.player,a,b,c,d,passes,detail);
 }
 const game=new Match(emit);
 game.stamp=()=>globalThis.frameClock?.()??Date.now();
-let cpuCost=0,inputCost=0;
-function read(){
-  const i=game.input;
-  i.s=+held.has('KeyD')- +held.has('KeyA');i.f=+held.has('KeyW')- +held.has('KeyS');
-  i.walk=held.has('ShiftLeft')||held.has('ShiftRight');
-  i.duck=held.has('KeyC')||held.has('ControlLeft')||held.has('ControlRight');
-}
+let cpuCost=0,inputCost=0,heldReplay=false;
 function restart(repeat=false){
-  game.reset(repeat);read();
+  game.reset(repeat);readMovement(game.input,held);
+}
+// A single native wake-up may service the next automatic shot even when
+// no drawable or mouse packet arrives. Only advance() can decide to fire.
+function nextBurst(){
+  const p=game.player;
+  if(!active||game.ended||game.ballMode||game.loopFlash||!game.input.shoot||p.weapon!=='ak'||(!p.mag&&!p.reload&&!p.reserve))return 0;
+  const prep=game.freeze*STEP;
+  const empty=!p.mag&&!p.reload?Math.max(STEP,AUTO_RELOAD_IDLE+STEP-p.idle):0;
+  const delay=Math.max(STEP,p.cool,p.reload,empty,p.draw-(game.preserveWeaponTimers?0:prep));
+  return cursor-residual+prep+Math.ceil((delay-1e-10)/STEP)*STEP;
 }
 function advance(now){
   if(!active||now<=cursor)return;
@@ -91,7 +96,7 @@ function begin(json,reset,newSession,now){
   prefs.best??=[];
   if(prior.best)for(let j=0;j<recordCount;j++)mergeBest(prefs.best,j,prior.best[j]);
   cursor=previous=now;residual=0;active=true;held.clear();game.input=emptyInput();
-  hud.tab=false;
+  hud.tab=false;heldReplay=false;
   started=true;channels[0]=0;
   if(reset||game.ended&&!keepReview(game))restart(prefs.manualStart?'manual':false);
   // Batches suppress optional effects. Practice targets and ball geometry
@@ -116,13 +121,13 @@ function applyInput(kind,x,y,time){
     if(prefs.wheelJump&&game.player.ground&&!game.freeze&&!game.ended)game.input.jump=true;
   }else if(kind==='scope'){game.scope();
   }else if(kind==='click'){
-    if(game.tape.playing){game.tape.drag(x);return}
     if(!x)game.input.shoot=false;
-    else if(!game.input.shoot)game.triggerDown();
+    if(game.tape.playing){game.tape.drag(x);return}
+    if(x&&!game.input.shoot)game.triggerDown();
   }else if(kind==='key'){
     if(x==='Tab'){hud.tab=!!y;return}
     if(y&&game.ended&&game.tape.key(game,x)){hud.tab=false;return}
-    if(y&&x==='KeyB'&&game.canRetry){held.clear();game.rewind();residual=0;return}
+    if(y&&x==='KeyB'&&game.canRetry){game.rewind();readMovement(game.input,held);residual=0;return}
     if(y&&x==='KeyY'){restart(true);return}
     if(y&&game.ended&&(x==='ArrowUp'||x==='ArrowDown'||x==='KeyR')){
       if(prefs.review)game.splitReview(x==='KeyR'?0:x==='ArrowUp'?1:-1);
@@ -139,7 +144,7 @@ function applyInput(kind,x,y,time){
     if(y&&weaponKeys.includes(x)){game.weaponKey(x);return}
     if(y){held.add(x);if(x==='Space')game.input.jump=true;if(x==='KeyR')game.input.reload=true}
     else held.delete(x);
-    read();
+    readMovement(game.input,held);
   }
 }
 const packets=new Float64Array(256*3);
@@ -149,14 +154,17 @@ function motionBatch(n){
   if(t)inputCost+=Math.max(0,game.stamp()-t-(cpuCost-before));
 }
 function tick(now,width,height,fps,wait,submit,gpuMS=0){
+  if(heldReplay){
+    previous=now;heldReplay=false;meter.reset();timing.reset();
+  }
   if(prefs.frameGraph)meter.gpu=gpuMS;
   setViewport(game,width/height,prefs.viewMode);
   if(prefs.inputMeter&&submit>0)timing.add(wait,submit,now*1000);
   advance(now);
   const drawStart=prefs.frameGraph?game.stamp():0;
   const replay=game.tape.frame();
-  scene.update(replay?.camera||game.player,replay?.others||game.field||game.bots,width/height,clamp(now-previous,0,.134),now,prefs.leftHand,false,prefs.viewMode,!!replay);
-  commands.set(batches[scene.mask]);
+  scene.update(replay?.camera||game.player,replay?.others||game.field||game.bots,width/height,clamp(now-previous,0,.134),now,prefs.leftHand,false,prefs.viewMode,!!replay,game.ended||game.freeze?0:residual);
+  commands.set(groups(scene.mask,scene.held)[scene.mask]);
   // Words 1..30 hold up to 15 draw ranges. The last word is the
   // active transform prefix, in bytes, for the same frame.
   commands[31]=scene.uploadFloats*4;
@@ -164,6 +172,10 @@ function tick(now,width,height,fps,wait,submit,gpuMS=0){
   const fpsText=prefs.fps||prefs.frameGraph?meter.tick(now*1000):'';
   const count=hud.paint(game,prefs,width,height,fpsText,scene.world,timing.label,meter);
   if(drawStart){meter.cost(cpuCost,game.aiCost||0,game.stamp()-drawStart,inputCost);inputCost=cpuCost=game.aiCost=0}
+  if(game.tape.still&&globalThis.holdReplay){
+    heldReplay=true;
+    globalThis.holdReplay();
+  }
   return count;
 }
 function state(stop=false){
@@ -172,5 +184,8 @@ function state(stop=false){
   return JSON.stringify({clock,ally:game.ally,woundStart:game.woundStart,duelType:game.duelType,exercise:game.exercise,killerId:game.lastEnemy?.id??null,run:game.run,wave:game.wave,priorKills:game.priorKills,ballMode:game.ballMode,ballStop:game.ballStop,ballSize:game.ballSize,ballCount:game.ballCount,goal:game.goal,practice:game.practice,flashMode:game.flashMode,loopFlash:game.loopFlash,advanced:game.advanced,burst:game.burst,count:game.count,primary:game.primary,plan:game.plan,playing:game.tape.playing,metrics:game.metrics,flick:game.flick,freezeMax:game.freezeMax,freeze:game.freeze,retrying:game.retrying,drill:game.drill,duel:game.duel,death:game.death,summary:game.summary,lastBrake:game.lastBrake,pierce:game.pierce,pinned:game.pinned,after,win,ended,level,stats,session,player,lastShot,
     bots:game.bots.map(({ai,sightRay,allyRay,...rest})=>rest),best:prefs.best});
 }
-globalThis.core={packets,motionBatch,start:begin,input,tick,state,mesh,indices,commands,mats:scene.data,ui:hud.data,channels,
+function prepareGraph(){
+  if(prefs.frameGraph&&!prefs.minimal&&!game.ended&&hud.width)hud.prepareGraph(meter);
+}
+globalThis.core={advance,nextBurst,prepareGraph,packets,motionBatch,start:begin,input,tick,state,mesh,indices,commands,mats:scene.data,ui:hud.data,channels,
   clearSounds:()=>{channels[0]=0},best:()=>JSON.stringify(prefs.best)};

@@ -1,14 +1,16 @@
 // Flat-shaded geometry shared by the WebGL2 and Metal renderers.
 // Vertex layout is packed XYZ, RGB, transform index. No UVs, material maps or lights.
 import {mat4,vec3,quat} from 'gl-matrix';
-import {X,Z,ROOM,banks,cover,clamp,lerp,BAND} from './arena.js';
+import {X,Z,R,U,ROOM,banks,cover,clamp,lerp,BAND,isFree} from './arena.js';
 import {Trails,TRAILS,streakMesh} from './trails.js';
 import {ballFloor} from './balls.js';
 import {panels,MAX_TARGETS} from './placement.js';
-import {eye,pose,person,RELOAD,guns,zoomScale,KNIFE_DRAW,SLASH} from './physics.js';
+import {STEP,speedLimit,rangeX,rangeZ,eye,pose,poseBuffer,person,RELOAD,guns,zoomScale,KNIFE_DRAW,SLASH} from './physics.js';
 import {horizontalScale,frameScale} from './view.js';
 const TAU=Math.PI*2;
-const STRIDE=20,VM=121,IMPACT=138,TRACE=194;
+const STRIDE=20,VM=121,IMPACT=138,SPARK=194;
+const fragments=[[-3.1,1.4],[-1.46,3.4],[-.55,2.3],[1.25,3.75],[3.35,1.95],[2.15,.46],[2.88,-1.19],[-2.4,-.82]];
+const TRACE=SPARK+2*fragments.length;
 export const SLOTS=TRACE+TRAILS, FOV=2*Math.atan(.75), HORIZON=[.686,.816,.909,1];
 // Tagged cloth stores a negative green channel. Slot 20 is the unused last
 // transform of the first rig. Its first two lanes specify the player's
@@ -36,7 +38,7 @@ function standingRig(){
   if(!standing){
     const rig=new FlatScene(),target=person(1,'',0,0,0);
     rig.actor(target,0);
-    standing={m:rig.m.slice(0,18),head:pose(target).head};
+    standing={m:rig.m.slice(0,18),body:rig.data.subarray(3*16,18*16),head:pose(target).head};
   }
   return standing;
 }
@@ -585,7 +587,13 @@ export function vertices(range=false){
   slot=VM+13;
   box(0,-.095,-.119,.052,.095,.09,0x232b32);
   box(0,-.145,-.119,.057,.012,.094,0x39434a);
-  for(let i=IMPACT;i<TRACE;i++){slot=i;disk(0,0,0,.024,.024,0x393d42,7,true)}
+  for(let i=IMPACT;i<SPARK;i++){slot=i;disk(0,0,0,.024,.024,0x393d42,7,true)}
+  for(let i=SPARK;i<TRACE;i++){
+    slot=i;
+    const col=i%3===0?0xffad38:0xfff1bc;
+    quad([-.004,0,0],[.004,0,0],[.014,1,0],[-.014,1,0],col);
+    quad([0,0,-.004],[0,0,.004],[0,1,.014],[0,1,-.014],col);
+  }
   for(let i=TRACE;i<SLOTS;i++){slot=i;streakMesh(i-TRACE,quad)}
   const mesh=new Float32Array(data.length+effects.length);
   mesh.set(data);mesh.set(effects,data.length);
@@ -605,9 +613,49 @@ export function vertices(range=false){
   });
   return range?addRange(mesh,coverStart,bodyStart,effectStart,bodyStep,effectStep):mesh;
 }
-// Keep the triangle order and existing draw spans intact. Only identical
-// float bits can share a vertex, including the team color and bone slot.
-export function indexScene(source){
+// The first-person parts form a contiguous block before the effects.
+// Keep original index order. Build a list only when a new combination of
+// weapon and visible actors occurs, then reuse it even after a round reset.
+const heldParts={ak:[0,1,2,3],knife:[5,6,7,8],deagle:[7,8,9,10],usp:[7,8,14,15],awp:[2,3,11,12,13],scope:[]};
+function weaponGroups(source){
+  let start=source.leanCount;
+  while(start>0&&source[(start-1)*7+6]>=VM)start--;
+  const groups=Object.create(null);
+  for(const [gun,parts] of Object.entries(heldParts)){
+    const skips=[];
+    for(let i=start;i<source.leanCount;i+=3){
+      if(parts.includes(source[i*7+6]-VM))continue;
+      const last=skips[skips.length-1];
+      if(last&&last[1]===i)last[1]+=3;
+      else skips.push([i,i+3]);
+    }
+    groups[gun]={skips,lists:[]};
+  }
+  const batches=source.batches;
+  return (mask,gun)=>{
+    const group=groups[gun];
+    if(!group||mask>=BALL_MASK&&mask<RANGE_MASK)return batches;
+    const {lists,skips}=group;
+    if(!lists[mask]){
+      const src=batches[mask],out=new Uint32Array(32);
+      for(let j=0;j<src[0];j++){
+        let from=src[1+2*j];
+        const end=from+src[2+2*j];
+        for(const [a,b] of skips){
+          if(a>=end)break;
+          if(b<=from)continue;
+          span(out,from,a);from=b;
+        }
+        span(out,from,end);
+      }
+      // Preserve the native command packet's 15-draw limit.
+      lists[mask]=out[0]>15?src:out;
+    }
+    return lists;
+  };
+}
+// Identical float bits are the only vertices eligible for deduplication.
+export function indexScene(source,compact=false){
   const n=source.length/7,capacity=1<<Math.ceil(Math.log2(2*n));
   const bits=new Uint32Array(source.buffer,source.byteOffset,source.length);
   const bank=new Uint32Array(bits.length),table=new Uint32Array(capacity);
@@ -632,17 +680,120 @@ export function indexScene(source){
     indices[i]=table[slot]-1;
   }
   const mesh=new Float32Array(bank.buffer,0,used*7).slice();
-  return {mesh,indices,batches:source.batches,leanCount:source.leanCount};
+  // WebGL2 reserves 0xffff for primitive restart. Metal keeps 32-bit
+  // offsets because some triangle ranges start on odd index boundaries.
+  const elements=compact&&used<=65535?new Uint16Array(indices):indices;
+  return {mesh,indices:elements,batches:source.batches,groups:weaponGroups(source),leanCount:source.leanCount};
 }
 const up=[0,1,0],forward=[0,0,1];
 const q=quat.create(),delta=vec3.create(),pivot=vec3.create(),stretch=vec3.create();
 function local(out,x,y,z,rx=0,ry=0,rz=0){
-  mat4.identity(out);out[12]=x;out[13]=y;out[14]=z;
-  if(ry)mat4.rotateY(out,out,ry);if(rx)mat4.rotateX(out,out,rx);if(rz)mat4.rotateZ(out,out,rz);
+  // All local poses start at identity. Write the Y and X columns in
+  // place, keeping the Float32 rounding of the original Y → X → Z path.
+  const c=ry?Math.fround(Math.cos(ry)):1,s=ry?Math.fround(Math.sin(ry)):0;
+  out[0]=c;out[1]=0;out[2]=-s;out[3]=0;
+  if(rx){
+    const u=Math.sin(rx),v=Math.cos(rx);
+    out[4]=s*u;out[5]=v;out[6]=c*u;
+    out[8]=s*v;out[9]=-u;out[10]=c*v;
+  }else{
+    out[4]=0;out[5]=1;out[6]=0;
+    out[8]=s;out[9]=0;out[10]=c;
+  }
+  out[7]=0;out[11]=0;out[12]=x;out[13]=y;out[14]=z;out[15]=1;
+  if(rz)mat4.rotateZ(out,out,rz);
   return out;
 }
 function eased(t,a,b){
   const x=clamp((t-a)/(b-a),0,1);return x*x*(3-2*x);
+}
+function bone(out,a,b){
+  vec3.subtract(delta,b,a);
+  const d=vec3.length(delta);
+  vec3.set(stretch,1,d,1);
+  // Length is already needed for the scale. Reuse it to rotate +Y
+  // toward this limb, with the library handling antiparallel vectors.
+  vec3.scale(delta,delta,d?1/d:0);
+  if(Math.abs(delta[1])>.999999)quat.rotationTo(q,up,delta);
+  else{
+    quat.set(q,delta[2],0,-delta[0],1+delta[1]);
+    quat.normalize(q,q);
+  }
+  mat4.fromRotationTranslationScale(out,q,a,stretch);
+}
+function newRig(){
+  const data=new Float32Array(16*16);
+  return {data,parts:Array.from({length:17},(_,i)=>i?data.subarray((i-1)*16,i*16):null)};
+}
+function updateRig(rig,a,joints){
+  rig.duck=a.duck;rig.stride=a.stride;rig.bob=a.bob;rig.lean=a.lean;
+  rig.facing=a.facing;rig.ground=a.ground;rig.pitch=a.pitch;rig.kick=a.kick;
+  rig.weapon=a.weapon;rig.reload=a.reload;rig.hurt=a.hurt;rig.headHit=a.headHit;
+  const {head,chest,hip,legs,arms,gun}=pose(a,joints),parts=rig.parts;
+  local(parts[1],head[0],head[1],head[2],a.pitch*.658+a.hurt*(a.headHit?.38:.10),-.036,-a.lean*.048);
+  local(parts[2],chest[0],chest[1],chest[2],-.056,-.186,-a.lean*.063);
+  local(parts[3],hip[0],hip[1],hip[2],0,-.16);
+  const reload=a.reload?Math.sin(a.reload/RELOAD*Math.PI):0;
+  for(let i=0;i<2;i++){
+    const arm=arms[i],leg=legs[i],j=4+i*6,foot=leg[2],knee=leg[1];
+    arm[2][1]-=reload*(i?.17:.242);
+    bone(parts[j],arm[0],arm[1]);bone(parts[j+1],arm[1],arm[2]);
+    bone(parts[j+2],leg[0],knee);bone(parts[j+3],knee,foot);
+    local(parts[j+4],foot[0],foot[1],foot[2],0,i?-.12:.099);
+    local(parts[j+5],knee[0],knee[1],knee[2]);
+  }
+  local(parts[16],gun[0],gun[1]-.139*reload,gun[2],a.pitch+.072*a.kick-reload*.47,.08,-.025-reload*.58);
+}
+// A vertical screen through the centre of each solid crate, narrower
+// than its inscribed circle. No sight or hit rule depends on this test.
+// A live grounded AK rig fits inside a 1.18 m horizontal radius including
+// its barrel, hands, boots and contact shadow. Exclude flashes and falls.
+const rigRadius=1.18;
+const blockers=cover.map(b=>({
+  x:b.x,z:b.z,
+  r:(b.edges?Math.min(...b.edges.map(e=>e.k-e.nx*b.x-e.nz*b.z)):Math.min(b.w,b.d)/2)-.06
+}));
+class CoverView{
+  constructor(){this.planes=new Float64Array(4*blockers.length)}
+  prepare(x,z){
+    if(this.x===x&&this.z===z)return;
+    this.x=x;this.z=z;
+    const planes=this.planes;
+    let n=0;
+    for(let i=0;i<blockers.length;i++){
+      const box=blockers[i],bx=box.x-x,bz=box.z-z,d=Math.sqrt(bx*bx+bz*bz);
+      if(d<=box.r)continue;
+      const k=box.r/d;
+      planes[n++]=bx;planes[n++]=bz;
+      planes[n++]=d*(d+rigRadius);
+      planes[n++]=k;
+    }
+    this.n=n;
+  }
+  hides(x,z){
+    x-=this.x;z-=this.z;
+    const p=this.planes;
+    for(let i=0;i<this.n;i+=4){
+      const bx=p[i],bz=p[i+1],along=x*bx+z*bz;
+      if(along<=p[i+2])continue;
+      // Both tangent half-planes must contain the entire disk, beyond
+      // the screen. Squaring only after checking the sign keeps the test
+      // conservative even for a target right on the edge.
+      const k=p[i+3],side=k*along-Math.abs(x*bz-z*bx);
+      if(side>0&&side*side>rigRadius*rigRadius*(1+k*k)*(bx*bx+bz*bz))return true;
+    }
+    return false;
+  }
+}
+// A frame at 360 Hz spans either two or three whole physics ticks.
+// Use only the remaining fraction for fast ground motion. Return to the
+// exact shot origin before the speed enters the accurate firing window.
+// Nothing here changes simulation state, mouse angles or the replay.
+function viewTravel(p,remaining){
+  if(!(remaining>0)||!p.ground||p.dead||p.zoom||p.zoomTime||(!p.vx&&!p.vz))return 0;
+  const v2=p.vx*p.vx+p.vz*p.vz,limit=speedLimit(p),min=limit*limit;
+  if(v2<=min)return 0;
+  return Math.min(remaining,STEP)*U*Math.min(1,(v2-min)/min);
 }
 export class FlatScene{
   constructor(){
@@ -650,10 +801,11 @@ export class FlatScene{
     this.m=Array.from({length:SLOTS},(_,i)=>this.data.subarray(i*16,(i+1)*16));
     this.camera=mat4.create();this.world=mat4.create();this.projection=mat4.create();this.view=mat4.create();
     this.model=mat4.create();this.temp=mat4.create();this.temp2=mat4.create();this.viewmodel=mat4.create();
-    this.trails=new Trails();this.clear();
+    this.joints=poseBuffer();this.rigs=[];this.coverView=new CoverView();
+    this.trails=new Trails();this.sparks=[];this.from=vec3.create();this.to=vec3.create();this.clear();
   }
   clear(){
-    this.sx=this.sy=0;this.time=0;this.mark=0;this.trails.clear();
+    this.sx=this.sy=0;this.time=0;this.mark=0;this.marks?.fill(0);this.trails.clear();this.sparks.length=this.sparkIndex=0;
     this.data.fill(0);
   }
   // Ball drills use matrices 0..6 (the last is the floor). Lean frames
@@ -661,33 +813,70 @@ export class FlatScene{
   get uploadFloats(){return (this.mask>=BALL_MASK&&this.mask<RANGE_MASK?7:this.leanMode?IMPACT:SLOTS)*16}
   setLean(enabled){
     if(this.leanMode===!!enabled)return;
-    this.leanMode=!!enabled;this.mark=0;this.trails.clear();
+    this.leanMode=!!enabled;this.mark=0;this.marks?.fill(0);this.trails.clear();this.sparks.length=this.sparkIndex=0;
     this.data.fill(0,IMPACT*16);
   }
+  relaxSway(dt){
+    const decay=Math.exp(-dt*27);
+    this.sx*=decay;this.sy*=decay;
+  }
   sway(x,y){
-    this.sx=clamp(this.sx+x*.39,-.119,.119);
-    this.sy=clamp(this.sy+y*.39,-.119,.119);
+    this.sx=clamp(this.sx+x*.24,-.082,.082);
+    this.sy=clamp(this.sy+y*.24,-.082,.082);
+  }
+  paintSparks(dt){
+    for(let i=0;i<this.sparks.length;i++){
+      const s=this.sparks[i];
+      if(!s)continue;
+      const first=SPARK+i*fragments.length;
+      if(s.age>=.11){
+        this.data.fill(0,first*16,(first+fragments.length)*16);
+        this.sparks[i]=null;
+        continue;
+      }
+      const t=s.age+.019,tail=t-.025*(1-s.age/.11);
+      s.age+=dt;
+      for(let j=0;j<fragments.length;j++){
+        const [u,v]=fragments[j],vx=(-s.dz*u-.77*s.dx)*s.scale,vz=(s.dx*u-.77*s.dz)*s.scale;
+        vec3.set(this.from,s.x+vx*tail,s.y+(v*s.scale-5*tail)*tail,s.z+vz*tail);
+        vec3.set(this.to,s.x+vx*t,s.y+(v*s.scale-5*t)*t,s.z+vz*t);
+        this.segment(this.m[first+j],this.world,this.from,this.to);
+      }
+    }
   }
   segment(out,base,a,b){
-    vec3.subtract(delta,b,a);
-    const d=vec3.length(delta);
-    vec3.set(stretch,1,d,1);
-    vec3.normalize(delta,delta);quat.rotationTo(q,up,delta);
-    mat4.fromRotationTranslationScale(out,q,a,stretch);
+    bone(out,a,b);
     mat4.multiply(out,base,out);
   }
   shot(p,hit,ray,enabled=true,left=false){
     if(this.leanMode)return;
+    // Keep the flash in world space so cover hides it. Two bursts can
+    // overlap during an AK spray, even when tracers are off.
+    const h=hit.helmet;
+    if(h){
+      this.sparks[this.sparkIndex++%2]={x:h.x-.035*ray.dx,y:h.y,z:h.z-.035*ray.dz,
+        dx:ray.dx,dz:ray.dz,scale:h.target.hp<=0?1:.67,age:0};
+    }
     for(const face of hit.marks||[hit]){
       if(face.target||face.t>=53)continue;
-      const n=face.normal,i=this.mark++%(TRACE-IMPACT);
+      const n=face.normal,i=this.mark++%(SPARK-IMPACT);
       const point=[face.x+n[0]*.008,face.y+n[1]*.008,face.z+n[2]*.008];
       quat.rotationTo(q,forward,n);
-      this.scars??=[];
-      const mark=this.scars[i]??=mat4.create();
+      if(!this.scars){
+        this.marks=new Float32Array((SPARK-IMPACT)*16);
+        this.scars=Array.from({length:SPARK-IMPACT},(_,j)=>this.marks.subarray(j*16,j*16+16));
+      }
+      const mark=this.scars[i];
       mat4.fromRotationTranslation(mark,q,point);
     }
     if(enabled)this.trails.enqueue(p,hit.end||hit,ray,this,this.m[VM+(p.weapon==='awp'?11:p.weapon==='usp'?14:p.weapon==='deagle'?10:0)],left);
+  }
+  // On Metal the native helper composes a contiguous group in a single
+  // call. The WebGL path keeps the same matrices and multiplication order.
+  projectGroup(parent,first,locals,count){
+    if(!this.project)return false;
+    this.data.set(locals,first*16);
+    return this.project(this.data,parent,first,count);
   }
   standingActor(a,id,extra){
     const {m,model:root,temp}=this,rig=standingRig();
@@ -695,13 +884,15 @@ export class FlatScene{
     mat4.multiply(root,this.world,root);
     const base=1+id*STRIDE;
     if(id<6){
-      if(this.leanMode)m[base].fill(0);else mat4.copy(m[base],root);
-      for(let i=2;i<=16;i++)mat4.multiply(m[base+i],root,rig.m[1+i]);
+      mat4.copy(m[base],root);
+      if(!this.projectGroup(base,base+2,rig.body,15))
+        for(let i=2;i<=16;i++)mat4.multiply(m[base+i],root,rig.m[1+i]);
+      if(this.leanMode)m[base].fill(0);
       m[base+17].fill(0);
     }else mat4.copy(m[extraRoot(extra)],root);
     const head=m[id<6?base+1:extraHead(extra)];
     if(a.hurt){
-      local(temp,...rig.head,a.hurt*.144,-.036,0);
+      local(temp,...rig.head,a.hurt*(a.headHit?.38:.10),-.036,0);
       mat4.multiply(head,root,temp);
     }else mat4.multiply(head,root,rig.m[2]);
   }
@@ -709,27 +900,20 @@ export class FlatScene{
     const root=this.model,base=1+id*STRIDE,m=this.m;
     if(a.hidden||a.dead>.61){this.data.fill(0,base*16,(base+STRIDE)*16);return}
     const f=clamp(a.dead/.418,0,1),down=f*(2-f);
-    local(root,a.x,a.y+down*.169-Math.max(0,a.dead-.418)*3.34,a.z,down*1.401,-a.yaw,(id%2?.44:-.35)*down);
+    const snap=a.headHit&&a.dead<.19?.21*Math.sin(Math.PI*a.dead/.19):0;
+    local(root,a.x,a.y+down*.169-Math.max(0,a.dead-.418)*3.34,a.z,down*1.401+snap,-a.yaw,(id%2?.44:-.35)*down);
     mat4.multiply(root,this.world,root);
-    if(!down&&!this.leanMode)mat4.copy(m[base],root);else m[base].fill(0);
-    const {head,chest,hip,legs,arms,gun}=pose(a);
-    const piece=(i,pos,rx=0,ry=0,rz=0)=>{
-      local(this.temp,...pos,rx,ry,rz);
-      mat4.multiply(m[base+i],root,this.temp);
-    };
-    piece(1,head,a.pitch*.658+a.hurt*.144,-.036,-a.lean*.048);
-    piece(2,chest,-.056,-.186,-a.lean*.063);
-    piece(3,hip,0,-.16,0);
-    const reload=a.reload?Math.sin(a.reload/RELOAD*Math.PI):0;
-    for(let i=0;i<2;i++){
-      const [sh,e,h]=arms[i],[hip,knee,foot]=legs[i],j=base+4+i*6;
-      h[1]-=reload*(i?.17:.242);
-      this.segment(m[j],root,sh,e);this.segment(m[j+1],root,e,h);
-      this.segment(m[j+2],root,hip,knee);this.segment(m[j+3],root,knee,foot);
-      piece(j+4-base,foot,0,i?-.12:.099);piece(j+5-base,knee);
-    }
-    gun[1]-=.139*reload;
-    piece(16,gun,a.pitch+.072*a.kick-reload*.47,.08,-.025-reload*.58);
+    mat4.copy(m[base],root);
+    const rig=this.rigs[id]??=newRig();
+    // Pose lives in the character's coordinates. Camera, position, facing
+    // direction and the death rotation still update on every rendered frame.
+    if(rig.duck!==a.duck||rig.stride!==a.stride||rig.bob!==a.bob||rig.lean!==a.lean||
+       rig.facing!==a.facing||rig.ground!==a.ground||rig.pitch!==a.pitch||rig.kick!==a.kick||
+       rig.weapon!==a.weapon||rig.reload!==a.reload||rig.hurt!==a.hurt||rig.headHit!==a.headHit)
+      updateRig(rig,a,this.joints);
+    if(!this.projectGroup(base,base+1,rig.data,16))
+      for(let n=1;n<=16;n++)mat4.multiply(m[base+n],root,rig.parts[n]);
+    if(down||this.leanMode)m[base].fill(0);
     if(!this.leanMode&&a.flash>0&&a.hp>0)mat4.translate(m[base+17],m[base+16],[0,.012,-.608]);
     else m[base+17].fill(0);
   }
@@ -759,6 +943,8 @@ export class FlatScene{
   }
 
   weapon(p,aspect,t,dt,left,menu){
+    this.data.fill(0,VM*16,IMPACT*16);
+    if(p.zoom){this.sx=this.sy=0;return}
     const profile=guns[p.weapon],usp=p.weapon==='usp',pistol=usp||p.weapon==='deagle',sniper=p.weapon==='awp';
     const side=left?-1:1,k=p.kick,run=p.stride,r=p.reload>0?1-p.reload/profile.reload:0;
     const draw=eased(p.draw/profile.draw,0,1);
@@ -783,13 +969,10 @@ export class FlatScene{
     const proj=this.temp2;
     for(const i of [2,6,10,14])proj[i]=proj[i]*.013-proj[i+1]*.987;
     const m=this.m;
-    this.data.fill(0,VM*16,IMPACT*16);
-    if(p.zoom){
-      this.sx=this.sy=0;return;
-    }
+
     if(p.weapon==='knife'){
       this.blade(p,proj,side,w);
-      this.sx*=Math.exp(-dt*15);this.sy*=Math.exp(-dt*15);
+      this.relaxSway(dt);
       return;
     }
     const body=m[VM+(sniper?11:usp?14:pistol?9:0)];
@@ -802,7 +985,7 @@ export class FlatScene{
         this.segment(m[VM+(d<0?7:8)],proj,[d*.245*side,-.33,-.195],pivot);
       }
       if(!this.leanMode&&p.flash>.007)mat4.translate(m[VM+4],body,profile.tip);
-      this.sx*=Math.exp(-dt*15);this.sy*=Math.exp(-dt*15);
+      this.relaxSway(dt);
       return;
     }
     if(sniper){
@@ -819,10 +1002,11 @@ export class FlatScene{
     this.segment(m[VM+3],proj,[-.125*side,-.371,-.217],pivot);
     if(!this.leanMode&&p.flash>.007)mat4.translate(m[VM+4],body,profile.tip);
     else m[VM+4].fill(0);
-    this.sx*=Math.exp(-dt*15);this.sy*=Math.exp(-dt*15);
+    this.relaxSway(dt);
   }
-  update(p,actors,aspect,dt,t,mirrored=false,menu=false,mode=0,replay=false){
+  update(p,actors,aspect,dt,t,mirrored=false,menu=false,mode=0,replay=false,remaining=0){
     this.time+=dt;
+    this.held=p.zoom?'scope':p.weapon;
     const m=this.m,cam=this.camera;
     const fall=clamp(p.dead/.438,0,1);
     const drop=fall*(2-fall);
@@ -830,7 +1014,22 @@ export class FlatScene{
     // the reticle. Keep the optical centre on the pre-spread shot axis.
     const pitch=p.pitch+(p.zoom?p.ry:p.camY-p.hurt*.003)+drop*.178;
     const yaw=p.yaw+(p.zoom?p.rx:p.camX);
-    local(cam,p.x,eye(p)-drop*.935,p.z,pitch,-yaw,-drop*.186);
+    let cx=p.x,cz=p.z;
+    const travel=menu||replay?0:viewTravel(p,remaining);
+    if(travel){
+      const x=cx+p.vx*travel,z=cz+p.vz*travel;
+      if(p.balls){
+        if(p.balls.free){
+          cx=clamp(x,-ballFloor.halfWidth,ballFloor.halfWidth);
+          cz=clamp(z,-ballFloor.halfDepth,ballFloor.halfDepth);
+        }
+      }else if(p.range){
+        cx=rangeX(x);cz=rangeZ(z);
+      }else if((!p.half||x*p.half>=R)&&isFree(x,z,R-1e-7)){
+        cx=x;cz=z;
+      }
+    }
+    local(cam,cx,eye(p)-drop*.935,cz,pitch,-yaw,-drop*.186);
     mat4.invert(this.view,cam);
     const scale=frameScale(aspect,mode),source=aspect/(horizontalScale(mode)*scale);
     mat4.perspective(this.projection,menu?1.073:FOV,source,.047,98);
@@ -864,13 +1063,17 @@ export class FlatScene{
     const v=this.view,fx=this.projection[0],fy=this.projection[5];
     const mx=2.35*Math.sqrt(1+fx*fx),my=2.35*Math.sqrt(1+fy*fy);
     this.mask=this.leanMode?64:0;
+    const occlude=!p.range&&!menu&&!replay&&!p.dead&&cam[13]>.5&&cam[13]<2.3;
+    if(occlude)this.coverView.prepare(cam[12],cam[14]);
     let extras=0;
     for(let i=0;i<actors.length;i++){
       const a=actors[i],x=a.x,y=a.y+.9,z=a.z;
       const depth=-(x*v[2]+y*v[6]+z*v[10]+v[14]);
       if(a.hidden||a.dead>.61||depth< -2.35||
         Math.abs(x*v[0]+y*v[4]+z*v[8]+v[12])*fx>depth+mx||
-        Math.abs(x*v[1]+y*v[5]+z*v[9]+v[13])*fy>depth+my){
+        Math.abs(x*v[1]+y*v[5]+z*v[9]+v[13])*fy>depth+my||
+        (occlude&&a.ground&&a.y===0&&a.hp>0&&!a.dead&&!a.flash&&a.weapon==='ak'&&
+         Math.abs(a.pitch)<.65&&this.coverView.hides(x,z))){
         if(i>=6)continue;
         const offset=(1+i*STRIDE)*16;this.data.fill(0,offset,offset+STRIDE*16);
         continue;
@@ -904,13 +1107,22 @@ export class FlatScene{
       const own=actors.findIndex(a=>a.id===0);
       if(replay&&own>=0&&actors[own].weapon==='usp'){
         const rifle=m[1+own*STRIDE+16];
+        // An enemy replay can also show a third-person USP in slot 16.
+        this.held=null;
         mat4.copy(m[VM+16],rifle);rifle.fill(0);
       }
       kit[0]=own<0?0:1+own*STRIDE;kit[1]=own<0?0:kit[0]+STRIDE;
     }
     if(this.leanMode)return this.data;
-    if(replay){this.data.fill(0,IMPACT*16);return this.data}
-    if(this.mark>0)for(let i=0;i<Math.min(this.mark,TRACE-IMPACT);i++)mat4.multiply(m[IMPACT+i],this.world,this.scars[i]);
+    if(replay){
+      this.sparks.length=this.sparkIndex=0;
+      if(this.trails.own||this.trails.other)this.trails.clear();
+      this.data.fill(0,IMPACT*16);return this.data;
+    }
+    if(this.sparks.length)this.paintSparks(dt);
+    const marks=Math.min(this.mark,SPARK-IMPACT);
+    if(marks>0&&!(marks>=8&&this.projectGroup(0,IMPACT,this.marks,marks)))
+      for(let i=0;i<marks;i++)mat4.multiply(m[IMPACT+i],this.world,this.scars[i]);
     this.trails.paint(m,TRACE,this.world,aspect,dt);
     return this.data;
   }

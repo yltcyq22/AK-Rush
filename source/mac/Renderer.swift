@@ -106,6 +106,16 @@ final class ArenaRenderer {
         fmt.usage = [.renderTarget]
         return device.makeTexture(descriptor:fmt)
     }
+    // Only one producer can submit work. Check capacity on the drawable
+    // queue so a late GPU completion cannot block input or the shot clock.
+    // Keep the permit unowned until encoding, even across resize and stop.
+    func awaitCapacity()->Bool {
+        // This wait is off the game queue. Allow a transient stall to
+        // recover while retaining the host's bounded failure fallback.
+        guard gate.wait(timeout:.now()+0.25) == .success else{return false}
+        gate.signal()
+        return true
+    }
     func render(to target:MTLTexture,drawable:CAMetalDrawable?,time:@autoclosure ()->Double,fps:Int,audio:Bool)->MTLCommandBuffer? {
         let w=target.width,h=target.height
         if w != zSurface?.width || h != zSurface?.height || configuredFor != requestedSamples{
@@ -135,21 +145,22 @@ final class ArenaRenderer {
         guard zSurface != nil,let pipeline=programs[activeSamples] else{return nil}
         guard gate.wait(timeout:.now()+0.07) == .success else{return nil}
         let transforms=worldBuffers[index],ui=hudBuffers[index]
-        index=(index+1)%worldBuffers.count
-        // A busy GPU can hold the semaphore for a whole frame. Request the
-        // latest input and timestamp only after a frame slot becomes available.
-        let count=core.step(now:time(),width:w,height:h,fps:fps,transforms:transforms,overlay:ui,audio:audio,gpuMS:core.frameGraph ? gpu.read() : 0)
         let color=pass.colorAttachments[0]!
         color.texture=msColor ?? target
         if activeSamples>1{color.resolveTexture=target}
         defer{color.texture=nil;color.resolveTexture=nil}
-        guard count>0,let command=queue.makeCommandBuffer(),let enc=command.makeRenderCommandEncoder(descriptor:pass) else{
+        guard let command=queue.makeCommandBuffer(),let enc=command.makeRenderCommandEncoder(descriptor:pass) else{
             gate.signal();return nil
         }
         enc.setRenderPipelineState(pipeline.scene)
         enc.setDepthStencilState(depth)
         enc.setVertexBuffer(mesh,offset:0,index:0)
         enc.setVertexBuffer(transforms,offset:0,index:1)
+        // Encode static state first. Neither the drawable wait, the GPU
+        // semaphore nor creating the pass should age the sampled input.
+        let gpuTime=core.frameGraph ? gpu.read() : 0
+        let count=core.step(now:time(),width:w,height:h,fps:fps,transforms:transforms,overlay:ui,audio:audio,gpuMS:gpuTime)
+        guard count>0 else{enc.endEncoding();gate.signal();return nil}
         for i in 0..<Int(core.draws[0]) {
             let first=Int(core.draws[2*i+1]),number=Int(core.draws[2*i+2])
             if number>0 && first+number<=core.drawIndices{
@@ -169,6 +180,9 @@ final class ArenaRenderer {
             gate.signal()
         }
         command.commit()
+        // Only submitted work owns a slot. Skipping two slots on failed
+        // encodes could wrap around to a buffer the GPU is still reading.
+        index=(index+1)%worldBuffers.count
         core.submitted()
         return command
     }

@@ -1,5 +1,5 @@
 import {resetGhost} from './ghost.js';
-import {R,X,Z,U,clamp,cover,circleBox,isFree,dist,canSee,pathFree,randomStream} from './arena.js';
+import {R,X,Z,U,clamp,cover,circleBox,isFree,dist,canSee,movingSight,pathFree,randomStream} from './arena.js';
 import {speed,steady,eye,move,STEP} from './physics.js';
 
 // Fold the return leg onto the outbound one for rules and distance checks.
@@ -19,9 +19,25 @@ const approaches=Array.from({length:12},(_,i)=>{
   const a=i*Math.PI/6;
   return {x:1.15*Math.cos(a),z:1.15*Math.sin(a)};
 });
+// Each approach to a spawn sees a fixed silhouette of its front box.
+// Beyond the box, a target fully between both tangent rays is guaranteed
+// to be hidden. Near an edge, retain the original four exact sight tests.
+function spawnViews(side,leg){
+  const box=cover.find(b=>b.label==='gate'&&b.x*side>0&&b.z*leg>0);
+  return approaches.map(delta=>{
+    const p={x:side*spawnX+delta.x,z:leg*endZ+delta.z};
+    const slopes=box.corners.map(([x,z])=>(x-p.x)/((p.z-z)*leg));
+    const left=Math.min(...slopes),right=Math.max(...slopes);
+    return {p,leg,far:box.z*leg-box.extZ-.27,left,right,
+      insetL:.27*Math.abs(left)+1e-7,insetR:.27*Math.abs(right)+1e-7};
+  });
+}
+const entries=[spawnViews(-1,-1),spawnViews(1,-1),spawnViews(-1,1),spawnViews(1,1)];
 function protectedEntry(origin,q,pad=.27){
-  for(const delta of approaches){
-    const p={x:origin.x+delta.x,z:origin.z+delta.z};
+  const views=entries[(origin.x>0?1:0)+(origin.z>0?2:0)];
+  for(const v of views){
+    const p=v.p,d=(p.z-q.z)*v.leg;
+    if(q.z*v.leg<v.far&&q.x-pad>p.x+d*v.left+v.insetL&&q.x+pad<p.x+d*v.right-v.insetR)continue;
     for(const x of [-pad,pad])for(const z of [-.27,.27]){
       if(canSee(p,1.63,{x:q.x+x,z:q.z+z},1.63))return false;
     }
@@ -240,7 +256,7 @@ export function guardSight(p,b){
   const q=p.friend?(b.allyRay??={}):(b.sightRay??={}),py=eye(p),by=eye(b);
   if(q.x!==p.x||q.y!==py||q.z!==p.z||q.bx!==b.x||q.by!==by||q.bz!==b.z){
     q.x=p.x;q.y=py;q.z=p.z;q.bx=b.x;q.by=by;q.bz=b.z;
-    q.open=canSee(b,by,p,py);
+    q.open=movingSight(b,by,p,py,q);
   }
   return q.open;
 }
@@ -307,6 +323,8 @@ export function updateCourse(g){
   d.turn=true;p.half=0;d.exit=mark(-d.home,1,spawnX,-endZ);
 }
 export const routeTarget=d=>d.exit;
+export const routeLabel=d=>d.single?'本侧重练':'清点  '+d.rounds.length+' / '+d.total;
+export const gateVisible=g=>g.practice===2&&!g.drill.left&&!g.player.zoom&&!g.ended&&!g.noGuide;
 export function routeGuide(g){
   const d=g.drill;
   if(g.death)return '红线 · 致命枪线';
@@ -354,38 +372,51 @@ export function courseReview(g){
   return notes;
 }
 export const courseSamples=g=>g.drill.rounds.concat(g.bots.filter(b=>b.hp&&b.sample.error).map(b=>b.sample));
-// Shared top-down route plot. Only reveal the target on review.
-export function plotRoute(g,line,dot){
-  const d=g.drill,p=g.player,goal=routeTarget(d),map=q=>[76+q.x*5,92+q.z*5];
-  const stroke=(a,b,w,c)=>line(...map(a),...map(b),w,c);
-  for(const b of cover){
-    const pts=(b.corners||[[b.x0,b.z0],[b.x1,b.z0],[b.x1,b.z1],[b.x0,b.z1]]).map(([x,z])=>({x,z}));
-    for(let i=0;i<4;i++)stroke(pts[i],pts[(i+1)%4],1.65,0x99afc9);
+// Each route sample is appended as a new object. Its identity changes
+// even when the rolling history is full or B restores a previous route.
+export const trailKey=d=>d.path[d.path.length-1]||d.path;
+const mapX=x=>76+x*5,mapZ=z=>92+z*5;
+const outlines=cover.map(b=>(b.corners||[[b.x0,b.z0],[b.x1,b.z0],[b.x1,b.z1],[b.x0,b.z1]])
+  .map(([x,z])=>[mapX(x),mapZ(z)]));
+function stroke(line,a,b,w,c){line(mapX(a.x),mapZ(a.z),mapX(b.x),mapZ(b.z),w,c)}
+// The route sampler and the render clock run at different rates. Only
+// the divider and recorded trail can change in this layer.
+export function plotTrail(d,line){
+  for(const pts of outlines){
+    for(let i=0;i<4;i++){
+      const a=pts[i],b=pts[(i+1)%4];
+      line(a[0],a[1],b[0],b[1],1.65,0x99afc9);
+    }
   }
-  stroke({x:0,z:d.turn?-9.45:-16},{x:0,z:16},2,0x516378);
-  for(let i=1;i<d.path.length;i++)stroke(d.path[i-1],d.path[i],1.8,0x52d9ca);
+  line(76,mapZ(d.turn?-9.45:-16),76,mapZ(16),2,0x516378);
+  for(let i=1;i<d.path.length;i++)stroke(line,d.path[i-1],d.path[i],1.8,0x52d9ca);
+}
+// Player position, facing and review markers stay live on every frame.
+export function plotMarkers(g,line,dot){
+  const d=g.drill,p=g.player,x=mapX(p.x),z=mapZ(p.z);
   if(g.death){
     for(const b of g.bots)if(b.hp){
-      if(b===g.lastEnemy)stroke(b,p,1.7,0xff5357);
-      else if(guardSight(p,b))stroke(b,p,1,0xffaf59);
-      dot(...map(b),b===g.lastEnemy?4:2.5,b===g.lastEnemy?0xff5357:0xffaf59);
+      if(b===g.lastEnemy)stroke(line,b,p,1.7,0xff5357);
+      else if(guardSight(p,b))stroke(line,b,p,1,0xffaf59);
+      dot(mapX(b.x),mapZ(b.z),b===g.lastEnemy?4:2.5,b===g.lastEnemy?0xff5357:0xffaf59);
     }
   }else if(!g.ended&&!d.left){
-    dot(...map(goal),7,0x52ebad);dot(...map(goal),4,0x101923);
+    const goal=routeTarget(d),gx=mapX(goal.x),gz=mapZ(goal.z);
+    dot(gx,gz,7,0x52ebad);dot(gx,gz,4,0x101923);
   }
-  stroke(p,{x:p.x+Math.sin(p.yaw)*1.65,z:p.z-Math.cos(p.yaw)*1.65},2,0x62baff);
-  if(g.death)dot(...map(p),5,0xffffff);
-  dot(...map(p),3.5,0x449fff);
+  line(x,z,mapX(p.x+Math.sin(p.yaw)*1.65),mapZ(p.z-Math.cos(p.yaw)*1.65),2,0x62baff);
+  if(g.death)dot(x,z,5,0xffffff);
+  dot(x,z,3.5,0x449fff);
 }
 
 // Project the actual acceptance radius on the floor. Reject points behind
 // the camera or cover, and keep the small route map for off-screen marks.
 const circle=Array.from({length:41},(_,j)=>[Math.cos(j*Math.PI/20),Math.sin(j*Math.PI/20)]);
 export function paintGate(g,m,w,h,line){
+  if(!m||!gateVisible(g))return;
   const d=g.drill,p=g.player,q=routeTarget(d);
-  if(d.left||p.zoom||g.ended||g.noGuide||!m)return;
   const r=d.turn?entryRadius:exitRadius;
-  const c=0x52ebad,y=.035;
+  const c=0x52ebad,y=.035,viewY=eye(p);
   let u=0,v=0,last=false;
   const test={x:0,z:0};
   for(let i=0;i<circle.length;i++){
@@ -394,7 +425,9 @@ export function paintGate(g,m,w,h,line){
     if(depth<.38){last=false;continue}
     const a=(1+(m[0]*x+m[4]*y+m[8]*z+m[12])/depth)*w/2;
     const b=(1-(m[1]*x+m[5]*y+m[9]*z+m[13])/depth)*h/2;
-    if(a< -80||a>w+80||b< -80||b>h+80||!canSee(p,eye(p),test,y)){last=false;continue}
+    // Each rim point keeps its own visibility bounds. Crossing a cover
+    // edge or jumping above it still falls back to the exact segment.
+    if(a< -80||a>w+80||b< -80||b>h+80||!movingSight(p,viewY,test,y,circle[i])){last=false;continue}
     if(last){
       line(u,v,a,b,Math.max(2,h*.008),0x101a29,.42);
       line(u,v,a,b,Math.max(1.5,h*.004),c,.98);

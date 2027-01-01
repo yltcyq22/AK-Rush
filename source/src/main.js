@@ -9,22 +9,22 @@ import {beginPlan,schedule,describePlan,recommend,weakLabel} from './plan.js';
 import {recent,saveRound,lastPlan} from './diary.js';
 import {trainingRecord} from './analysis.js';
 import {FrameMeter,InputMeter,mergeBest} from './training.js';
-const meter=new FrameMeter(),timing=new InputMeter();
-let sampleAt=0,sampleWait=0;
 import recordings from './recordings.js';
 import {setViewport} from './view.js';
 import {Display} from './display.js';
-import {Match,emptyInput,weaponKeys} from './match.js';
+import {Match,emptyInput,weaponKeys,readMovement} from './match.js';
 import {Sound} from './audio.js';
 import {UI,load,save,$,see,notice,delay,winHost} from './interface.js';
 import {clamp} from './arena.js';
 import {STEP,turnView} from './physics.js';
 
+const meter=new FrameMeter(!!winHost),timing=new InputMeter();
+let sampleAt=0,sampleWait=0;
 const canvas=$('game'),prefs=load(),sound=new Sound(recordings),held=new Set();
 let display,ui,mode='loading',ready=false,running=false,asking=false,epoch=0,free=false,dragging=false;
-let simTime=0,budget=0,prev=0,lastPaint=-300,refresh=true,nextPaint=0;
+let simTime=0,budget=0,prev=0,lastPaint=-300,refresh=true,nextPaint=0,heldReplay=false;
 const host=location.protocol==='file:'&&window.webkit?.messageHandlers?.akRush;
-let hostLocked=false,hostFull=false,metalPlaying=false;
+let hostLocked=false,hostFull=false,metalPlaying=false,graphicsLost=false;
 let pointerSource='system',rawPackets=false;
 const embedded=window!==window.top&&window.origin==='null';
 // Training selections stay tentative until mouse capture is accepted.
@@ -41,6 +41,7 @@ const owned=()=>hostLocked||document.pointerLockElement===canvas||document.webki
 function setMode(next){
   inputCost=cpuCost=game.aiCost=0;mode=next;ui.screen(next);see('openCoach',next==='menu');meter.reset();$('fpsValue').textContent='';refresh=true;see('fallback',live()&&free);
   if(free)freeHint=performance.now()+4250;
+  if(ready&&!metalPlaying)wakeDisplay();
 }
 function emit(type,...args){
   if(!ui)return;
@@ -54,20 +55,18 @@ const game=new Match(emit);
 game.stamp=()=>performance.now();
 let cpuCost=0,inputCost=0;
 game.configure(prefs);game.reset();
-function clearInput(){
+function clearInput(keepKeys=false){
   sampleAt=0;timing.reset();see('inputTime',false);
-  game.tape.drag(false);game.input=emptyInput();held.clear();dragging=false;clutch=false;
+  game.tape.drag(false);game.input=emptyInput();if(!keepKeys)held.clear();dragging=false;clutch=false;
   document.body.classList.remove('clutch');
   ui?.tab(false);
 }
 function startRound(repeat=false){
-  const keysStillDown=running?[...held]:[];
   const keepStats=repeat==='auto'&&ui.openTab;
-  sound.stop();clearInput();game.reset(repeat);
+  sound.stop();clearInput(running);game.reset(repeat);
   if(keepStats)ui.tab(true);
-  for(const k of keysStillDown)held.add(k);
-  readKeys();
-  if(!game.ballMode)sound.play('rack',.19,1.078);
+  readMovement(game.input,held);
+  if(!game.ballMode)sound.draw(game.player.weapon);
 }
 function advance(now){
   if(!running){simTime=now;budget=0;return}
@@ -103,8 +102,17 @@ function menu(){
   pendingTraining=null;epoch++;asking=false;pendingRestart=false;running=false;free=false;clearInput();clearLock();
   sound.pause();game.resetSession();game.configure(prefs);game.reset();setMode('menu');ui.refresh();
 }
+function waitingForGraphics(){
+  if(!graphicsLost&&!display.gl.isContextLost())return false;
+  notice('图形设备连接中断，正在恢复');
+  return true;
+}
 function resume(useFree=false){
   if(!ready)return;
+  if(waitingForGraphics()){
+    asking=false;pendingTraining=null;pendingRestart=false;
+    clearLock();sound.pause();return;
+  }
   if(useFree)ui.inputSource('unlocked');
   else if(!host)ui.inputSource(pointerSource);
   asking=false;
@@ -114,7 +122,7 @@ function resume(useFree=false){
   else if(mode==='menu'||game.ended&&!keepReview(game))startRound();
   else clearInput();
   pendingRestart=false;
-  firstMotion=useFree;free=useFree;simTime=performance.now();budget=0;running=true;
+  firstMotion=useFree;free=useFree;simTime=prev=performance.now();nextPaint=0;budget=0;running=true;
   setMode(useFree?'active':'locked');document.activeElement?.blur?.();
 }
 // A raw request can fail even on a browser with ordinary pointer lock.
@@ -162,6 +170,7 @@ async function captureMouse(lock,raw,serial){
 }
 async function requestControl(restart=false,standardOnly=false,selection=null){
   if(!ready||asking||!$('prefs').hidden||$('lockHelp').open)return;
+  if(!(host&&window.akMetal)&&waitingForGraphics())return;
   if(live()&&owned()){if(restart)startRound('manual');return}
   pendingTraining=mode==='menu'?selection:null;
   pendingRestart=restart&&mode==='paused'&&!(host&&window.akMetal);
@@ -224,14 +233,7 @@ function fullscreenChanged(){
   const yes=hostFull||document.fullscreenElement||document.webkitFullscreenElement;
   $('fullBtn').querySelector('use').setAttribute('href',yes?'#compress':'#expand');
   $('fullBtn').title=yes?'退出全屏':'全屏';$('fullBtn').setAttribute('aria-label',$('fullBtn').title);
-  display.resize();refresh=true;
-}
-function readKeys(){
-  const i=game.input;
-  i.s=Number(held.has('KeyD'))-Number(held.has('KeyA'));
-  i.f=Number(held.has('KeyW'))-Number(held.has('KeyS'));
-  i.walk=held.has('ShiftLeft')||held.has('ShiftRight');
-  i.duck=held.has('KeyC')||held.has('ControlLeft')||held.has('ControlRight');
+  display.resize();
 }
 const keys=new Set([...weaponKeys,'KeyV','KeyA','KeyW','KeyS','KeyD','ControlLeft','ControlRight','ShiftLeft','ShiftRight','KeyC','KeyR','KeyT','KeyY','KeyB','KeyK','KeyJ','KeyL','KeyH','ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Space','KeyP','Tab','Enter','Escape']);
 // Input event timestamps can precede delivery by several ms on busy frames.
@@ -250,14 +252,23 @@ function accountInput(fn){
     if(running)inputCost+=Math.max(0,performance.now()-t-(cpuCost-before));
   };
 }
+// In window mode the matching release can be delivered to another
+// window. Stop held actions as of the boundary event, not the last frame.
+function releasePointer(e){
+  if(e&&(game.input.shoot||game.tape.dragging))advanceInput(e);
+  game.input.shoot=false;
+  game.tape.drag(false);
+  dragging=false;
+}
 function keyDown(e){
   if(!ready||$('lockHelp').open)return;
   if(e.metaKey||e.altKey){
     // A browser shortcut may consume the matching key-up on macOS.
     if(live()&&!e.repeat&&(e.code==='MetaLeft'||e.code==='MetaRight')){
-      advanceInput(e);
+      advanceInput(e);releasePointer();
+      clutch=false;document.body.classList.remove('clutch');
       for(const k of ['KeyW','KeyA','KeyS','KeyD','KeyC'])held.delete(k);
-      readKeys();ui.tab(false);
+      readMovement(game.input,held);ui.tab(false);
     }
     return;
   }
@@ -280,15 +291,18 @@ function keyDown(e){
     return;
   }
   if(free&&k==='KeyG'){
-    e.preventDefault();clutch=true;document.body.classList.add('clutch');return;
+    e.preventDefault();if(clutch)return;
+    releasePointer(e);clutch=true;document.body.classList.add('clutch');return;
   }
   if(!keys.has(k))return;
   e.preventDefault();if(e.repeat)return;
   advanceInput(e);
   if(k==='Escape'||k==='KeyP'){pause();return}
+  if(game.tape.still)repaint();
   if(game.ended&&game.tape.key(game,k)){ui.tab(false);return}
   if(k==='KeyB'&&game.canRetry){
-    sound.stop();clearInput();game.rewind();budget=0;return;
+    // B, like Y, preserves physical movement but not the trigger or jump.
+    sound.stop();clearInput(true);game.rewind();readMovement(game.input,held);budget=0;return;
   }
   if(k==='KeyY'){startRound(true);return}
   if(game.ended&&(k==='ArrowUp'||k==='ArrowDown'||k==='KeyR')){
@@ -305,7 +319,7 @@ function keyDown(e){
   if(k==='Tab'){ui.tab(true);return}
   if(k==='KeyV'){game.scope();return}
   if(weaponKeys.includes(k)){game.weaponKey(k);return}
-  held.add(k);readKeys();
+  held.add(k);readMovement(game.input,held);
   if(k==='Space')game.input.jump=true;
   if(k==='KeyR')game.input.reload=true;
 }
@@ -316,14 +330,22 @@ function keyUp(e){
   if(keys.has(e.code))e.preventDefault();
   advanceInput(e);
   if(e.code==='Tab')ui.tab(false);
-  held.delete(e.code);readKeys();
+  held.delete(e.code);readMovement(game.input,held);
 }
 function press(e){
   if(!live()||!ready||!running)return;
   if(clutch||(e.target!==canvas&&!owned()))return;
   e.preventDefault();
+  if(game.tape.playing){
+    if(e.button===0){
+      // Grab the tape at the click, even between widely spaced draws.
+      advanceInput(e);
+      if(game.tape.playing)game.tape.drag(true);
+      repaint();
+    }
+    return;
+  }
   // Ctrl changes stance only. A secondary click can never own the trigger.
-  if(game.tape.playing){if(e.button===0)game.tape.drag(true);return}
   if(e.button===2){
     if(game.player.weapon==='awp'){
       advanceInput(e);game.scope();
@@ -346,12 +368,15 @@ function release(e){
   game.tape.drag(false);game.input.shoot=false;
 }
 function look(e,now){
-  if(running&&game.tape.playing){game.tape.scrub(e.movementX||0);return}
-  if(!running||game.ended||!live()||(free&&(dragging||clutch)))return;
+  if(!running||!live()||(free&&(dragging||clutch)))return;
+  if(game.tape.playing){game.tape.scrub(e.movementX||0);return}
+  if(game.ended)return;
   if(free&&firstMotion){firstMotion=false;return}
   const x=e.movementX||0,y=e.movementY||0;
   if(!x&&!y)return;
   advanceInput(e,true,now);
+  // Catch-up can end the round before this packet. Keep the final view.
+  if(game.ended)return;
   turnView(game.player,x,y,prefs,display);
   if(game.flick||game.practice===2||game.practice>=6)game.trackLook();
 }
@@ -360,13 +385,18 @@ function look(e,now){
 function rawMotion(e){
   if(hostLocked||pointerSource!=='raw'||!running||!owned()||e.pointerType!=='mouse'||game.ended)return;
   const samples=e.getCoalescedEvents?.();
-  if(samples?.length>1){
+  // Even a single coalesced sample can have an earlier timestamp
+  // than the envelope. Use the envelope only if no usable delta exists.
+  if(samples?.length){
     const now=performance.now();
+    let moved=false;
     for(const sample of samples){
       if(!sample.movementX&&!sample.movementY)continue;
-      rawPackets=true;look(sample,now);
+      moved=true;look(sample,now);
     }
-  }else if(e.movementX||e.movementY){
+    if(moved){rawPackets=true;return}
+  }
+  if(e.movementX||e.movementY){
     rawPackets=true;look(e);
   }
 }
@@ -375,27 +405,70 @@ function wheel(e){
   // A pinch can synthesize ctrl+wheel without a physical crouch key.
   if(e.ctrlKey&&(!owned()||!(held.has('ControlLeft')||held.has('ControlRight'))))return;
   e.preventDefault();advanceInput(e);
-  if(!game.freeze&&game.player.ground)game.input.jump=true;
+  if(!game.ended&&!game.freeze&&game.player.ground)game.input.jump=true;
 }
-function frame(time){
-  if(winHost&&!running)setTimeout(()=>requestAnimationFrame(frame),mode==='menu'?20:34);
+// An early, empty rAF in the uncapped Windows compositor can leave the
+// next request waiting an entire display refresh. Only capped matches use
+// a deadline here. Deliver it as a task so repeated timers don't nest.
+const winFrames=winHost?new MessageChannel():null;
+if(winFrames)winFrames.port1.onmessage=frame;
+function postFrame(){winFrames.port2.postMessage(0)}
+let framePending=false;
+function wakeDisplay(delay){
+  if(framePending||metalPlaying)return;
+  framePending=true;
+  if(winFrames&&delay>0)setTimeout(postFrame,Math.max(1,delay));
+  else if(winFrames&&delay===0)postFrame();
   else requestAnimationFrame(frame);
-  if(document.hidden||!ready||metalPlaying)return;
+}
+function repaint(){
+  refresh=true;
+  if(ready)wakeDisplay();
+}
+function frame(){
+  framePending=false;
+  if(metalPlaying||graphicsLost||document.hidden||!ready)return;
+  const still=running&&game.tape.still;
   const now=performance.now();
-  if(winHost&&running&&prefs.fpsCap>0){
-    const interval=1000/prefs.fpsCap;
-    if(!refresh&&now<nextPaint-.08)return;
-    nextPaint=refresh||now-nextPaint>=interval?now+interval:nextPaint+interval;
+  if(heldReplay){
+    // A long pause is outside both animation time and frame statistics.
+    prev=now;nextPaint=0;heldReplay=false;meter.reset();timing.reset();
+    see('inputTime',false);
   }
+  const desktop=winFrames&&running&&!still;
+  const tracked=desktop&&!display.syncFailed;
+  if(winFrames&&(!tracked||refresh)&&display.fences.length)display.clearFrames();
+  const interval=desktop&&prefs.fpsCap>0?1000/prefs.fpsCap:0;
+  const spacing=interval*.45;
+  if(interval){
+    // Preserve phase across small delays, but don't bunch two drawings
+    // together after a late frame. Input still advances on arrival.
+    const wait=Math.max(nextPaint-.08,lastPaint+spacing)-now;
+    if(!refresh&&wait>0){wakeDisplay(wait);return}
+  }
+  // Even a capped clock can outpace a slow GPU. Retire a fence only
+  // when the frame is due. A blocked frame never spends its deadline.
+  if(tracked&&display.frameBusy()){
+    // Keep a held trigger and movement running during backpressure.
+    // Leave one tick for a late input packet.
+    if(now-simTime>=2)advance(now-1);
+    wakeDisplay(1);return;
+  }
+  if(interval){
+    nextPaint=refresh||now-nextPaint>=interval?now+interval:nextPaint+interval;
+    wakeDisplay(Math.max(spacing,nextPaint-now));
+  }else if(tracked)wakeDisplay(0);
+  else if(running&&!still||mode==='menu'&&display.frameCount<5)wakeDisplay();
   const dt=clamp((now-prev)/1000,0,.1);prev=now;
-  if(free&&running&&freeHint&&now>freeHint){freeHint=0;see('fallback',false)}
+  if(free&&running&&freeHint&&(now>freeHint||still)){freeHint=0;see('fallback',false)}
   setViewport(game,display.aspect,prefs.viewMode);
   advance(now);
   // The light menu owns its preview. Let the WebGL pipeline warm up, then idle.
   const paint=running||refresh||mode==='menu'&&display.frameCount<6;
   if(paint){
     const drawStart=prefs.frameGraph&&running?performance.now():0;
-    display.render(game,mode,running?dt:Math.min((now-lastPaint)/1000,.1),now*.001,prefs);
+    display.render(game,mode,running?dt:Math.min((now-lastPaint)/1000,.1),now*.001,prefs,running?budget:0);
+    if(tracked&&!display.syncFailed)display.trackFrame();
     if(running)ui.render();
     if(drawStart){meter.cost(cpuCost,game.aiCost||0,performance.now()-drawStart,inputCost);inputCost=cpuCost=game.aiCost=0}
     if(prefs.inputMeter&&running&&sampleAt){
@@ -404,7 +477,7 @@ function frame(time){
       if(label!==$('inputTime').textContent)$('inputTime').textContent=label;
       see('inputTime',true);
     }
-    lastPaint=now;refresh=false;
+    lastPaint=now;refresh=false;heldReplay=running&&game.tape.still;
     if((prefs.fps||prefs.frameGraph)&&running){
       const status=meter.tick(now);
       if(prefs.frameGraph&&now>=meter.nextPlot){ui.plotFrames(meter);meter.nextPlot=now+75}
@@ -520,7 +593,12 @@ function input(){
         case 'fullscreen':hostFull=!!a;fullscreenChanged();break;
         case 'move':if(hostLocked)look({movementX:a,movementY:b});break;
         case 'scope':if(hostLocked){advance(performance.now());game.scope()}break;
-        case 'wheel':if(hostLocked&&prefs.wheelJump&&game.player.ground&&!game.freeze)game.input.jump=true;break;
+        case 'wheel':
+          if(hostLocked&&prefs.wheelJump){
+            advance(performance.now());
+            if(!game.ended&&!game.freeze&&game.player.ground)game.input.jump=true;
+          }
+          break;
         case 'mouse':if(hostLocked)(a?press:release)({button:0,target:canvas,preventDefault(){}});break;
         case 'key':if(hostLocked)(b?keyDown:keyUp)({code:a,preventDefault(){}});break;
       }
@@ -554,20 +632,32 @@ function input(){
     look(e);
   }),{passive:true});
   window.addEventListener('wheel',accountInput(wheel),{passive:false});
-  canvas.addEventListener('mouseleave',()=>{if(free){firstMotion=true;dragging=false;game.input.shoot=false}});
+  canvas.addEventListener('mouseleave',e=>{if(free){firstMotion=true;releasePointer(e)}});
   window.addEventListener('mousedown',accountInput(press));
   window.addEventListener('mouseup',accountInput(release));
+  window.addEventListener('pointercancel',accountInput(e=>{
+    if(running&&e.pointerType==='mouse')releasePointer(e);
+  }));
   window.addEventListener('keydown',accountInput(keyDown));
   window.addEventListener('keyup',accountInput(keyUp));
   window.addEventListener('contextmenu',e=>{if(live())e.preventDefault()});
-  window.addEventListener('resize',()=>{display.resize();refresh=true});
+  window.addEventListener('resize',()=>{display.resize()});
   window.addEventListener('blur',pause);
-  document.addEventListener('visibilitychange',()=>{if(document.hidden)pause();else refresh=true});
-  canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();pause();notice('图形设备连接中断，正在恢复')});
-  canvas.addEventListener('webglcontextrestored',()=>{display.resize();refresh=true;notice('图形设备已恢复')});
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)pause();else repaint()});
+  canvas.addEventListener('webglcontextlost',e=>{
+    e.preventDefault();graphicsLost=true;
+    // The hidden menu canvas is independent of an active native match.
+    if(metalPlaying||asking&&host&&window.akMetal)return;
+    if($('lockHelp').open)$('lockHelp').close();
+    pause();notice('图形设备连接中断，正在恢复');
+  });
+  canvas.addEventListener('webglcontextrestored',()=>{
+    graphicsLost=false;
+    if(!metalPlaying){repaint();notice('图形设备已恢复')}
+  });
 }
 async function setup(){
-  display=new Display(canvas);await display.prepare();
+  display=new Display(canvas);display.onResize=repaint;await display.prepare();
   ui=new UI(prefs,game,display,sound);ui.round();input();
   const now=performance.now();prev=now;
   // Warm both renders before exposing the start button.
@@ -578,9 +668,8 @@ async function setup(){
   if(__TEST__){
     window.D={game,display,ui,sound,prefs,menu,pause,requestControl,advance,startRound,held,owned,get mode(){return mode},
       get user(){return game.player},get t(){return display.frameCount},get running(){return running},get free(){return free},
-      freeze(){running=false;refresh=true},thaw(){running=true;simTime=performance.now()},paint(){refresh=true}};
+      freeze(){running=false;repaint()},thaw(){running=true;simTime=performance.now();repaint()},paint:repaint};
   }
-  requestAnimationFrame(frame);
 }
 setup().catch(e=>{
   console.error(e.stack||e);

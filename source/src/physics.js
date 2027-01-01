@@ -109,7 +109,7 @@ export function person(id,name,x,z,yaw,primary='ak',secondary='deagle'){
     weapon:primary,primary,previous:'knife',zoomTime:0,zoom:0,rescope:0,focus:0,
     secondary,holster:id===0?{[secondary]:{mag:guns[secondary].size,reserve:guns[secondary].spares,cool:0}}:null,draw:0,slash:0,strike:false,hand:1,
     mag:primaryGun.size,reserve:primaryGun.spares,reload:0,cool:0,idle:3,seq:0,phase:0,startX:0,startY:0,goalX:0,goalY:0,rx:0,ry:0,camX:0,camY:0,bloom:0,flash:0,bob:0,
-    stride:0,facing:0,lean:0,step:0,kick:0,hurt:0,dead:0,moveHeat:0,jumpWait:0,carry:0,airTurn:null,trigger:false};
+    stride:0,facing:0,lean:0,step:0,kick:0,hurt:0,headHit:false,dead:0,moveHeat:0,jumpWait:0,carry:0,airTurn:null,trigger:false};
 }
 export function clearScope(p){p.zoom=p.rescope=p.focus=p.zoomTime=0}
 export function equip(p,next){
@@ -146,15 +146,18 @@ export function updateGun(p,dt){
     const sidearm=p.holster[p.secondary];
     if(sidearm?.cool>0)sidearm.cool=Math.max(0,sidearm.cool-dt);
   }
-  p.draw=Math.max(0,p.draw-dt);
-  p.slash=Math.max(0,p.slash-dt);
-  p.cool=Math.max(0,p.cool-dt);
-  if(p.cool<1e-9)p.cool=0; // exact end of a 1455-tick bolt cycle
-  focusStep(p,dt);
+  // Shared by every actor at 1 kHz. Only tick active timers.
+  if(p.draw)p.draw=Math.max(0,p.draw-dt);
+  if(p.slash)p.slash=Math.max(0,p.slash-dt);
+  if(p.cool){
+    p.cool-=dt;
+    if(p.cool<1e-9)p.cool=0; // exact end of a 1455-tick bolt cycle
+  }
+  if(p.focus||p.zoomTime)focusStep(p,dt);
   if(p.rescope&&p.cool===0&&p.mag>0&&!p.reload){setScope(p,p.rescope);p.rescope=0}
   if(p.kick)p.kick*=dt===STEP?kickDecay:Math.exp(-dt*24);
-  updateHitFeedback(p,dt);
-  p.flash=Math.max(0,p.flash-dt);
+  if(p.hurt||p.tag)updateHitFeedback(p,dt);
+  if(p.flash)p.flash=Math.max(0,p.flash-dt);
   // Keep elapsed recovery as a fraction when the player changes stance.
   // The landing penalty keeps decaying even while the knife is out.
   if(p.land||p.impact){
@@ -165,7 +168,7 @@ export function updateGun(p,dt){
     p.impact*=Math.exp(-dt*Math.LN10/rec);
     if(p.impact<1e-7)p.impact=0;
   }
-  p.jumpWait=Math.max(0,p.jumpWait-dt);
+  if(p.jumpWait)p.jumpWait=Math.max(0,p.jumpWait-dt);
   if(p.reload>0){
     p.reload=Math.max(0,p.reload-dt);
     if(p.reload<1e-9){p.reload=0;p.mag=guns[p.weapon].size;p.reserve--}
@@ -179,11 +182,19 @@ export function updateGun(p,dt){
   if(p.seq&&p.idle<=.122){
     // The view and bore move during the interval BETWEEN shots. Don't
     // jump straight to the following bullet while displaying the last one.
-    const t=Math.min(1,p.idle/.096),f=t*(1.35-.35*t);
+    const t=Math.min(1,p.idle/.096),f=t*(2-t);
     p.rx=lerp(p.startX,p.goalX,f);p.ry=lerp(p.startY,p.goalY,f);
   }else if(p.seq){
     const decay=Math.exp(-dt*4.55/rec);
-    p.rx*=decay;p.ry*=decay;p.phase*=decay;
+    // Fade the last part to zero instead of a one-tick snap. The
+    // pattern index still recovers on the original cadence.
+    const left=rec-p.idle,tail=Math.min(.09,rec*.25);
+    let gain=decay;
+    if(left>0&&left<tail){
+      const u=left/tail,v=Math.min(1,(left+dt)/tail);
+      gain*=u*u*(3-2*u)/(v*v*(3-2*v));
+    }
+    p.rx*=gain;p.ry*=gain;p.phase*=decay;
     if(p.idle>=rec){p.seq=0;p.phase=0;p.rx=0;p.ry=0}
   }
   // Mouse motion is applied immediately and independently of the kick.
@@ -224,7 +235,11 @@ export function accelerate(p,dx,dz,walking,dt){
     // the surplus instead of deleting it on the first frame on the ground.
     p.carry=p.carry&&after>cap?Math.min(p.carry,after):0;
     if(len){
-      const inc=Math.min(5.5*limit*dt,Math.max(0,top-(p.vx*dx+p.vz*dz)));
+      // Ground traction is independent of the running speed cap. Keep
+      // braking, creeping, scoped movement and bot timings as before.
+      const along=p.vx*dx+p.vz*dz;
+      const drive=p.id===0&&!walking&&!p.zoom&&along>=0?lerp(KNIFE_SPEED,limit,p.duck):limit;
+      const inc=Math.min(5.5*drive*dt,Math.max(0,top-along));
       p.vx+=dx*inc;p.vz+=dz*inc;
     }
     const end=speed(p);
@@ -267,41 +282,89 @@ const nearby=Array.from({length:cols*(2*cz+1)},(_,cell)=>{
     return Math.abs(b.x-x)<=b.extX+R+.500001&&Math.abs(b.z-z)<=b.extZ+R+.500001;
   });
 });
-// The room hulls are static. At a two-wall contact, pushing into the corner
-// repeatedly can present the exact same input at 1000 Hz. Keep only one
-// expensive solution. Never match approximately or skip actor separation.
-let lastCorner=null;
+// Pushing into a narrow opening often cycles through several slightly
+// different contact states. Index only expensive solutions to the static
+// world by X, then check every remaining input before using one.
+const tightCorners=new Map();
 function divider(p){
   if(p.half*p.x<R){
     p.x=p.half*R;
     if(p.half*p.vx<0)p.vx=0;
   }
 }
+// Against the centre divider a sloping face can push the player back into
+// the divider on every pass. Identify isolated contacts once, using only
+// the static geometry. Keep the full solver near vertices and other boxes.
+const strips=[],band=.04;
+for(const b of hulls)for(const e of b.edges||[]){
+  if(Math.abs(e.nx)<.9||Math.abs(e.nz)<.1)continue;
+  const x=-Math.sign(e.nx)*R,z=(e.k+R-e.nx*x)/e.nz;
+  if(hulls.some(a=>a!==b&&Math.abs(x-a.x)<a.extX+R+2*band&&Math.abs(z-a.z)<a.extZ+R+2*band))continue;
+  // Both endpoints project strictly inside the face. The perpendicular
+  // projection is linear, so this holds throughout the strip.
+  const f=((x-e.x)*e.dx+(z-e.z)*e.dz)*e.inv;
+  const margin=Math.abs(e.dz)*e.inv*band+1e-5;
+  if(f>margin&&f<1-margin)strips.push({x,z,h:b.h,edge:e});
+}
+// Project only the known edge. The divider returns x to its starting
+// value after each push while z approaches the contact monotonically.
+// Keep the operation order of polygonContact, including the final pass
+// below 1e-9, so velocity and position remain bit-for-bit reproducible.
+function slideDivider(p,face){
+  const e=face.edge,x=p.x,u=x-e.x,ux=u*e.dx,side=u*e.nx;
+  let z=p.z,vx=p.vx,vz=p.vz;
+  for(let pass=1;pass<64;pass++){
+    const v=z-e.z;
+    if(side+v*e.nz>=R)break;
+    const f=(ux+e.dz*v)*e.inv;
+    const dx=u-f*e.dx,dz=v-f*e.dz,q=dx*dx+dz*dz;
+    if(q>=R*R)break;
+    const d=Math.sqrt(q),nx=dx/d,nz=dz/d,push=R-d;
+    const dot=Math.min(0,vx*nx+vz*nz);
+    vx-=dot*nx;vz-=dot*nz;
+    if(p.half*(x+nx*push)<R&&p.half*vx<0)vx=0;
+    const prev=z;
+    z+=nz*push;
+    if(Math.abs(z-prev)<1e-9)break;
+  }
+  p.z=z;p.vx=vx;p.vz=vz;
+}
+export const rangeX=x=>clamp(x,-2.5,2.5),rangeZ=z=>clamp(z,10.8,13.6);
 export function constrain(p){
   if(p.range){
-    const x=clamp(p.x,-2.5,2.5),z=clamp(p.z,10.8,13.6);
+    const x=rangeX(p.x),z=rangeZ(p.z);
     if(x!==p.x){p.x=x;p.vx=0}
     if(z!==p.z){p.z=z;p.vz=0}
     return;
   }
   if(p.half)divider(p);
-  const px=p.x,pz=p.z,py=p.y,vx=p.vx,vz=p.vz,q=lastCorner;
-  if(q&&q.half===p.half&&q.px===px&&q.pz===pz&&q.py===py&&q.vx===vx&&q.vz===vz){
-    p.x=q.x;p.z=q.z;p.vx=q.outX;p.vz=q.outZ;return;
-  }
+  const px=p.x,pz=p.z,py=p.y,vx=p.vx,vz=p.vz;
   if(Math.abs(p.x)>X-R){p.x=Math.sign(p.x)*(X-R);if(p.vx*p.x>0)p.vx=0}
   if(Math.abs(p.z)>Z-R){p.z=Math.sign(p.z)*(Z-R);if(p.vz*p.z>0)p.vz=0}
   // Solve the two contacts at a narrow throat together. Cancel pressure
   // into the corner, without letting the order of the walls choose a side.
   if(!resolveNearby(p))return;
+  // Check before iterating. Open ground never visits the cache.
+  if(tightCorners.size){
+    const q=tightCorners.get(px);
+    if(q&&q.half===p.half&&q.pz===pz&&q.py===py&&Object.is(q.vx,vx)&&Object.is(q.vz,vz)){
+      p.x=q.x;p.z=q.z;p.vx=q.outX;p.vz=q.outZ;return;
+    }
+  }
   // A push from the second cheek can make the previously tested first
   // cheek a new contact. Do one check even after a single initial hit.
   for(let pass=0;pass<64;pass++){
     const x=p.x,z=p.z;
+    if(pass===1&&p.half&&x===p.half*R){
+      for(const face of strips)if(face.x===x&&Math.abs(z-face.z)<band&&p.y<face.h-.0001)return slideDivider(p,face);
+    }
     resolveNearby(p);
     if(p.half)divider(p);
     if(Math.abs(p.x-x)+Math.abs(p.z-z)<1e-9){
-      if(pass>8)lastCorner={half:p.half,px,pz,py,vx,vz,x:p.x,z:p.z,outX:p.vx,outZ:p.vz};
+      if(pass>8){
+        if(tightCorners.size>=96)tightCorners.delete(tightCorners.keys().next().value);
+        tightCorners.set(px,{half:p.half,pz,py,vx,vz,x:p.x,z:p.z,outX:p.vx,outZ:p.vz});
+      }
       break;
     }
   }
@@ -320,6 +383,11 @@ function resolveNearby(p){
   return angled;
 }
 const strideBlend=1-Math.exp(-STEP*20),facingBlend=1-Math.exp(-STEP*13),leanBlend=1-Math.exp(-STEP*15);
+function settlePose(p,stride,facing,lean,dt){
+  p.stride+=(stride-p.stride)*(dt===STEP?strideBlend:1-Math.exp(-dt*20));
+  p.facing+=(facing-p.facing)*(dt===STEP?facingBlend:1-Math.exp(-dt*13));
+  p.lean+=(lean-p.lean)*(dt===STEP?leanBlend:1-Math.exp(-dt*15));
+}
 export function move(p,dx,dz,walk,duck,jump,dt,emit){
   p.walk=walk;
   p.duck=clamp(p.duck+(duck?1:-1)*dt*6.3,0,1);
@@ -332,37 +400,40 @@ export function move(p,dx,dz,walk,duck,jump,dt,emit){
       base:0,peak:0,previous:0};
     emit?.('jump',p);
   }
-  // At rest the floor is stationary. Still resolve contacts and a
-  // crouch transition, and keep the motion tail alive after a landing.
-  if(!dx&&!dz&&p.ground&&p.y===0&&!p.vx&&!p.vy&&!p.vz&&!p.carry&&!p.airTurn&&
-     !p.stride&&!p.facing&&!p.lean){
+  // Crouch and contact resolution still run at rest.
+  if(!dx&&!dz&&p.ground&&p.y===0&&!p.vx&&!p.vy&&!p.vz&&!p.carry&&!p.airTurn){
     constrain(p);
+    // Keep the pose settling even after velocity has reached zero.
+    if(p.stride||p.facing||p.lean)settlePose(p,0,0,0,dt);
     p.moveHeat=Math.max(0,p.moveHeat-dt);
     return;
   }
   accelerate(p,dx,dz,walk,dt);
   p.x+=p.vx*U*dt;p.z+=p.vz*U*dt;
-  const prevY=p.y;
-  p.y+=(p.vy-400*dt)*dt*U;
-  p.vy-=800*dt;
-  let floor=0;
-  if(prevY>=lowestTop)for(const b of hulls){
-    if(prevY>=b.h-.00001&&circleBox(p.x,p.z,R-.001,b))floor=Math.max(floor,b.h);
-  }
   const wasAir=!p.ground;
-  if(p.y<=floor){
-    if(!p.ground&&p.vy<-80){
-      p.land=.185;
-      if(p.weapon!=='knife'){
-        const gun=guns[p.weapon];
-        p.impact=Math.min(1,p.impact-p.vy*(p.zoom?.0001:gun.land));
-        p.land=lerp(gun.recover,gun.lowRecover,p.duck);
-      }
-      p.landDuration=p.land;
-      emit?.('land',p);
+  // Horizontal movement on the warehouse floor cannot change elevation.
+  if(wasAir||p.y!==0||p.vy!==0){
+    const prevY=p.y;
+    p.y+=(p.vy-400*dt)*dt*U;
+    p.vy-=800*dt;
+    let floor=0;
+    if(prevY>=lowestTop)for(const b of hulls){
+      if(prevY>=b.h-.00001&&circleBox(p.x,p.z,R-.001,b))floor=Math.max(floor,b.h);
     }
-    p.y=floor;p.vy=0;p.ground=true;
-  }else p.ground=false;
+    if(p.y<=floor){
+      if(!p.ground&&p.vy<-80){
+        p.land=.185;
+        if(p.weapon!=='knife'){
+          const gun=guns[p.weapon];
+          p.impact=Math.min(1,p.impact-p.vy*(p.zoom?.0001:gun.land));
+          p.land=lerp(gun.recover,gun.lowRecover,p.duck);
+        }
+        p.landDuration=p.land;
+        emit?.('land',p);
+      }
+      p.y=floor;p.vy=0;p.ground=true;
+    }else p.ground=false;
+  }
   constrain(p);
   const v=speed(p);
   if(wasAir&&p.ground)p.carry=v>topSpeed(p)?v:0;
@@ -388,10 +459,8 @@ export function move(p,dx,dz,walk,duck,jump,dt,emit){
   }else if(a&&(a.hold-=dt)<=0)p.airTurn=null;
   const rate=clamp(v/MAX,0,1);
   p.bob+=v*U*dt*3.47;
-  p.stride+=(rate-p.stride)*(dt===STEP?strideBlend:1-Math.exp(-dt*20));
   const c=Math.cos(p.yaw),s=Math.sin(p.yaw);
-  p.facing+=(clamp((s*p.vx-c*p.vz)/MAX,-1,1)-p.facing)*(dt===STEP?facingBlend:1-Math.exp(-dt*13));
-  p.lean+=(clamp((c*p.vx+s*p.vz)/MAX,-1,1)-p.lean)*(dt===STEP?leanBlend:1-Math.exp(-dt*15));
+  settlePose(p,rate,clamp((s*p.vx-c*p.vz)/MAX,-1,1),clamp((c*p.vx+s*p.vz)/MAX,-1,1),dt);
   if(p.ground&&v>119&&p.duck<.1&&!walk){
     p.step+=v*U*dt;if(p.step>=1.68){p.step-=1.68;emit?.('step',p)}
   }
@@ -438,7 +507,9 @@ export function spread(p){
   const base=lerp(gun.stand,gun.crouch,p.duck);
   const floor=p.zoom?lerp(lerp(.002,.0015,p.duck),base,clamp(p.focus/FOCUS,0,1)):base;
   // The running/walking and vertical-velocity curves are approximations.
-  const motion=gun.move*(p.walk?run:Math.sqrt(Math.sqrt(run)));
+  // Velocity alone determines the movement penalty. The slope is zero
+  // at both endpoints, including the instant the stop threshold is crossed.
+  const motion=gun.move*run*run*(3-2*run);
   const jump=p.ground?0:gun.jump+lerp(gun.apex||0,gun.takeoff,Math.min(1,Math.sqrt(Math.abs(p.vy)/JUMP_IMPULSE)));
   return Math.min(1,floor+motion+jump+p.impact+p.bloom)+gun.spread;
 }
@@ -506,31 +577,37 @@ export function damage(zone,d,playerShot=true,weapon='ak'){
   return d>=w.range*U?0:armoredHit(w,downrange(w,w.base,d),zone);
 }
 // The renderer and ray tests share this articulated pose, including crouch, strafe and jump.
-export function pose(p){
-  const d=p.duck,st=p.stride,w=Math.sin(p.bob),up=Math.cos(2*p.bob)*.019*st,offset=up-d*.46;
-  const tilt=p.lean*.049;
-  const head=[tilt+.029, EYE+.014+offset,-.093-d*.089];
-  const chest=[tilt*.6,1.279+offset,-.015-d*.06];
-  const hip=[0,.904+offset*.79,.019+d*.102];
-  const legs=[],arms=[];
-  for(const s of [-1,1]){
-    const thigh=[.104*s,hip[1],hip[2]];
-    const ankle=[s*.158+w*p.lean*.201*s,.102+(p.ground?Math.max(0,Math.cos(p.bob)*s)*st*.174:.132+s*.092),s*.123-w*p.facing*.288*s-d*.03];
-    const knee=[(thigh[0]+ankle[0])*.5+.029*s,(ankle[1]+thigh[1])*.49,(ankle[2]+thigh[2])*.5-.087-.20*d-(ankle[1]-.1)*.64];
-    legs.push([thigh,knee,ankle]);
-    const shoulder=[s*.195+tilt*.63,1.373+offset,chest[2]+.059*s];
-    const elbow=[s*(s===1?.317:.235)+tilt,1.15+offset+(s===1?0:.031),chest[2]-(s===1?.13:.259)];
-    const hand=[(s===1?.105:.012)+tilt,1.385+offset+(s===1?0:.039)+p.pitch*(s===1?.21:.43),chest[2]-(s===1?.28:.54)+p.kick*.026];
-    if(p.weapon==='usp'){
-      hand[0]=tilt+(s===1?.087:.039);hand[1]=1.404+offset+p.pitch*.395;
-      hand[2]=chest[2]-(s===1?.401:.441)+p.kick*.026;
-    }
-    arms.push([shoulder,elbow,hand]);
-  }
-  const gun=[tilt+.082,1.475+offset+.29*p.pitch,chest[2]-.296+p.kick*.032];
-  if(p.weapon==='usp'){gun[0]=tilt+.076;gun[1]+=p.pitch*.11;gun[2]-=.115}
-  return {head,chest,hip,legs,arms,gun};
+export function poseBuffer(){
+  const point=()=>[0,0,0],limb=()=>[point(),point(),point()];
+  return {head:point(),chest:point(),hip:point(),legs:[limb(),limb()],arms:[limb(),limb()],gun:point()};
 }
+function joint(out,x,y,z){
+  out[0]=x;out[1]=y;out[2]=z;
+  return out;
+}
+// A caller that retains the result gets its own set. Hot, synchronous paths
+// supply their own storage so rendering can never mutate a hit test or replay.
+export function pose(p,out=poseBuffer()){
+  const d=p.duck,st=p.stride,w=Math.sin(p.bob),cos=Math.cos(p.bob);
+  const offset=Math.cos(2*p.bob)*.019*st-d*.46,tilt=p.lean*.049;
+  joint(out.head,tilt+.029,EYE+.014+offset,-.093-d*.089);
+  const chest=joint(out.chest,tilt*.6,1.279+offset,-.015-d*.06);
+  const hip=joint(out.hip,0,.904+offset*.79,.019+d*.102);
+  for(let i=0;i<2;i++){
+    const s=2*i-1,leg=out.legs[i],arm=out.arms[i];
+    const thigh=joint(leg[0],.104*s,hip[1],hip[2]);
+    const ankle=joint(leg[2],s*.158+w*p.lean*.201*s,.102+(p.ground?Math.max(0,cos*s)*st*.174:.132+s*.092),s*.123-w*p.facing*.288*s-d*.03);
+    joint(leg[1],(thigh[0]+ankle[0])*.5+.029*s,(ankle[1]+thigh[1])*.49,(ankle[2]+thigh[2])*.5-.087-.20*d-(ankle[1]-.1)*.64);
+    joint(arm[0],s*.195+tilt*.63,1.373+offset,chest[2]+.059*s);
+    joint(arm[1],s*(i?.317:.235)+tilt,1.15+offset+(i?0:.031),chest[2]-(i?.13:.259));
+    if(p.weapon==='usp')joint(arm[2],tilt+(i?.087:.039),1.404+offset+p.pitch*.395,chest[2]-(i?.401:.441)+p.kick*.026);
+    else joint(arm[2],(i?.105:.012)+tilt,1.385+offset+(i?0:.039)+p.pitch*(i?.21:.43),chest[2]-(i?.28:.54)+p.kick*.026);
+  }
+  const gun=joint(out.gun,tilt+.082,1.475+offset+.29*p.pitch,chest[2]-.296+p.kick*.032);
+  if(p.weapon==='usp'){gun[0]=tilt+.076;gun[1]+=p.pitch*.11;gun[2]-=.115}
+  return out;
+}
+const hitPose=poseBuffer();
 function sphere(ox,oy,oz,dx,dy,dz,x,y,z,r){
   const a=ox-x,b=oy-y,c=oz-z;
   const dot=a*dx+b*dy+c*dz,disc=dot*dot-a*a-b*b-c*c+r*r;
@@ -563,7 +640,7 @@ export function hitBody(ray,p,maxT=Infinity,minT=0,measure=false){
   if(Math.abs(dx*zz-dz*xx)>.82||xx*xx+zz*zz>(maxT+1)*(maxT+1))return null;
   const s=Math.sin(p.yaw),c=Math.cos(p.yaw);
   const args=[c*xx+s*zz,ray.y-p.y,c*zz-s*xx,c*dx+s*dz,dy,c*dz-s*dx];
-  const {head,chest,hip,legs,arms}=pose(p);
+  const {head,chest,hip,legs,arms}=pose(p,hitPose);
   let zone='',t=maxT;
   // For a penetrating round intersect each struck shape in reverse too.
   // The second origin is beyond the entire pose even for a vertical shot.
