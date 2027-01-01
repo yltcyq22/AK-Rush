@@ -14,6 +14,8 @@ final class Runner {
     private var due=false,uncapped=false
     private var delayed=false
     private var earliest=0.0,minSpacing=0.0
+    private var burstTimer:DispatchSourceTimer?
+    private var burstAt=0.0
     private var inputQueued=false,nextMotionWake=0.0
     private var fallback:MTLTexture?
     private var timer:DispatchSourceTimer?
@@ -50,10 +52,38 @@ final class Runner {
             }else{
                 renderer.core.flushMotion()
                 renderer.core.input(event.kind,event.x,event.y,event.stamp)
+                if event.kind=="click" && !offline {scheduleBurst()}
             }
         }
         renderer.core.flushMotion()
         batch.removeAll(keepingCapacity:true)
+    }
+    // One deadline per possible AK shot. This clock only advances the
+    // same simulation as the render path, never synthesizes a trigger.
+    private func scheduleBurst(){
+        let target=renderer.core.burstDeadline()
+        guard target>0 && target.isFinite else{
+            burstAt=0;burstTimer?.schedule(deadline:.distantFuture);return
+        }
+        if burstTimer==nil {
+            let clock=DispatchSource.makeTimerSource(flags:.strict,queue:work),stamp=seq
+            clock.setEventHandler{[weak self] in self?.checkBurst(stamp)}
+            burstTimer=clock;clock.resume()
+        }
+        burstAt=target
+        let wait=max(0,target-CACurrentMediaTime()+0.00045)
+        burstTimer?.schedule(deadline:.now()+wait,leeway:.microseconds(25))
+    }
+    private func checkBurst(_ stamp:Int){
+        guard live,stamp==seq,burstAt>0 else{return}
+        autoreleasepool {
+            let target=burstAt
+            drain()
+            // A button release can arrive during drain. Process it before
+            // checking cooldown and never advance beyond real input time.
+            renderer.core.catchUp(to:min(target,CACurrentMediaTime()),audio:useAudio)
+            if burstAt==target {scheduleBurst()}
+        }
     }
     var onSummary:((String)->Void)?{
         didSet {renderer.core.onSummary=onSummary}
@@ -159,6 +189,7 @@ final class Runner {
             reset.withUnsafeBufferPointer{rushPush($0.baseAddress)}
             useAudio=false
         }
+        burstTimer?.cancel();burstTimer=nil;burstAt=0
         seq+=1;live=false;timer?.cancel();timer=nil
         fallback=nil;ready=nil;due=false;delayed=false;earliest=0
     }

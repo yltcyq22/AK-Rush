@@ -2,7 +2,7 @@ import {drillCount,sizes,survivalName,practiceName,practiceInfo,practiceBrief} f
 import {MAX_TARGETS,placementCount,placementGoal,placementLine,placementResult,progress} from './placement.js';
 import {autoAdvance,keepReview,seriesLabel,seriesPrefs,seriesMode,runName,runHelp,runKey,allowsEndless} from './series.js';
 import {ballOptions,ballIndex,ballStance,showBallMotion,ballValues,ballPoints,pace,ballTip,saveBallScore,sizeNames} from './balls.js';
-import {plotRoute,routeGuide,paintGate} from './course.js';
+import {plotTrail,trailKey,plotMarkers,routeGuide,paintGate} from './course.js';
 import {planLabel} from './plan.js';
 import {replayKeys,paintCoach,coachTip} from './replay.js';
 import {initFront} from './front.js';
@@ -663,11 +663,22 @@ export class UI{
       this.routeTime=g.clock;this.routeYaw=p.yaw;this.routeEnd=g.ended;
       put('routeLabel',g.drill.single?'本侧重练':'清点  '+g.drill.rounds.length+' / '+g.drill.total);
       put('routeGuide',routeGuide(g));
-      const ctx=el.coursePlot.getContext('2d');
-      ctx.setTransform(2,0,0,2,0,0);ctx.clearRect(0,0,152,184);ctx.lineCap='round';
-      plotRoute(g,(x,y,u,v,w,c)=>{
-        ctx.strokeStyle='#'+c.toString(16);ctx.lineWidth=w;ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(u,v);ctx.stroke();
-      },(x,y,r,c)=>{ctx.fillStyle='#'+c.toString(16);ctx.beginPath();ctx.arc(x,y,r,0,2*Math.PI);ctx.fill()});
+      const cv=el.coursePlot,ctx=cv.getContext('2d'),d=g.drill;
+      const base=this.trailCanvas??=document.createElement('canvas'),key=trailKey(d);
+      const stroke=c=>(x,y,u,v,w,col)=>{
+        c.strokeStyle='#'+col.toString(16);c.lineWidth=w;c.beginPath();c.moveTo(x,y);c.lineTo(u,v);c.stroke();
+      };
+      if(this.lastTrail!==key||this.lastTurn!==d.turn||base.width!==cv.width||base.height!==cv.height){
+        if(base.width!==cv.width)base.width=cv.width;
+        if(base.height!==cv.height)base.height=cv.height;
+        const bg=base.getContext('2d');
+        bg.setTransform(2,0,0,2,0,0);bg.clearRect(0,0,152,184);bg.lineCap='round';
+        plotTrail(d,stroke(bg));
+        this.lastTrail=key;this.lastTurn=d.turn;
+      }
+      ctx.resetTransform();ctx.clearRect(0,0,cv.width,cv.height);ctx.drawImage(base,0,0);
+      ctx.setTransform(2,0,0,2,0,0);ctx.lineCap='round';
+      plotMarkers(g,stroke(ctx),(x,y,r,c)=>{ctx.fillStyle='#'+c.toString(16);ctx.beginPath();ctx.arc(x,y,r,0,2*Math.PI);ctx.fill()});
     }
     this.flashFrame(g,s);
     if(this.openTab&&Math.floor(now*10)!==this.statAt){this.statAt=Math.floor(now*10);this.updateStats()}

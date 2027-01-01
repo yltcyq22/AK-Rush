@@ -9,7 +9,7 @@ import {placementCount,placementGoal,placementDown,panelHit,resizePlacement} fro
 import {seriesMode} from './series.js';
 import {ballIndex,ballOptions,startBalls,shootBall,stepBalls} from './balls.js';
 import {nextBlock} from './plan.js';
-import {randomStream,angle,wrap,dist,hypot,clamp,canSee,isFree,pathFree,entries,searchSpots,findPath,spawn,starts,opponents,MAX,R,FIRST_EDGE,FIRST_FACE,OUTER} from './arena.js';
+import {randomStream,angle,wrap,dist,hypot,clamp,canSee,movingSight,isFree,pathFree,entries,searchSpots,findPath,spawn,starts,opponents,MAX,R,FIRST_EDGE,FIRST_FACE,OUTER} from './arena.js';
 import {beginBrake,initRound,sideStep,resolveStop,scoreBrake,intended,trackFlick,flickShot} from './analysis.js';
 import {guardSight,strafeGuard,courseCheckpoint,courseFire,guardDown,courseDamage,reviewCourseDeath} from './course.js';
 import {ReplayTape} from './replay.js';
@@ -30,6 +30,7 @@ export function readMovement(i,held){
   i.walk=held.has('ShiftLeft')||held.has('ShiftRight');
   i.duck=held.has('KeyC')||held.has('ControlLeft')||held.has('ControlRight');
 }
+export const AUTO_RELOAD_IDLE=.15;
 export const weaponKeys=['Digit1','Digit2','Digit3','KeyQ'];
 function practiceCount(mode,options){
   switch(mode){
@@ -582,7 +583,7 @@ export class Match {
     // that cone before the AWP cycles, even between simulation ticks.
     if(isUser&&(!this.practice||this.practice===2||this.practice>=6))for(const b of this.bots){
       if(this.practice>=6)sampleVision(this,b);
-      if(!b.hidden&&b.hp>0&&(b.fixed?guardSight(p,b):canSee(p,eye(p),b,eye(b))))this.observe(b);
+      if(!b.hidden&&b.hp>0&&(b.fixed?guardSight(p,b):movingSight(p,eye(p),b,eye(b),b)))this.observe(b);
     }
     if(isUser&&this.flick)trackFlick(this,this.clock,true);
     const range=isUser&&this.practice===5;
@@ -841,7 +842,7 @@ export class Match {
       if(p.strike&&p.slash<=SLASH-.118)this.knifeContact();
       if(i.shoot||i.tap)this.swing();
     }else if(!p.draw){
-      if((i.reload||p.mag===0&&p.idle>.15)&&reload(p)){
+      if((i.reload||p.mag===0&&p.idle>AUTO_RELOAD_IDLE)&&reload(p)){
         if(this.flick)this.flick.scope=this.flick.entered=null;
         this.emit('reload',p);
       }
@@ -907,7 +908,7 @@ export class Match {
     const hold=this.behavior===2||this.practice===2||this.practice>=6,push=this.behavior===1;
     if(this.duel?.phase==='peek'){
       const duel=this.duel;
-      if(duel.visibleAt!=null&&canSee(b,eye(b),p,eye(p)))this.observe(b);
+      if(duel.visibleAt!=null&&movingSight(b,eye(b),p,eye(p)))this.observe(b);
       const wp=duel.path[0];
       const len=dist(b,wp);
       if(len<.22||t-duel.pop>1.78||
@@ -922,7 +923,7 @@ export class Match {
     }
     // A waiting enemy may already be in the player's view. The player's
     // reaction clock is independent of the AI's wake-up delay.
-    if((a.lane!==null||t<a.wake||t<a.trade?.at)&&canSee(p,eye(p),b,eye(b)))this.observe(b);
+    if((a.lane!==null||t<a.wake||t<a.trade?.at)&&movingSight(p,eye(p),b,eye(b),b))this.observe(b);
     if(a.lane!==null&&!hold){
       // The two far corner guards are independent. Only the second pair
       // waits for the player's first exposure to its lane. The opposite
@@ -939,7 +940,7 @@ export class Match {
     const d=dist(p,b), dt=STEP;
     // Floor-level obstacles are solid from the ground up, so a blocked
     // eye ray also blocks the lower chest. Keep both probes at elevation.
-    const inSight=p===this.ally||(b.fixed?guardSight(p,b):canSee(b,eye(b),p,eye(p)))||
+    const inSight=p===this.ally||(b.fixed?guardSight(p,b):movingSight(b,eye(b),p,eye(p)))||
       ((p.y>0||b.y>0)&&canSee(b,eye(b),p,eye(p)-.31));
     if(inSight&&p===this.player)this.observe(b);
     const quiet=this.quietShot;
@@ -1056,11 +1057,11 @@ export class Match {
         // A long diagonal across a box can hide an already spotted player
         // before the bot brakes. Hold the angle instead of looping around it.
         const check=a.probe??={};check.x=b.x+dx*.47;check.z=b.z+dz*.47;
-        if(!canSee(check,eye(b),p,eye(p)))[dx,dz]=brake(b);
-        duck=a.duck&&a.style==='duck'&&t>=a.lowerAt&&canSee(b,b.y+1.15,p,eye(p));
+        if(!movingSight(check,eye(b),p,eye(p)))[dx,dz]=brake(b);
+        duck=a.duck&&a.style==='duck'&&t>=a.lowerAt&&movingSight(b,b.y+1.15,p,eye(p));
       }else{
         [dx,dz]=brake(b);
-        duck=a.duck&&canSee(b,b.y+1.15,p,eye(p));
+        duck=a.duck&&movingSight(b,b.y+1.15,p,eye(p));
       }
      }else if(hold){if(this.practice===12&&noiseAge<.26)b.yaw+=clamp(wrap(angle(b,p)-b.yaw),-.00696,.00696);
       a.contact=false;a.shots=0;
@@ -1126,7 +1127,7 @@ export class Match {
     b.pace=advancing&&!push?(a.trade?.84:d<9?.48:.68):1;
     if(b.strafe)strafeGuard(this,b,true);
     else move(b,dx,dz,false,duck,false,dt,this.movementEvent);
-    if(visible&&t>=a.ready&&b.cool<=0&&steady(b)&&!b.reload&&Math.abs(da)<.047&&canSee(b,eye(b),p,eye(p))){
+    if(visible&&t>=a.ready&&b.cool<=0&&steady(b)&&!b.reload&&Math.abs(da)<.047&&movingSight(b,eye(b),p,eye(p))){
       if(!a.shots)a.shots=1+Math.floor(rng()*k.burst);
       this.shoot(b,oldCool>0?dt-oldCool:0);a.shots--;
       if(a.shots<=0){

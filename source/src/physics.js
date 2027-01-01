@@ -279,10 +279,10 @@ const nearby=Array.from({length:cols*(2*cz+1)},(_,cell)=>{
     return Math.abs(b.x-x)<=b.extX+R+.500001&&Math.abs(b.z-z)<=b.extZ+R+.500001;
   });
 });
-// The room hulls are static. At a two-wall contact, pushing into the corner
-// repeatedly can present the exact same input at 1000 Hz. Keep only one
-// expensive solution. Never match approximately or skip actor separation.
-let lastCorner=null;
+// Pushing into a narrow opening often cycles through several slightly
+// different contact states. Index only expensive solutions to the static
+// world by X, then check every remaining input before using one.
+const tightCorners=new Map();
 function divider(p){
   if(p.half*p.x<R){
     p.x=p.half*R;
@@ -298,10 +298,7 @@ export function constrain(p){
     return;
   }
   if(p.half)divider(p);
-  const px=p.x,pz=p.z,py=p.y,vx=p.vx,vz=p.vz,q=lastCorner;
-  if(q&&q.half===p.half&&q.px===px&&q.pz===pz&&q.py===py&&q.vx===vx&&q.vz===vz){
-    p.x=q.x;p.z=q.z;p.vx=q.outX;p.vz=q.outZ;return;
-  }
+  const px=p.x,pz=p.z,py=p.y,vx=p.vx,vz=p.vz;
   if(Math.abs(p.x)>X-R){p.x=Math.sign(p.x)*(X-R);if(p.vx*p.x>0)p.vx=0}
   if(Math.abs(p.z)>Z-R){p.z=Math.sign(p.z)*(Z-R);if(p.vz*p.z>0)p.vz=0}
   // Solve the two contacts at a narrow throat together. Cancel pressure
@@ -314,8 +311,18 @@ export function constrain(p){
     resolveNearby(p);
     if(p.half)divider(p);
     if(Math.abs(p.x-x)+Math.abs(p.z-z)<1e-9){
-      if(pass>8)lastCorner={half:p.half,px,pz,py,vx,vz,x:p.x,z:p.z,outX:p.vx,outZ:p.vz};
+      if(pass>8){
+        if(tightCorners.size>=96)tightCorners.delete(tightCorners.keys().next().value);
+        tightCorners.set(px,{half:p.half,pz,py,vx,vz,x:p.x,z:p.z,outX:p.vx,outZ:p.vz});
+      }
       break;
+    }
+    // Open ground and ordinary wall slides never need a lookup.
+    if(pass===0){
+      const q=tightCorners.get(px);
+      if(q&&q.half===p.half&&q.pz===pz&&q.py===py&&Object.is(q.vx,vx)&&Object.is(q.vz,vz)){
+        p.x=q.x;p.z=q.z;p.vx=q.outX;p.vz=q.outZ;return;
+      }
     }
   }
 }

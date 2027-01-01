@@ -6,7 +6,7 @@ import {beginPlan,planOptions} from './plan.js';
 import {trainingRecord} from './analysis.js';
 import {InputMeter,FrameMeter,mergeBest,recordCount,roundDelay} from './training.js';
 const meter=new FrameMeter(),timing=new InputMeter();
-import {Match,emptyInput,weaponKeys,readMovement} from './match.js';
+import {Match,AUTO_RELOAD_IDLE,emptyInput,weaponKeys,readMovement} from './match.js';
 import {FlatScene,vertices,indexScene} from './flat.js';
 import {Sound,foregroundSound,clipNames as clips} from './audio.js';
 import {clamp} from './arena.js';
@@ -52,6 +52,16 @@ game.stamp=()=>globalThis.frameClock?.()??Date.now();
 let cpuCost=0,inputCost=0;
 function restart(repeat=false){
   game.reset(repeat);readMovement(game.input,held);
+}
+// A single native wake-up may service the next automatic shot even when
+// no drawable or mouse packet arrives. Only advance() can decide to fire.
+function nextBurst(){
+  const p=game.player;
+  if(!active||game.ended||game.ballMode||game.loopFlash||!game.input.shoot||p.weapon!=='ak'||(!p.mag&&!p.reload&&!p.reserve))return 0;
+  const prep=game.freeze*STEP;
+  const empty=!p.mag&&!p.reload?Math.max(STEP,AUTO_RELOAD_IDLE+STEP-p.idle):0;
+  const delay=Math.max(STEP,p.cool,p.reload,empty,p.draw-(game.preserveWeaponTimers?0:prep));
+  return cursor-residual+prep+Math.ceil((delay-1e-10)/STEP)*STEP;
 }
 function advance(now){
   if(!active||now<=cursor)return;
@@ -170,5 +180,5 @@ function state(stop=false){
 function prepareGraph(){
   if(prefs.frameGraph&&!prefs.minimal&&!game.ended&&hud.width)hud.prepareGraph(meter);
 }
-globalThis.core={advance,prepareGraph,packets,motionBatch,start:begin,input,tick,state,mesh,indices,commands,mats:scene.data,ui:hud.data,channels,
+globalThis.core={advance,nextBurst,prepareGraph,packets,motionBatch,start:begin,input,tick,state,mesh,indices,commands,mats:scene.data,ui:hud.data,channels,
   clearSounds:()=>{channels[0]=0},best:()=>JSON.stringify(prefs.best)};

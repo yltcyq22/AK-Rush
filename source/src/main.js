@@ -223,7 +223,7 @@ function fullscreenChanged(){
   const yes=hostFull||document.fullscreenElement||document.webkitFullscreenElement;
   $('fullBtn').querySelector('use').setAttribute('href',yes?'#compress':'#expand');
   $('fullBtn').title=yes?'退出全屏':'全屏';$('fullBtn').setAttribute('aria-label',$('fullBtn').title);
-  display.resize();refresh=true;
+  display.resize();
 }
 const keys=new Set([...weaponKeys,'KeyV','KeyA','KeyW','KeyS','KeyD','ControlLeft','ControlRight','ShiftLeft','ShiftRight','KeyC','KeyR','KeyT','KeyY','KeyB','KeyK','KeyJ','KeyL','KeyH','ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Space','KeyP','Tab','Enter','Escape']);
 // Input event timestamps can precede delivery by several ms on busy frames.
@@ -241,6 +241,14 @@ function accountInput(fn){
     fn(e);
     if(running)inputCost+=Math.max(0,performance.now()-t-(cpuCost-before));
   };
+}
+// In window mode the matching release can be delivered to another
+// window. Stop held actions as of the boundary event, not the last frame.
+function releasePointer(e){
+  if(game.input.shoot||game.tape.dragging)advanceInput(e);
+  game.input.shoot=false;
+  game.tape.drag(false);
+  dragging=false;
 }
 function keyDown(e){
   if(!ready||$('lockHelp').open)return;
@@ -272,7 +280,8 @@ function keyDown(e){
     return;
   }
   if(free&&k==='KeyG'){
-    e.preventDefault();clutch=true;document.body.classList.add('clutch');return;
+    e.preventDefault();if(clutch)return;
+    releasePointer(e);clutch=true;document.body.classList.add('clutch');return;
   }
   if(!keys.has(k))return;
   e.preventDefault();if(e.repeat)return;
@@ -339,8 +348,9 @@ function release(e){
   game.tape.drag(false);game.input.shoot=false;
 }
 function look(e,now){
-  if(running&&game.tape.playing){game.tape.scrub(e.movementX||0);return}
-  if(!running||game.ended||!live()||(free&&(dragging||clutch)))return;
+  if(!running||!live()||(free&&(dragging||clutch)))return;
+  if(game.tape.playing){game.tape.scrub(e.movementX||0);return}
+  if(game.ended)return;
   if(free&&firstMotion){firstMotion=false;return}
   const x=e.movementX||0,y=e.movementY||0;
   if(!x&&!y)return;
@@ -377,19 +387,20 @@ function wheel(e){
   e.preventDefault();advanceInput(e);
   if(!game.ended&&!game.freeze&&game.player.ground)game.input.jump=true;
 }
-// The Metal view owns gameplay. Keep no recurring WebKit callback underneath
-// it, and never let the menu's idle timeout delay the first frame on resume.
-let framePending=false,idleId=0;
+// Paint static screens once per invalidation. Keep the next gameplay
+// callback queued before cap checks so a skipped frame cannot stop play.
+let framePending=false;
 function wakeDisplay(){
-  if(idleId){clearTimeout(idleId);idleId=0}
   if(!framePending&&!metalPlaying){framePending=true;requestAnimationFrame(frame)}
+}
+function repaint(){
+  refresh=true;
+  if(ready)wakeDisplay();
 }
 function frame(){
   framePending=false;
-  if(metalPlaying)return;
-  if(winHost&&!running)idleId=setTimeout(wakeDisplay,mode==='menu'?20:34);
-  else wakeDisplay();
-  if(document.hidden||!ready)return;
+  if(metalPlaying||document.hidden||!ready)return;
+  if(running||mode==='menu'&&display.frameCount<5)wakeDisplay();
   const now=performance.now();
   if(winHost&&running&&prefs.fpsCap>0){
     const interval=1000/prefs.fpsCap;
@@ -568,20 +579,20 @@ function input(){
     look(e);
   }),{passive:true});
   window.addEventListener('wheel',accountInput(wheel),{passive:false});
-  canvas.addEventListener('mouseleave',()=>{if(free){firstMotion=true;dragging=false;game.input.shoot=false}});
+  canvas.addEventListener('mouseleave',e=>{if(free){firstMotion=true;releasePointer(e)}});
   window.addEventListener('mousedown',accountInput(press));
   window.addEventListener('mouseup',accountInput(release));
   window.addEventListener('keydown',accountInput(keyDown));
   window.addEventListener('keyup',accountInput(keyUp));
   window.addEventListener('contextmenu',e=>{if(live())e.preventDefault()});
-  window.addEventListener('resize',()=>{display.resize();refresh=true});
+  window.addEventListener('resize',()=>{display.resize()});
   window.addEventListener('blur',pause);
-  document.addEventListener('visibilitychange',()=>{if(document.hidden)pause();else refresh=true});
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)pause();else repaint()});
   canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();pause();notice('图形设备连接中断，正在恢复')});
-  canvas.addEventListener('webglcontextrestored',()=>{display.resize();refresh=true;notice('图形设备已恢复')});
+  canvas.addEventListener('webglcontextrestored',()=>notice('图形设备已恢复'));
 }
 async function setup(){
-  display=new Display(canvas);await display.prepare();
+  display=new Display(canvas);display.onResize=repaint;await display.prepare();
   ui=new UI(prefs,game,display,sound);ui.round();input();
   const now=performance.now();prev=now;
   // Warm both renders before exposing the start button.
@@ -592,7 +603,7 @@ async function setup(){
   if(__TEST__){
     window.D={game,display,ui,sound,prefs,menu,pause,requestControl,advance,startRound,held,owned,get mode(){return mode},
       get user(){return game.player},get t(){return display.frameCount},get running(){return running},get free(){return free},
-      freeze(){running=false;refresh=true},thaw(){running=true;simTime=performance.now()},paint(){refresh=true}};
+      freeze(){running=false;repaint()},thaw(){running=true;simTime=performance.now();repaint()},paint:repaint};
   }
 }
 setup().catch(e=>{

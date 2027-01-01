@@ -3,7 +3,7 @@ import {placementLine,placementResult} from './placement.js';
 import {autoAdvance,seriesLabel} from './series.js';
 import {ballValues,ballTip,ballResult,saveBallScore,ballPoints,ballStance,showBallMotion} from './balls.js';
 import {angle} from './arena.js';
-import {plotRoute,routeGuide,paintGate} from './course.js';
+import {plotTrail,trailKey,plotMarkers,routeGuide,paintGate} from './course.js';
 import {planLabel} from './plan.js';
 import {replayKeys,coachTip,paintCoach} from './replay.js';
 import {practiceHint,stopIndicator,needsDrillHUD} from './practice.js';
@@ -355,8 +355,9 @@ export class HUD{
       paintGate(g,world,w,h,(...v)=>this.line(...v));
       this.rect(26,y-124,160,248,ink,.92);
       this.label(g.drill.single?'本侧重练':'清点  '+g.drill.rounds.length+' / '+g.drill.total,106,y-105,16,white,.5);
-      plotRoute(g,(u,v,a,b,l,c)=>this.line(30+u,y-92+v,30+a,y-92+b,l,c),
-        (u,v,r,c)=>this.disc(30+u,y-92+v,r,c,1));
+      const line=(u,v,a,b,l,c)=>this.line(30+u,y-92+v,30+a,y-92+b,l,c);
+      this.layer(g.drill.turn?'turnMap':'laneMap',trailKey(g.drill),()=>plotTrail(g.drill,line));
+      plotMarkers(g,line,(u,v,r,c)=>this.disc(30+u,y-92+v,r,c,1));
       this.label(routeGuide(g),106,y+104,14,0x9bd0ff,.5);
     }
     if(g.plan)this.label(planLabel(g.plan),w-34,h-192,17,white,1,1,true);

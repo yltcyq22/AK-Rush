@@ -211,6 +211,42 @@ function clearSegment(a,ay,b,by,pad){
 export function canSee(a,ay,b,by){
   return clearSegment(a,ay,b,by,0);
 }
+// A line between two moving eyes may cross a corner in a single tick.
+// Reuse only results valid for an entire neighbourhood of both endpoints.
+// At any point on the segment the displacement is a convex combination
+// of the two endpoint displacements, hence smaller than the padding.
+const rays=new WeakMap(),reach=.07,padding=.10;
+function sightBounds(a,b){
+  const dx=b.x-a.x,dz=b.z-a.z,margin=Math.SQRT2*padding+1e-8;
+  const left=Math.min(a.x,b.x)-margin,right=Math.max(a.x,b.x)+margin;
+  const near=Math.min(a.z,b.z)-margin,far=Math.max(a.z,b.z)+margin;
+  let clear=true;
+  for(let i=0;i<limits.length;i+=4){
+    if(limits[i]>right||limits[i+1]<left||limits[i+2]>far||limits[i+3]<near)continue;
+    const box=hulls[i>>2];
+    if(slab(a.x,1,a.z,dx,0,dz,box,1,padding)===Infinity)continue;
+    // Padded ramps are bounding prisms. They can prove a miss, never a hit.
+    if(!box.axis&&slab(a.x,1,a.z,dx,0,dz,box,1,-padding)!==Infinity)return false;
+    clear=null;
+  }
+  return clear;
+}
+export function movingSight(a,ay,b,by,key=a){
+  if(!(ay>0&&by>0&&ay<HEIGHT&&by<HEIGHT))return canSee(a,ay,b,by);
+  let q=rays.get(key);
+  if(q){
+    if(Math.abs(a.x-q.x)<reach&&Math.abs(a.z-q.z)<reach&&
+       Math.abs(b.x-q.bx)<reach&&Math.abs(b.z-q.bz)<reach)return q.open;
+    if(q.near>0){q.near--;return canSee(a,ay,b,by)}
+  }else{
+    q={x:Infinity,z:Infinity,bx:Infinity,bz:Infinity,open:false,near:0};
+    rays.set(key,q);
+  }
+  const open=sightBounds(a,b);
+  if(open===null){q.near=10;return canSee(a,ay,b,by)}
+  q.x=a.x;q.z=a.z;q.bx=b.x;q.bz=b.z;q.open=open;
+  return open;
+}
 export function pathFree(a,b,r=R+.045){
   return clearSegment(a,.3,b,.3,r);
 }

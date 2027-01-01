@@ -3,12 +3,29 @@ import {observation} from './learning.js';
 import {drills} from './records.js';
 const key='akRush.form.v1';
 const fields=['first','openHits','responses','responseSum','stops','stopsReady','multiFire','guardDeaths','wideEarly','wideLead','rightEarly','rightLead','leftEarly','leftLead','crouchSeen','crouchBias','adSeen','adAligned','standSeen','standAligned','brakeClicks','brakeValid','ballClicks','ballHits','rangeFirst','rangeOpen'];
-export function sessionLog(){
+const valid=r=>r&&Number.isSafeInteger(r.t)&&drills.has(r.mode)&&r.m&&typeof r.m==='object'&&r.a&&typeof r.a==='object'&&[0,1,2].includes(r.level);
+function readSamples(raw){
   try{
-    const rows=JSON.parse(localStorage.getItem(key));
-    if(Array.isArray(rows))return rows.slice(-320).filter(r=>r&&Number.isSafeInteger(r.t)&&drills.has(r.mode)&&r.m&&typeof r.m==='object'&&r.a&&typeof r.a==='object'&&[0,1,2].includes(r.level));
+    const rows=JSON.parse(raw);
+    if(Array.isArray(rows))return rows.slice(-320).filter(valid);
   }catch{}
   return [];
+}
+export function sessionLog(){
+  try{return readSamples(localStorage.getItem(key))}catch{return []}
+}
+// Only cache text from a successful write. Readers get independent rows,
+// and another window, a reset or a failed write cannot leave a stale log.
+let lastWrite=null,encoded=[];
+function appendSample(row){
+  const raw=localStorage.getItem(key);
+  const previous=raw&&raw===lastWrite?encoded:readSamples(raw).map(r=>JSON.stringify(r));
+  const next=previous.slice(-319);
+  next.push(JSON.stringify(row));
+  const body='['+next.join(',')+']';
+  localStorage.setItem(key,body);
+  lastWrite=valid(row)?body:null;
+  encoded=lastWrite?next:[];
 }
 export function watchForm(g,{mode,m,context:c}){
   g.restHint=false;
@@ -30,7 +47,7 @@ export function saveSessionSample({mode,m,context:c,scenario},now){
     const row={t:+now,mode,level:c.level,gun:c.gun,seconds:c.seconds,mixed:!!c.mixed,
       win:+!!m.wins,block:c.block,side:c.side,coached:!!c.coached,a,m:{}};
     for(const k of fields)if(Number.isFinite(m[k])&&m[k])row.m[k]=m[k];
-    localStorage.setItem(key,JSON.stringify([...sessionLog().slice(-319),row]));
+    appendSample(row);
   }catch{} // The long-term diary still works when this optional cache is full.
 }
 export function total(rows,key){

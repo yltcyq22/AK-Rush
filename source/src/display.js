@@ -121,6 +121,7 @@ export class Display{
     const gl=this.gl;
     gl.viewport(0,0,gl.drawingBufferWidth,gl.drawingBufferHeight);
     this.allocate(gl.drawingBufferWidth,gl.drawingBufferHeight);
+    this.onResize?.();
   }
   reset(){this.fx.clear()}
   sway(x,y){this.fx.sway(x,y)}

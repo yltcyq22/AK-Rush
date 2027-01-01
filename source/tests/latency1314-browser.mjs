@@ -18,6 +18,12 @@ try{
         }}}}});
       }else{
         window.akWindows={onWindow(){},fullscreen(){}};
+        const next=requestAnimationFrame.bind(window);
+        window.frameCalls=0;
+        window.requestAnimationFrame=fn=>{
+          if(fn.name==='frame')window.frameCalls++;
+          return next(fn);
+        };
         const delay=setTimeout.bind(window);
         window.setTimeout=(fn,ms,...args)=>{
           if((ms===20||ms===34)&&window.holdMenu){window.idle=true;ms=3000}
@@ -38,12 +44,12 @@ try{
       await q.waitForFunction(n=>D.mode==='paused'&&D.t>n,before);
       console.log('PASS Metal handoff, suspended WebGL and pause redraw');
     }else{
-      await q.evaluate(()=>window.holdMenu=true);
-      await q.waitForFunction(()=>window.idle);
-      const before=await q.evaluate(()=>D.t);
+      const [before,calls]=await q.evaluate(()=>{window.holdMenu=true;return [D.t,frameCalls]});
+      await q.waitForTimeout(170);
+      assert.deepEqual(await q.evaluate(()=>[D.t,frameCalls,!!window.idle]),[before,calls,false]);
       await q.click('#start');
       await q.waitForFunction(n=>D.running&&D.t>n,before,{timeout:1500});
-      console.log('PASS Windows start wakes game loop before idle timeout');
+      console.log('PASS Windows start wakes game loop without an idle timer');
     }
     await q.close();
   }

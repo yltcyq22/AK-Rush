@@ -1,5 +1,5 @@
 import {resetGhost} from './ghost.js';
-import {R,X,Z,U,clamp,cover,circleBox,isFree,dist,canSee,pathFree,randomStream} from './arena.js';
+import {R,X,Z,U,clamp,cover,circleBox,isFree,dist,canSee,movingSight,pathFree,randomStream} from './arena.js';
 import {speed,steady,eye,move,STEP} from './physics.js';
 
 // Fold the return leg onto the outbound one for rules and distance checks.
@@ -256,7 +256,7 @@ export function guardSight(p,b){
   const q=p.friend?(b.allyRay??={}):(b.sightRay??={}),py=eye(p),by=eye(b);
   if(q.x!==p.x||q.y!==py||q.z!==p.z||q.bx!==b.x||q.by!==by||q.bz!==b.z){
     q.x=p.x;q.y=py;q.z=p.z;q.bx=b.x;q.by=by;q.bz=b.z;
-    q.open=canSee(b,by,p,py);
+    q.open=movingSight(b,by,p,py,q);
   }
   return q.open;
 }
@@ -370,28 +370,41 @@ export function courseReview(g){
   return notes;
 }
 export const courseSamples=g=>g.drill.rounds.concat(g.bots.filter(b=>b.hp&&b.sample.error).map(b=>b.sample));
-// Shared top-down route plot. Only reveal the target on review.
-export function plotRoute(g,line,dot){
-  const d=g.drill,p=g.player,goal=routeTarget(d),map=q=>[76+q.x*5,92+q.z*5];
-  const stroke=(a,b,w,c)=>line(...map(a),...map(b),w,c);
-  for(const b of cover){
-    const pts=(b.corners||[[b.x0,b.z0],[b.x1,b.z0],[b.x1,b.z1],[b.x0,b.z1]]).map(([x,z])=>({x,z}));
-    for(let i=0;i<4;i++)stroke(pts[i],pts[(i+1)%4],1.65,0x99afc9);
+// Each route sample is appended as a new object. Its identity changes
+// even when the rolling history is full or B restores a previous route.
+export const trailKey=d=>d.path[d.path.length-1]||d.path;
+const mapX=x=>76+x*5,mapZ=z=>92+z*5;
+const outlines=cover.map(b=>(b.corners||[[b.x0,b.z0],[b.x1,b.z0],[b.x1,b.z1],[b.x0,b.z1]])
+  .map(([x,z])=>[mapX(x),mapZ(z)]));
+function stroke(line,a,b,w,c){line(mapX(a.x),mapZ(a.z),mapX(b.x),mapZ(b.z),w,c)}
+// The route sampler and the render clock run at different rates. Only
+// the divider and recorded trail can change in this layer.
+export function plotTrail(d,line){
+  for(const pts of outlines){
+    for(let i=0;i<4;i++){
+      const a=pts[i],b=pts[(i+1)%4];
+      line(a[0],a[1],b[0],b[1],1.65,0x99afc9);
+    }
   }
-  stroke({x:0,z:d.turn?-9.45:-16},{x:0,z:16},2,0x516378);
-  for(let i=1;i<d.path.length;i++)stroke(d.path[i-1],d.path[i],1.8,0x52d9ca);
+  line(76,mapZ(d.turn?-9.45:-16),76,mapZ(16),2,0x516378);
+  for(let i=1;i<d.path.length;i++)stroke(line,d.path[i-1],d.path[i],1.8,0x52d9ca);
+}
+// Player position, facing and review markers stay live on every frame.
+export function plotMarkers(g,line,dot){
+  const d=g.drill,p=g.player,x=mapX(p.x),z=mapZ(p.z);
   if(g.death){
     for(const b of g.bots)if(b.hp){
-      if(b===g.lastEnemy)stroke(b,p,1.7,0xff5357);
-      else if(guardSight(p,b))stroke(b,p,1,0xffaf59);
-      dot(...map(b),b===g.lastEnemy?4:2.5,b===g.lastEnemy?0xff5357:0xffaf59);
+      if(b===g.lastEnemy)stroke(line,b,p,1.7,0xff5357);
+      else if(guardSight(p,b))stroke(line,b,p,1,0xffaf59);
+      dot(mapX(b.x),mapZ(b.z),b===g.lastEnemy?4:2.5,b===g.lastEnemy?0xff5357:0xffaf59);
     }
   }else if(!g.ended&&!d.left){
-    dot(...map(goal),7,0x52ebad);dot(...map(goal),4,0x101923);
+    const goal=routeTarget(d),gx=mapX(goal.x),gz=mapZ(goal.z);
+    dot(gx,gz,7,0x52ebad);dot(gx,gz,4,0x101923);
   }
-  stroke(p,{x:p.x+Math.sin(p.yaw)*1.65,z:p.z-Math.cos(p.yaw)*1.65},2,0x62baff);
-  if(g.death)dot(...map(p),5,0xffffff);
-  dot(...map(p),3.5,0x449fff);
+  line(x,z,mapX(p.x+Math.sin(p.yaw)*1.65),mapZ(p.z-Math.cos(p.yaw)*1.65),2,0x62baff);
+  if(g.death)dot(x,z,5,0xffffff);
+  dot(x,z,3.5,0x449fff);
 }
 
 // Project the actual acceptance radius on the floor. Reject points behind
