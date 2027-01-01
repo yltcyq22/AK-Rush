@@ -458,6 +458,7 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         if verification { print("FAIL navigation",error);exit(4) }
     }
     func windowDidResize(_ notification:Notification){panel?.sizeSurface()}
+    func windowDidChangeScreen(_ notification:Notification){panel?.sizeSurface(screenChanged:true)}
     func windowDidResignKey(_ notification:Notification){pause()}
     func windowDidMiniaturize(_ notification:Notification){pause()}
     func windowDidEnterFullScreen(_ notification:Notification){command("'fullscreen',true")}

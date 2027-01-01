@@ -137,8 +137,9 @@ export function pierceTip(hit){
 // Keep both renderers bounded during unlimited target practice.
 export const FEED_LIMIT=5;
 export class FrameMeter {
-  constructor(){
-    this.samples=new Float32Array(4096);this.sortBuffer=new Float32Array(4096);
+  constructor(compact=false){
+    this.samples=new Float32Array(4096);
+    this.sortBuffer=new Float32Array(compact?Math.ceil(this.samples.length*.01):this.samples.length);
     this.spikes=new Float32Array(3);this.reset();
   }
   cost(physics,ai,render,input=0){
@@ -166,21 +167,44 @@ export class FrameMeter {
     if(ms-this.since<500||!this.size)return this.text;
     this.since=ms;
     // Pooled recent intervals, average the slowest 1% (not a single percentile).
-    this.sortBuffer.set(this.samples);
-    const sorted=this.sortBuffer.subarray(0,this.size).sort();
-    let slow=0,total=0,count=0;
     const worst=Math.ceil(this.size*.01);
+    const sorted=this.slowest(worst);
+    let slow=0,total=0,count=0;
     for(let i=0;i<worst;i++)slow+=sorted[sorted.length-i-1];
     for(let i=0;i<this.size&&total<500;i++){
       total+=this.samples[(this.index-1-i+this.samples.length)%this.samples.length];count++;
     }
     this.text=Math.round(1000*count/total)+' FPS  /  '+(total/count).toFixed(1)+' ms  /  1% LOW '+Math.round(worst*1000/slow);
     const n=Math.ceil(this.size*.001);
-    let tail=0;for(let j=0;j<n;j++)tail+=sorted[this.size-1-j];
+    let tail=0;for(let j=0;j<n;j++)tail+=sorted[sorted.length-1-j];
     const low=this.size<1000?'—':Math.round(n*1000/tail);
     this.detail='0.1% LOW '+low+'  /  卡顿 '+this.hitches;
     for(let j=0;j<Math.min(this.hitches,3);j++)this.detail+='  '+Math.round(this.spikes[(this.hitches-1-j)%3])+' ms';
     return this.text;
+  }
+  slowest(worst){
+    // Native JavaScriptCore is faster sorting all 4096 samples. On the
+    // Windows V8 renderer the compact path avoids the periodic full sort.
+    if(this.sortBuffer.length===this.samples.length){
+      this.sortBuffer.set(this.samples);
+      return this.sortBuffer.subarray(0,this.size).sort();
+    }
+    // Retain the longest 1% in a min-heap. At most 41 intervals
+    // survive, enough for both low-FPS averages including ties.
+    const heap=this.sortBuffer;
+    heap.fill(0,0,worst);
+    for(let i=0;i<this.size;i++){
+      const dt=this.samples[i];
+      if(dt<=heap[0])continue;
+      let j=0;
+      for(let k=1;k<worst;k=2*j+1){
+        if(k+1<worst&&heap[k+1]<heap[k])k++;
+        if(heap[k]>=dt)break;
+        heap[j]=heap[k];j=k;
+      }
+      heap[j]=dt;
+    }
+    return heap.subarray(0,worst).sort();
   }
   chart(line){
     const n=Math.min(this.size,120),len=this.samples.length;

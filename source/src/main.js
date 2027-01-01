@@ -9,8 +9,6 @@ import {beginPlan,schedule,describePlan,recommend,weakLabel} from './plan.js';
 import {recent,saveRound,lastPlan} from './diary.js';
 import {trainingRecord} from './analysis.js';
 import {FrameMeter,InputMeter,mergeBest} from './training.js';
-const meter=new FrameMeter(),timing=new InputMeter();
-let sampleAt=0,sampleWait=0;
 import recordings from './recordings.js';
 import {setViewport} from './view.js';
 import {Display} from './display.js';
@@ -20,6 +18,8 @@ import {UI,load,save,$,see,notice,delay,winHost} from './interface.js';
 import {clamp} from './arena.js';
 import {STEP,turnView} from './physics.js';
 
+const meter=new FrameMeter(!!winHost),timing=new InputMeter();
+let sampleAt=0,sampleWait=0;
 const canvas=$('game'),prefs=load(),sound=new Sound(recordings),held=new Set();
 let display,ui,mode='loading',ready=false,running=false,asking=false,epoch=0,free=false,dragging=false;
 let simTime=0,budget=0,prev=0,lastPaint=-300,refresh=true,nextPaint=0,heldReplay=false;
@@ -435,26 +435,30 @@ function frame(){
     prev=now;nextPaint=0;heldReplay=false;meter.reset();timing.reset();
     see('inputTime',false);
   }
-  const uncapped=winFrames&&running&&!still&&!prefs.fpsCap&&!display.syncFailed;
-  if(winFrames&&(!uncapped||refresh)&&display.fences.length)display.clearFrames();
-  if(uncapped){
-    if(display.frameBusy()){
-      // Like the Metal loop, keep a held trigger and movement running while
-      // the GPU catches up. Leave one tick for a late input packet.
-      if(now-simTime>=2)advance(now-1);
-      wakeDisplay(1);return;
-    }
-    wakeDisplay(0);
-  }else if(winFrames&&running&&!still&&prefs.fpsCap>0){
-    const interval=1000/prefs.fpsCap;
+  const desktop=winFrames&&running&&!still;
+  const tracked=desktop&&!display.syncFailed;
+  if(winFrames&&(!tracked||refresh)&&display.fences.length)display.clearFrames();
+  const interval=desktop&&prefs.fpsCap>0?1000/prefs.fpsCap:0;
+  const spacing=interval*.45;
+  if(interval){
     // Preserve phase across small delays, but don't bunch two drawings
     // together after a late frame. Input still advances on arrival.
-    const spacing=interval*.45;
     const wait=Math.max(nextPaint-.08,lastPaint+spacing)-now;
     if(!refresh&&wait>0){wakeDisplay(wait);return}
+  }
+  // Even a capped clock can outpace a slow GPU. Retire a fence only
+  // when the frame is due. A blocked frame never spends its deadline.
+  if(tracked&&display.frameBusy()){
+    // Keep a held trigger and movement running during backpressure.
+    // Leave one tick for a late input packet.
+    if(now-simTime>=2)advance(now-1);
+    wakeDisplay(1);return;
+  }
+  if(interval){
     nextPaint=refresh||now-nextPaint>=interval?now+interval:nextPaint+interval;
     wakeDisplay(Math.max(spacing,nextPaint-now));
-  }else if(running&&!still||mode==='menu'&&display.frameCount<5)wakeDisplay();
+  }else if(tracked)wakeDisplay(0);
+  else if(running&&!still||mode==='menu'&&display.frameCount<5)wakeDisplay();
   const dt=clamp((now-prev)/1000,0,.1);prev=now;
   if(free&&running&&freeHint&&(now>freeHint||still)){freeHint=0;see('fallback',false)}
   setViewport(game,display.aspect,prefs.viewMode);
@@ -464,7 +468,7 @@ function frame(){
   if(paint){
     const drawStart=prefs.frameGraph&&running?performance.now():0;
     display.render(game,mode,running?dt:Math.min((now-lastPaint)/1000,.1),now*.001,prefs,running?budget:0);
-    if(uncapped&&!display.syncFailed)display.trackFrame();
+    if(tracked&&!display.syncFailed)display.trackFrame();
     if(running)ui.render();
     if(drawStart){meter.cost(cpuCost,game.aiCost||0,performance.now()-drawStart,inputCost);inputCost=cpuCost=game.aiCost=0}
     if(prefs.inputMeter&&running&&sampleAt){

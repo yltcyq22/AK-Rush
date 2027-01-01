@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import {canSee,movingSight,hulls,cover,randomStream,R} from '../src/arena.js';
+import {paintGate} from '../src/course.js';
+import {eye} from '../src/physics.js';
 
 let comparisons=0,changes=0;
 const rand=randomStream(230056);
@@ -50,3 +52,34 @@ for(const h of hulls.filter(b=>b.axis)){
 }
 assert(changes>500);
 console.log('PASS',comparisons,'moving rays,',changes,'visibility transitions including jumps and corners');
+{
+  // Orthographic projection keeps the entire rim on-screen. Compare every
+  // visible edge with an independent uncached floor ray, including turns.
+  const m=new Float32Array(16),p={zoom:0},d={left:0,exit:{}};
+  m[0]=m[9]=1/16;m[15]=1;
+  const g={player:p,practice:2,drill:d};
+  let visible=0,hidden=0;
+  for(let i=0;i<2600;i++){
+    const side=i%1300<650?-1:1;
+    d.turn=i%520>=260;
+    d.exit.x=side*1.6;d.exit.z=i>=1300?-10.9728:10.9728;
+    p.x=4*Math.cos(i*.009);p.z=11*Math.sin(i*.006);
+    p.y=Math.max(0,1.25*Math.sin(i*.032));p.duck=(1+Math.cos(i*.06))*.5;
+    const r=d.turn?.95:1.22;
+    const expected=[],actual=[];
+    let prior;
+    for(let j=0;j<=40;j++){
+      const a=j*Math.PI/20,t={x:d.exit.x+r*Math.cos(a),z:d.exit.z+r*Math.sin(a)};
+      const point=canSee(p,eye(p),t,.035)?[256+16*t.x,256-16*t.z]:null;
+      if(prior&&point)expected.push(...prior,...point);
+      prior=point;
+    }
+    paintGate(g,m,512,512,(x,y,u,v,width,color)=>{
+      if(color===0x52ebad)actual.push(x,y,u,v);
+    });
+    if(actual.length)visible++;else hidden++;
+    assert.deepEqual(actual,expected,'gate rim at '+i);
+  }
+  assert(visible>0&&hidden>0);
+  console.log('PASS gate projection and exact cover on both legs',visible,hidden);
+}

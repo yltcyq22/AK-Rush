@@ -213,20 +213,28 @@ export function describeDeath(g,b,zone){
     error:error||null,reason:issues.join(' · ')||'首发无明显偏差'};
 }
 
-// Keep approximately 2 s at 10 Hz. Reuse the same buffers and replay PRNG
-// positions. No framebuffer, audio buffers or unbounded shot history is copied.
+// Keep 22 snapshots at 10 Hz, including PRNG positions. Reuse the ring
+// slots, but never share mutable state between snapshots or with live play.
 const fields=['woundStart','metrics','strafe','lastTurn','pendingStop','feedbackUntil','stopFeedback','clock','player','bots','duel','lanes','contacts','origin','stats','lastKill','lastShot','lastBrake','attempt','pierce','lastNoise','noiseTime','quietShot','peekX','peekZ','roundSeed','central','skipStart','startIndex'];
 const streams=['rng','botRandom','aiRandom','peekRandom'];
-function copy(v,out){
+// Follow shared references once per checkpoint. The live AI can use the
+// same point as its memory, navigation goal and final waypoint. A shot can
+// likewise belong to a brake attempt and a contact at the same time.
+function copy(v,seen){
   if(!v||typeof v!=='object')return v;
+  const prior=seen.get(v);
+  if(prior)return prior;
   if(Array.isArray(v)){
-    if(!Array.isArray(out))out=[];
-    out.length=v.length;
-    for(let i=0;i<v.length;i++)out[i]=copy(v[i],out[i]);
-  }else{
-    if(!out||typeof out!=='object'||Array.isArray(out))out={};
-    for(const k in out)if(!(k in v))delete out[k];
-    for(const k in v)out[k]=copy(v[k],out[k]);
+    const items=new Array(v.length);
+    seen.set(v,items);
+    for(let i=0;i<v.length;i++)items[i]=copy(v[i],seen);
+    return items;
+  }
+  const out={...v};
+  seen.set(v,out);
+  for(const k in v){
+    const value=v[k];
+    if(value&&typeof value==='object')out[k]=copy(value,seen);
   }
   return out;
 }
@@ -235,7 +243,8 @@ export class History{
   start(){this.n=0;this.at=0}
   take(g){
     const slot=this.pool[this.n++%22]??={};
-    for(const k of fields)slot[k]=copy(g[k],slot[k]);
+    const seen=new Map();
+    for(const k of fields)slot[k]=copy(g[k],seen);
     for(const k of streams)slot[k]=g[k].state?.()??g.roundSeed;
     this.at=g.clock+.1;
   }
@@ -247,21 +256,19 @@ export class History{
       const x=this.pool[i];
       if(Math.abs(x.clock-wanted)<Math.abs(best.clock-wanted))best=x;
     }
-    return copy(best);
+    return copy(best,new Map());
   }
   restore(g,s){
-    for(const k of fields)g[k]=copy(s[k]);
+    const seen=new Map();
+    for(const k of fields)g[k]=copy(s[k],seen);
     for(const k of streams)g[k]=randomStream(s[k]);
     // An automatic advanced-flash round can have a different roster.
     // Restore the count before Match.rewind emits the HUD reset.
     g.count=g.bots.length;
     g.actors=[g.player,...g.bots];
-    if(g.pendingStop&&g.attempt?.start===g.pendingStop.start)g.pendingStop=g.attempt;
+    // The death screen and the next automatic countdown refer to
+    // the abandoned round. Neither belongs to the restored actors.
     g.lastEnemy=null;g.previousRound=null;
-    if(g.attempt?.early&&g.attempt.early.time===g.lastShot?.time)g.attempt.early=g.lastShot;
-    if(g.attempt?.early)for(const entry of g.contacts){
-      if(entry?.shot?.time===g.attempt.early.time)entry.shot=g.attempt.early;
-    }
   }
 }
 

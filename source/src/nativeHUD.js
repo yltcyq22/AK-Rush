@@ -22,6 +22,8 @@ const clock=t=>pad(t/60|0)+':'+pad(t%60|0)+'.'+((t*10|0)%10);
 const dot='  ·  ',feedSeconds=3.15;
 const feedSlots=Array.from({length:FEED_LIMIT},(_,i)=>'kill'+i);
 const clip=t=>Math.max(0,Math.min(1,t));
+const discX=Array.from({length:17},(_,i)=>Math.cos(i*(Math.PI/8)));
+const discY=Array.from({length:17},(_,i)=>Math.sin(i*(Math.PI/8)));
 const textScale=1/44;
 export class HUD{
   constructor(){
@@ -185,11 +187,10 @@ export class HUD{
     this.rect(x-half,y-r,2*half,2*r,c,1-.48*blur);
   }
   disc(x,y,r,col,alpha){
-    const step=Math.PI/8;
     let u=x+r,v=y;
     for(let k=1;k<16;k+=2){
-      const a=x+r*Math.cos((k+1)*step),b=y+r*Math.sin((k+1)*step);
-      this.poly(x,y,u,v,x+r*Math.cos(k*step),y+r*Math.sin(k*step),a,b,col,alpha);
+      const a=x+r*discX[k+1],b=y+r*discY[k+1];
+      this.poly(x,y,u,v,x+r*discX[k],y+r*discY[k],a,b,col,alpha);
       u=a;v=b;
     }
   }
@@ -216,8 +217,11 @@ export class HUD{
   preparation(g,x){
     const top=g.ballMode?24:70,col=g.ballMode?0x97cdff:gold;
     this.rect(x-76,top,152,50,ink,.93);
-    this.label('准备',x-21,top+24,18,white,.5);
-    this.label(Math.ceil(g.freeze/1000),x+26,top+24,32,col,.5);
+    const remaining=Math.ceil(g.freeze/1000);
+    this.layer('prep',remaining,()=>{
+      this.label('准备',x-21,top+24,18,white,.5);
+      this.label(remaining,x+26,top+24,32,col,.5);
+    },top);
     this.rect(x-76,top+47,152,3,white,.18);
     this.rect(x-76,top+47,152*g.freeze/(g.freezeMax||3000),3,col);
   }
@@ -226,20 +230,27 @@ export class HUD{
     const ready=readyToAim(p),drill=g.practice===1?stopIndicator(g,ready):null;
     const state=balls?ballStance(g):drill?.label||stanceLabel(p);
     const col=balls?(state==='可点击'?good:0xb9dcff):drill?.color??(ready?good:bad);
-    if(balls)this.rect(x-151,h-70,302,43,ink,.95);
-    else this.rect(x-74,h-66,148,38,ink,.32);
-    const velocity=Math.round(v);
-    this.layer('speed',balls?-1-velocity:velocity,()=>this.label(velocity+' u/s',x-67,h-51,15,white,0,1,!balls));
-    this.layer('stance',state+'|'+col+'|'+balls,()=>this.label(state,x+67,h-51,13,col,1,1,!balls));
-    this.rect(x-67,h-37,134,4,white,.26);this.rect(x-67,h-37,134*clip(v/max),4,col);
-    this.rect(x-67+134*speedLimit(p)/max,h-39,2,8,white);
-    for(let d=balls?-2:-1;d<=(balls?2:1);d++){
-      if(!d)continue;
-      const depth=Math.abs(d)===2;
-      const q=x+d*(depth?64:95),on=depth?-d===2*g.input.f:d===g.input.s;
-      this.rect(q-13,h-61,26,26,on?(balls?0x8ecbff:gold):balls?0x3b4c60:ink,on?1:.64);
-      this.label(depth?(d<0?'W':'S'):(d<0?'A':'D'),q,h-48,14,on?ink:white,.5);
-    }
+    const limit=speedLimit(p);
+    // Keep the raw speed in the cache key. The bar can move even while
+    // the rounded speed label stays the same.
+    const pressed=balls?'floor|'+g.input.f+'|'+g.input.s:g.input.s;
+    const key=state+'|'+col+'|'+pressed+'|'+max+'|'+limit;
+    this.layer('velocity',key,()=>{
+      if(balls)this.rect(x-151,h-70,302,43,ink,.95);
+      else this.rect(x-74,h-66,148,38,ink,.32);
+      const velocity=Math.round(v);
+      this.layer('speed',balls?-1-velocity:velocity,()=>this.label(velocity+' u/s',x-67,h-51,15,white,0,1,!balls));
+      this.layer('stance',state+'|'+col+'|'+balls,()=>this.label(state,x+67,h-51,13,col,1,1,!balls));
+      this.rect(x-67,h-37,134,4,white,.26);this.rect(x-67,h-37,134*clip(v/max),4,col);
+      this.rect(x-67+134*limit/max,h-39,2,8,white);
+      for(let d=balls?-2:-1;d<=(balls?2:1);d++){
+        if(!d)continue;
+        const depth=Math.abs(d)===2;
+        const q=x+d*(depth?64:95),on=depth?-d===2*g.input.f:d===g.input.s;
+        this.rect(q-13,h-61,26,26,on?(balls?0x8ecbff:gold):balls?0x3b4c60:ink,on?1:.64);
+        this.label(depth?(d<0?'W':'S'):(d<0?'A':'D'),q,h-48,14,on?ink:white,.5);
+      }
+    },v);
   }
   ballHUD(g,s,w,h){
     const v=this.ballView=ballValues(g,s,this.ballView),x=w/2;
@@ -398,7 +409,10 @@ export class HUD{
       plotMarkers(g,line,(u,v,r,c)=>this.disc(30+u,y-92+v,r,c,1));
       this.layer('routeGuide',guide,()=>this.label(guide,106,y+104,14,0x9bd0ff,.5));
     }
-    if(g.plan)this.label(planLabel(g.plan),w-34,h-192,17,white,1,1,true);
+    if(g.plan){
+      const plan=planLabel(g.plan);
+      this.layer('plan',plan,()=>this.label(plan,w-34,h-192,17,white,1,1,true));
+    }
     if(!s.minimal){
     this.roundHeader(g);
     if(g.practice===5){
@@ -501,7 +515,7 @@ export class HUD{
     if(!s.minimal&&s.inputMeter&&timing)this.layer('timing',timing,()=>this.label(timing,11,h-28,12,0xa1f49a,0,1,true));
     if(!s.minimal&&s.fps&&fps)this.layer('fps',fps,()=>this.label(fps,11,h-14,12,0xa1f49a,0,1,true));
     if(p.reload>0&&!g.ended){
-      this.label('换弹中',x,y+69,15,white,.5,1,true);
+      this.layer('reload',0,()=>this.label('换弹中',x,y+69,15,white,.5,1,true));
       this.rect(x-58,y+85,116,4,ink,.61);this.rect(x-58,y+85,116*(1-p.reload/gun.reload),4,gold);
     }
     if(!g.ended){
@@ -509,13 +523,19 @@ export class HUD{
       const offset=s.follow&&!knife&&p.weapon!=='awp'?sight(p,aimScale(w,h,s.viewMode)):null;
       const q=x+(offset?sx*offset[0]:0),r=y+(offset?offset[1]:0);
       const {x:lenX,y:lenY,gap,weight:size}=s.reticle;
-      if(p.weapon!=='awp')for(let j=0;j<2;j++){
-        const c=j?palette[s.color]:0x0b1519,e=j?0:g.ballMode?1:.85;
-        for(const d of [-1,1]){
-          const ax=d>0?gap:-gap-lenX,ay=d>0?gap:-gap-lenY;
-          this.rect(q+ax-e,r-size/2-e,lenX+2*e,size+2*e,c);
-          this.rect(q-size/2-e,r+ay-e,size+2*e,lenY+2*e,c);
-        }
+      if(p.weapon!=='awp'){
+        const paint=()=>{
+          for(let j=0;j<2;j++){
+            const c=j?palette[s.color]:0x0b1519,e=j?0:g.ballMode?1:.85;
+            for(const d of [-1,1]){
+              const ax=d>0?gap:-gap-lenX,ay=d>0?gap:-gap-lenY;
+              this.rect(q+ax-e,r-size/2-e,lenX+2*e,size+2*e,c);
+              this.rect(q-size/2-e,r+ay-e,size+2*e,lenY+2*e,c);
+            }
+          }
+        };
+        if(q===x&&r===y)this.layer('cross',lenX+'|'+lenY+'|'+gap+'|'+size+'|'+s.color,paint,!!g.ballMode);
+        else paint();
       }
       const ht=now-this.flash,alpha=!s.minimal&&s.marker?clip(((this.kill?.229:.141)-ht)*12):0;
       if(!s.minimal&&s.marker&&this.pierce&&ht>=0&&ht<.60){
@@ -533,7 +553,7 @@ export class HUD{
         const tip=g.exercise?.kind==='mixed'||g.exercise?.variant?.test?'':practiceHint(g)||drillHint(g);
         if(tip){
           this.rect(x-171,140,342,32,ink,.85);
-          this.label(tip,x,156,16,0xa6d4ff,.5);
+          this.layer('hint',tip,()=>this.label(tip,x,156,16,0xa6d4ff,.5));
         }
       }
     }else{
@@ -543,7 +563,8 @@ export class HUD{
       const style=(s.coach?1:0)|(s.marker?2:0);
       this.layer('result',page||st,()=>this.result(g,s,page,x,y),style);
       const bottom=this.resultBottom;
-      this.label(endNote(g,s,this.record),x,bottom-25,g.canRetry?13:14,dim,.5);
+      const note=endNote(g,s,this.record),size=g.canRetry?13:14;
+      this.layer('note',size+'|'+note,()=>this.label(note,x,bottom-25,size,dim,.5),bottom);
       if(autoAdvance(g,s))this.rect(x-222,bottom-3,444*clip(1-g.after/roundDelay(g)),3,0x50adff);
     }
     if(this.tab){

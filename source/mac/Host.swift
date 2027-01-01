@@ -2,6 +2,52 @@ import Cocoa
 import QuartzCore
 import Metal
 
+// Some fixed 60 Hz compositors return several late drawables at a very
+// consistent point in the display cycle. Retiming a capped clock can
+// keep subsequent deadlines out of that queue. Never wait for vsync here.
+private struct ReleaseClock {
+    var cap:Int
+    private var anchor=0.0,previous=0.0,earliest=0.0
+    private var recheckAt=0.0
+    private var samples=0
+    init(_ cap:Int=0){self.cap=cap}
+    mutating func deadline(after time:Double)->Double? {
+        guard cap>0 && time>=recheckAt else{return nil}
+        let delta=time-previous
+        let cycles=(time-anchor)*60
+        let error=(cycles-cycles.rounded())/60
+        if samples==0 || delta>0.24 || abs(error)>0.001 {
+            samples=1;anchor=time;earliest=time;previous=time
+            return nil
+        }
+        guard delta>0.012 else{return nil}
+        previous=time;samples+=1
+        anchor=time-error*(1-1/Double(samples))
+        // A delayed callback can only move the signal later. Once the
+        // pipeline is warm, use the earliest phase in a longer window.
+        earliest=min(time,earliest+(delta*60).rounded()/60)
+        let initial=recheckAt==0
+        guard samples==(initial ? 6:12) else{return nil}
+        // Measured scheduling margins for 3, 4 and 6 ticks per refresh.
+        // At 360 Hz leave time for encoding before the next surface wait.
+        let lead:Double
+        switch cap {
+        case 180:lead=0.0025
+        case 240:lead=initial ? 0.0027:0.002
+        case 360:lead=initial ? 0.00158:0.0011
+        default:return nil
+        }
+        let deadline=(initial ? anchor:earliest)+1/Double(cap)-lead
+        // Timer intervals round to hardware ticks. Recheck only the two
+        // faster caps if consistent backpressure persists after 20 seconds.
+        samples=0
+        guard deadline>time else{return nil}
+        if cap==180 {cap=0}
+        else {recheckAt=time+20}
+        return deadline
+    }
+}
+
 // All gameplay state lives on this single serial queue. The menu is not in the
 // input-to-render path. Inputs retain their timestamp on arrival at the host.
 final class Runner {
@@ -11,7 +57,8 @@ final class Runner {
     private let offline:Bool
     private let surfaces=DispatchQueue(label:"local.akrush.drawable",qos:.userInteractive)
     private var ready:CAMetalDrawable?
-    private var due=false,uncapped=false
+    private var due=false,frameCap=0
+    private var uncapped:Bool {frameCap<=0}
     private var delayed=false
     private var earliest=0.0,minSpacing=0.0
     private var burstTimer:DispatchSourceTimer?
@@ -19,6 +66,11 @@ final class Runner {
     private var inputQueued=false,nextMotionWake=0.0
     private var fallback:MTLTexture?
     private var timer:DispatchSourceTimer?
+    private var fixed60=false
+    private var releases=ReleaseClock()
+    private func resetReleaseClock(){
+        releases=ReleaseClock(live && fixed60 && !offline ? frameCap : 0)
+    }
     private var live=false,parked=false
     private var interval:DispatchTimeInterval = .never
     private var activity:NSObjectProtocol?
@@ -127,6 +179,27 @@ final class Runner {
         layer.colorspace=CGColorSpace(name:CGColorSpace.sRGB)
         #if VERIFY
         if offline && CommandLine.arguments.contains("--verify-input"){
+            for rate in [180,240,360] {
+                var probe=ReleaseClock(rate)
+                let points=(0..<60).compactMap { i -> Double? in
+                    let current=Double(i)/60+Double(i%3)*0.00004
+                    guard let deadline=probe.deadline(after:current) else{return nil}
+                    precondition(i==5 && deadline>current && deadline<current+1/Double(rate))
+                    return deadline
+                }
+                precondition(points.count==1)
+                for i in 0..<12 {
+                    let t=21+Double(i)/60+Double(i%3)*0.00004
+                    let next=probe.deadline(after:t)
+                    if rate==180 || i<11 {precondition(next==nil)}
+                    else {precondition(next.map{$0>t && $0<t+1/Double(rate)} == true)}
+                }
+            }
+            for hz in [48,50,75,90,100,120,144,165,240] {
+                var probe=ReleaseClock(360)
+                for i in 0..<250 {precondition(probe.deadline(after:Double(i)/Double(hz))==nil)}
+            }
+            print("PASS fixed clock alignment, long-session drift checks and unrelated cadences")
             let t=CACurrentMediaTime()
             precondition(Runner.eventTime(t-0.003)==t-0.003 && Runner.eventTime(t-1)>=t)
             send("move",2.0,0,time:t)
@@ -167,7 +240,8 @@ final class Runner {
             renderer.core.begin(json,reset:reset,newSession:fresh,time:now)
             frames=0;epoch=now;fps=0;faults=0;live=true;useAudio=sound
             let stamp=seq
-            uncapped=cap<=0
+            frameCap=cap
+            resetReleaseClock()
             // Retain the cap clock's phase. If a late drawable collides with
             // the very next deadline, space the two frames without moving
             // subsequent deadlines or collecting a backlog of missed ticks.
@@ -293,14 +367,25 @@ final class Runner {
     // At most one drawable can be in flight or reserved. A missed timer
     // tick records demand, never an extra frame to be drawn in a burst.
     private func requestSurface(_ stamp:Int){
-        surfaces.async{[weak self,layer,work] in
+        let observe=releases.cap>0
+        surfaces.async{[weak self,layer,work,renderer] in
+            let enteredAt=observe ? CACurrentMediaTime() : 0
             let surface=autoreleasepool{layer.nextDrawable()}
+            let handed=observe ? CACurrentMediaTime() : 0
+            let capacity=surface != nil && renderer.awaitCapacity()
             work.async{[weak self] in
                 guard let self=self,self.live,self.seq==stamp else{return}
-                guard let surface=surface else{
+                guard capacity,let surface=surface else{
                     self.fail()
                     if self.live {self.requestSurface(stamp)}
                     return
+                }
+                if self.due,handed-enteredAt>0.0065,
+                   let target=self.releases.deadline(after:handed) {
+                    let delay=target-CACurrentMediaTime()
+                    if delay>0 {
+                        self.timer?.schedule(deadline:.now()+delay,repeating:self.interval,leeway:.microseconds(45))
+                    }
                 }
                 self.ready=surface
                 if self.due || self.uncapped {self.frameDue(stamp)}
@@ -312,10 +397,20 @@ final class Runner {
     private func wakeReplay(){
         guard live,parked else{return}
         parked=false;due=true;earliest=0;epoch=CACurrentMediaTime();frames=0;fps=0
+        resetReleaseClock()
         requestSurface(seq)
         timer?.schedule(deadline:.now()+interval,repeating:interval,leeway:.microseconds(45))
     }
-    func surfaceChanged(){work.async{[weak self] in self?.wakeReplay()}}
+    func surfaceChanged(fixed60:Bool){
+        work.async{[weak self] in
+            guard let self=self else{return}
+            self.fixed60=fixed60
+            // A resize or screen handoff invalidates the prior phase, not
+            // the cap selected at the beginning of the session.
+            if self.parked {self.wakeReplay()}
+            else {self.resetReleaseClock()}
+        }
+    }
     private func frameDue(_ stamp:Int){
         guard live,!parked,stamp==seq else{return}
         if offline {draw(stamp);return}
@@ -420,6 +515,7 @@ final class Runner {
 final class MetalPanel:NSView{
     private let surface=CAMetalLayer()
     var loop:Runner!
+    private var fixed60=false
     var quality:Int=2
     override var isOpaque:Bool{true}
     override var acceptsFirstResponder:Bool{true}
@@ -434,14 +530,24 @@ final class MetalPanel:NSView{
     required init?(coder:NSCoder){fatalError("programmatic panel")}
     override func layout(){super.layout();sizeSurface()}
     override func viewDidChangeBackingProperties(){super.viewDidChangeBackingProperties();sizeSurface()}
-    func sizeSurface(){
+    func sizeSurface(screenChanged:Bool=false){
         let w=max(1,bounds.width),h=max(1,bounds.height)
         let ceiling:CGFloat=quality==0 ? 1280*720:quality==1 ? 1920*1080:CGFloat.greatestFiniteMagnitude
         let backing=window?.backingScaleFactor ?? 1
         let scale=min(backing,sqrt(ceiling/(w*h)))
         let size=CGSize(width:round(w*scale),height:round(h*scale))
         if surface.contentsScale != backing{surface.contentsScale=backing}
-        if surface.drawableSize != size{surface.drawableSize=size;loop?.surfaceChanged()}
+        let screen=window?.screen
+        let stable=screen?.maximumFramesPerSecond==60 &&
+            screen?.minimumRefreshInterval==screen?.maximumRefreshInterval &&
+            abs((screen?.minimumRefreshInterval ?? 0)*60-1)<0.0002
+        // Two displays can have the same pixel size and refresh rate
+        // while their compositors release surfaces at different times.
+        if screenChanged || surface.drawableSize != size || fixed60 != stable {
+            if surface.drawableSize != size{surface.drawableSize=size}
+            fixed60=stable
+            loop?.surfaceChanged(fixed60:stable)
+        }
     }
     var pixels:CGSize{surface.drawableSize}
 }

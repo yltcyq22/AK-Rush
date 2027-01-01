@@ -69,8 +69,38 @@ try{
   assert(await page.evaluate(()=>D.game.stats.shots===released&&!D.game.input.shoot));
   await page.evaluate(()=>{window.frozen=false;window.resumeAt=D.t});
   await until(()=>D.t>=resumeAt+6);
-  await page.evaluate(()=>{D.prefs.fpsCap=240;D.paint()});
-  await until(()=>!D.display.fences.length&&D.t>resumeAt+8);
+  for(const cap of [180,240,360]){
+    await page.evaluate(cap=>{
+      window.frozen=true;window.waits=0;window.beforeCap=D.t;
+      D.prefs.fpsCap=cap;D.paint();
+    },cap);
+    await until(()=>window.waits>=4);
+    const held=await page.evaluate(()=>{
+      const g=D.game,p=g.player;
+      p.cool=p.draw=0;
+      const yaw=p.yaw,shots=g.stats.shots;
+      document.dispatchEvent(new MouseEvent('mousemove',{movementX:11,bubbles:true}));
+      D.display.canvas.dispatchEvent(new MouseEvent('mousedown',{button:0,bubbles:true}));
+      window.firstHeld=shots;window.beganAt=g.clock;
+      return [D.t-beforeCap,D.display.fences.length,p.yaw!==yaw,g.input.shoot];
+    });
+    assert.deepEqual(held,[2,2,true,true],String(cap));
+    await page.waitForTimeout(230);
+    const stopped=await page.evaluate(()=>{
+      const g=D.game;
+      D.display.canvas.dispatchEvent(new MouseEvent('mouseup',{button:0,bubbles:true}));
+      const elapsed=g.clock-beganAt;
+      window.released=g.stats.shots;
+      return [D.t-beforeCap,D.display.fences.length,g.stats.shots-firstHeld,elapsed,g.input.shoot];
+    });
+    assert.deepEqual(stopped.slice(0,2),[2,2]);
+    assert(stopped[3]>=.2&&stopped[2]===1+Math.floor((stopped[3]+1e-8)/.1));
+    assert.equal(stopped[4],false);
+    await page.waitForTimeout(125);
+    assert(await page.evaluate(()=>D.game.stats.shots===released&&D.t===beforeCap+2));
+    await page.evaluate(()=>{window.frozen=false;window.resumeAt=D.t});
+    await until(()=>D.t>=resumeAt+6);
+  }
   await page.evaluate(()=>{window.frozen=true;window.waits=0;D.prefs.fpsCap=0;D.paint()});
   await until(()=>window.waits>=3);
   await page.evaluate(()=>D.pause());
@@ -90,5 +120,5 @@ try{
   await until(()=>D.display.fences.length===2);
   assert.deepEqual(await page.evaluate(()=>[D.display.gl.getError(),peak]),[0,2]);
   assert.deepEqual(errors,[]);
-  console.log('PASS Windows GPU backpressure, live mouse, cap changes, pause, failed wait and context restoration');
+  console.log('PASS Windows capped and uncapped GPU backpressure, live mouse, sustained AK, cap changes, pause, failed wait and context restoration');
 }finally{await browser.close()}

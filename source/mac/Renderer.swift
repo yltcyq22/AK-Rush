@@ -106,6 +106,16 @@ final class ArenaRenderer {
         fmt.usage = [.renderTarget]
         return device.makeTexture(descriptor:fmt)
     }
+    // Only one producer can submit work. Check capacity on the drawable
+    // queue so a late GPU completion cannot block input or the shot clock.
+    // Keep the permit unowned until encoding, even across resize and stop.
+    func awaitCapacity()->Bool {
+        // This wait is off the game queue. Allow a transient stall to
+        // recover while retaining the host's bounded failure fallback.
+        guard gate.wait(timeout:.now()+0.25) == .success else{return false}
+        gate.signal()
+        return true
+    }
     func render(to target:MTLTexture,drawable:CAMetalDrawable?,time:@autoclosure ()->Double,fps:Int,audio:Bool)->MTLCommandBuffer? {
         let w=target.width,h=target.height
         if w != zSurface?.width || h != zSurface?.height || configuredFor != requestedSamples{
@@ -135,7 +145,6 @@ final class ArenaRenderer {
         guard zSurface != nil,let pipeline=programs[activeSamples] else{return nil}
         guard gate.wait(timeout:.now()+0.07) == .success else{return nil}
         let transforms=worldBuffers[index],ui=hudBuffers[index]
-        index=(index+1)%worldBuffers.count
         let color=pass.colorAttachments[0]!
         color.texture=msColor ?? target
         if activeSamples>1{color.resolveTexture=target}
@@ -171,6 +180,9 @@ final class ArenaRenderer {
             gate.signal()
         }
         command.commit()
+        // Only submitted work owns a slot. Skipping two slots on failed
+        // encodes could wrap around to a buffer the GPU is still reading.
+        index=(index+1)%worldBuffers.count
         core.submitted()
         return command
     }

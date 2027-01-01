@@ -25,6 +25,13 @@ static unsigned playingRound,playingReload;
 static unsigned voice;
 static int count;
 
+// The engine must be stopped. No realtime consumer can be in rushMix.
+// Do not reset the producer cursor or the game's round/reload generations.
+void rushDiscardStopped(void){
+    memset(voices,0,sizeof voices);
+    voice=0;
+    atomic_store(&consumed,atomic_load(&occupied));
+}
 int rushBank(const void *ptr,int byteCount){
     const int32_t *dir=ptr;
     if(byteCount<4||dir[0]<1||dir[0]>BANK_SIZE||byteCount<4*(dir[0]+1))return 0;
@@ -38,9 +45,7 @@ int rushBank(const void *ptr,int byteCount){
         stereo[k]=channels==2?waves[k]+length:NULL;
         i+=sizes[k]*channels;
     }
-    memset(voices,0,sizeof voices);
-    voice=0;
-    atomic_store(&consumed,atomic_load(&occupied));
+    rushDiscardStopped();
     return 1;
 }
 // Slots are assigned by clipNames in src/audio.js. No file access is needed

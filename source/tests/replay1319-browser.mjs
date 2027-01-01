@@ -54,8 +54,24 @@ try{
  const old=await state();await page.setViewportSize({width:1152,height:768});
  await page.waitForFunction(n=>D.t>n,old[3],{timeout:1600});
  quiet.push(await settle());
+ const guide=()=>page.evaluate(()=>{
+   const c=document.getElementById('guideOverlay');
+   return [c.hidden,c.width,c.height,window.playingClears];
+ });
+ await page.evaluate(()=>{
+   const ctx=document.getElementById('guideOverlay').getContext('2d');
+   const clear=ctx.clearRect.bind(ctx);
+   window.playingClears=0;
+   ctx.clearRect=(...args)=>{
+     if(!D.game.tape.paused)window.playingClears++;
+     return clear(...args);
+   };
+ });
+ assert.deepEqual(await guide(),[false,1152,768,0]);
  await key('Space');assert((await settle())>0);
+ assert.deepEqual(await guide(),[true,1152,768,0]);
  await key('Space');quiet.push(await settle());
+ assert.deepEqual(await guide(),[false,1152,768,0]);
  await key('k');assert((await settle())>0);assert(!(await state())[5]);
  const hidden=await page.evaluate(()=>document.getElementById('inputTime').hidden);
  await key('k');await key('ArrowRight');quiet.push(await settle());

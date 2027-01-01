@@ -162,6 +162,28 @@ for(const compensate of [false,true]){
   }
   console.log('PASS low frames, hitches and all 128 draw masks');
 }
+{
+  const full=new FrameMeter(),compact=new FrameMeter(true);
+  let seed=0x51f1a4;
+  for(const delta of [
+    i=>i%97===0?35:1000/240,i=>i/330+.1,i=>32-i/330,
+    i=>(seed=(Math.imul(seed,1664525)+1013904223)>>>0)%113/7,
+    i=>i%151===0?620:0.5
+  ]){
+    full.reset();compact.reset();
+    let time=1;
+    for(let i=0;i<10000;i++){
+      time+=delta(i);
+      assert.equal(compact.tick(time),full.tick(time));
+      assert.equal(compact.detail,full.detail);
+      if(i%79===0&&full.size){
+        const n=Math.ceil(full.size*.01);
+        assert.deepEqual(compact.slowest(n),full.slowest(n).subarray(-n));
+      }
+    }
+  }
+  console.log('PASS compact 1% and 0.1% lows match sort across resets, ties and ring wraps');
+}
 const ctx=vm.createContext({});vm.runInContext(readFileSync('mac/core.js','utf8'),ctx);
 const c=ctx.core,o={sensitivity:1.2,scope1:1,scope2:1,cross:5,color:0,volume:0,primary:'awp',infinite:true,frameGraph:true};
 const k=.022*DEG*o.sensitivity;

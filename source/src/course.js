@@ -416,7 +416,7 @@ export function paintGate(g,m,w,h,line){
   if(!m||!gateVisible(g))return;
   const d=g.drill,p=g.player,q=routeTarget(d);
   const r=d.turn?entryRadius:exitRadius;
-  const c=0x52ebad,y=.035;
+  const c=0x52ebad,y=.035,viewY=eye(p);
   let u=0,v=0,last=false;
   const test={x:0,z:0};
   for(let i=0;i<circle.length;i++){
@@ -425,7 +425,9 @@ export function paintGate(g,m,w,h,line){
     if(depth<.38){last=false;continue}
     const a=(1+(m[0]*x+m[4]*y+m[8]*z+m[12])/depth)*w/2;
     const b=(1-(m[1]*x+m[5]*y+m[9]*z+m[13])/depth)*h/2;
-    if(a< -80||a>w+80||b< -80||b>h+80||!canSee(p,eye(p),test,y)){last=false;continue}
+    // Each rim point keeps its own visibility bounds. Crossing a cover
+    // edge or jumping above it still falls back to the exact segment.
+    if(a< -80||a>w+80||b< -80||b>h+80||!movingSight(p,viewY,test,y,circle[i])){last=false;continue}
     if(last){
       line(u,v,a,b,Math.max(2,h*.008),0x101a29,.42);
       line(u,v,a,b,Math.max(1.5,h*.004),c,.98);

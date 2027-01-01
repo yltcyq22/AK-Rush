@@ -1,7 +1,7 @@
 import {startTactics,tickTactics,tacticHint,tacticNotes} from './tactics.js';
 // The drills share the real warehouse, damage and stationary guard AI.
 // Position randomness belongs to the round seed, never to the gun RNG.
-import {angle,canSee,wrap} from './arena.js';
+import {angle,canSee,movingSight,wrap} from './arena.js';
 import {STEP,eye,brake,move,speed,aimError} from './physics.js';
 import {guardSight} from './course.js';
 
@@ -82,15 +82,21 @@ function runPeek(g,r,b){
 // First sight uses eye-to-head rays at centre and both edges of the head.
 // The player projection includes zoom / stretch. A bot's decision delay is
 // intentionally independent of this measurement. Reuse stationary rays.
+const oppositeRays=new WeakMap();
 function edgeMask(from,fy,to,ty,sample){
   const a=angle(from,to),dx=Math.cos(a)*.145,dz=Math.sin(a)*.145;
   if(sample){sample.dx=dx;sample.dz=dz}
   const q=from.edgeProbe??={};
   q.x=to.x+dx;q.z=to.z+dz;
-  let mask=canSee(from,fy,q,ty)?1:0;
+  // Keep the two edges independent even when a single tick crosses the
+  // cover. Each direction has a stable per-target key for movingSight.
+  const key=sample||q;
+  let mask=movingSight(from,fy,q,ty,key)?1:0;
   if(mask&&!sample)return mask;
   q.x=to.x-dx;q.z=to.z-dz;
-  if(canSee(from,fy,q,ty))mask|=2;
+  let other=oppositeRays.get(key);
+  if(!other){other={};oppositeRays.set(key,other)}
+  if(movingSight(from,fy,q,ty,other))mask|=2;
   return mask;
 }
 // Use the same head silhouette for the first-sight timestamp and
@@ -161,7 +167,7 @@ export function updateEngagement(g){
     const py=eye(p),by=eye(b);
     if(q.px!==p.x||q.pz!==p.z||q.py!==py||q.by!==by){
       q.px=p.x;q.pz=p.z;q.py=py;q.by=by;
-      q.open=canSee(q,by,p,py)||!!edgeMask(q,by,p,py);
+      q.open=movingSight(q,by,p,py)||!!edgeMask(q,by,p,py);
     }
     d.coverTime=q.open?0:d.coverTime+STEP;
     if(d.coverTime+1e-9>=.04){d.covered=true;d.coveredCount++}

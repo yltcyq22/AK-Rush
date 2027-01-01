@@ -228,3 +228,38 @@ for(const mode of [0,1]){
   assert(m.pairCollateral===1&&m.collateralJudged===1&&!m.pairTransfers&&!m.switchShots);
 }
 console.log('PASS 10.25.1 instant shots, bait prefire, scope edges, collateral exclusion');
+{
+  // Replay a sweep with the same guards while testing each tick as the
+  // first possible sighting. Compare both directions to exact rays.
+  const g=start(8,211,{angleCount:3}),p=g.player,side=g.drill.side;
+  setViewport(g,16/9,1);
+  let samples=0,edgeOnly=0,blocked=0;
+  function sees(from,to,project){
+    const a=angle(from,to),dx=Math.cos(a)*.145,dz=Math.sin(a)*.145;
+    for(const sign of [0,1,-1]){
+      const x=sign*dx,z=sign*dz;
+      if(project&&!g.inView(to,x,z))continue;
+      if(canSee(from,eye(from),{x:to.x+x,z:to.z+z},eye(to)))return sign?2:1;
+    }
+    return 0;
+  }
+  for(let i=0;i<4200;i++){
+    p.x=side*(7+2.6*Math.cos(i*.005));
+    p.z=12.9+2*Math.sin(i*.007);p.yaw=.25*Math.cos(i*.011);
+    p.y=Math.max(0,1.25*Math.sin(i*.007));p.duck=.5+.5*Math.cos(i*.03);
+    g.clock=i/1000;
+    for(const b of g.bots){
+      b.yaw=angle(b,p);b.duck=.5+.5*Math.sin(i*.021+b.id);
+      b.vision.you=b.vision.them=null;
+      const seen=sees(p,b,true),reverse=sees(b,p,false);
+      sampleVision(g,b);
+      assert.equal(b.vision.you,seen?g.clock:null);
+      assert.equal(b.vision.them,reverse?g.clock:null);
+      if(seen===2||reverse===2)edgeOnly++;
+      if(!seen&&!reverse)blocked++;
+      samples++;
+    }
+  }
+  assert(edgeOnly&&blocked);
+  console.log('PASS moving head edges on both sides',samples,edgeOnly,blocked);
+}

@@ -20,6 +20,9 @@ try{
     // Inject both early and late deadlines while retaining the real message port.
     const result=await q.evaluate(async()=>{
       const g=D.game;g.freeze=0;g.think=()=>{};
+      // Synthetic deadlines run without waiting for wall-clock GPU time.
+      // gpu13110-browser covers busy, failed and restored devices separately.
+      if(window.akWindows)D.display.gl.clientWaitSync=()=>D.display.gl.ALREADY_SIGNALED;
       const queue=[],raf=requestAnimationFrame.bind(window),timer=setTimeout.bind(window);
       let wake;
       function trap(cb,delay){

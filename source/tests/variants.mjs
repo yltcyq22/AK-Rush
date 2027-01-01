@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {Match} from '../src/match.js';
-import {startExercise,journal,remember,decode,encode,editorCode} from '../src/scenarios.js';
+import {startExercise,journal,reviewPool,remember,decode,encode,editorCode} from '../src/scenarios.js';
 import {variantTask,variantProfile} from '../src/variants.js';
 import {roundData} from '../src/analysis.js';
 import {saveRound} from '../src/diary.js';
@@ -79,5 +79,31 @@ for(const mode of [{practice:6},{practice:7},{practice:8},{practice:11},{practic
   const h=new Match(undefined,42);h.configure(mode);h.reset();
   const mixed=encode({...h,exercise:{current:{opts:{mixedStart:true}}}});
   assert(decode(mixed)?.opts.mixedStart);
+}
+// Reading a full book repeatedly must return independent entries. Only
+// the validity and fixed-lane flags of a code can survive between reads.
+{
+  const k='akRush.challenges.v1';
+  const codes=Array.from({length:430},(_,i)=>encode({roundSeed:i+1,practice:2,count:5,level:1}));
+  const fixed=encode({roundSeed:351,practice:1});
+  const survival=encode({roundSeed:352,duelType:2});
+  const invalid=codes[0]+'#';
+  const review=[{source:fixed,day:1},{source:survival,day:2},{source:codes[1],previous:invalid,day:2}];
+  for(let i=0;i<280;i++){
+    const book=codes.slice(i,i+40).map(code=>({code,mode:'preaim'}));
+    const rows=codes.slice(i+40,i+77).map((source,j)=>({source,day:2,previous:codes[i+80+j]}));
+    storage.set(k,JSON.stringify({book:[{code:invalid},...book],review:review.concat(rows)}));
+    const a=journal();
+    assert.deepEqual(a.book,book);
+    assert.deepEqual(reviewPool(a),rows);
+    a.book[0].code='';a.review[3].day=0;
+    const opts=decode(rows[0].source).opts;opts.practice=1;
+    assert.deepEqual(journal().book,book);
+    assert.deepEqual(reviewPool(journal()),rows);
+  }
+  storage.set(k,'{');
+  assert.deepEqual(journal(),{book:[]});
+  storage.clear();
+  assert.deepEqual(journal(),{book:[]});
 }
 console.log('PASS',probed,'changed drills incl. preaim and authored positions, date rollover, retry isolation, followup, failed and mastered retests');

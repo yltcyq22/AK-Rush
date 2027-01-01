@@ -676,6 +676,10 @@ export class UI{
       el.replayFill.style.transform='scaleX('+tape.fraction+')';
       el.cue.style.left=100*tape.mark/tape.duration+'%';
       put('cueMap',tape.legend);put('cueNote',tape.event+'  /  '+tape.tip);
+      // Coach lines are only visible on a held frame. Keep the full-size
+      // canvas out of playback, then redraw it at the current viewport.
+      show(el.guideOverlay,!!tape.paused);
+      if(!tape.paused)return;
       const cv=el.guideOverlay,w=innerWidth,h=innerHeight;
       if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h}
       const c=cv.getContext('2d');c.clearRect(0,0,w,h);
