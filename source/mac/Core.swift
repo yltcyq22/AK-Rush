@@ -21,6 +21,7 @@ final class GameCore {
     private(set) var drawIndices=0
     let uiCapacity:Int
     private var failed=false
+    private(set) var replayStill=false
     private let prepareGraph:JSValue
     private var nextPlot=0.0
     private var measure=false
@@ -87,6 +88,8 @@ final class GameCore {
             guard body.utf8.count<16384 else{return}
             self?.onSummary?(body)
         }
+        let hold:@convention(block) ()->Void = { [weak self] in self?.replayStill=true }
+        context.setObject(hold,forKeyedSubscript:"holdReplay" as NSString)
         context.setObject(clock,forKeyedSubscript:"frameClock" as NSString)
         context.setObject(save,forKeyedSubscript:"pushSummary" as NSString)
         guard JSObjectGetTypedArrayByteLength(ref,packets.jsValueRef,nil)==768*8,JSObjectGetTypedArrayByteLength(ref,commands.jsValueRef,nil)==128,meshBytes>0,meshBytes%28==0,indexBytes>0,indexBytes%12==0,matrixBytes>0,uiCapacity>=32768 else{throw ArenaError.broken("Unexpected geometry")}
@@ -97,7 +100,7 @@ final class GameCore {
     }
     private(set) var frameGraph=false
     func begin(_ prefs:String,reset:Bool,newSession:Bool,time:Double){
-        failed=false
+        failed=false;replayStill=false
         let settings=try? JSONSerialization.jsonObject(with:Data(prefs.utf8)) as? [String:Any]
         frameGraph=settings?["frameGraph"] as? Bool ?? false
         measure=settings?["inputMeter"] as? Bool ?? false
@@ -115,6 +118,9 @@ final class GameCore {
     func flushMotion(){
         guard used>0 else{return}
         let count=used;used=0
+        // Resting replay ignores motion. A down event flushes all earlier
+        // packets before enabling movement for a new scrub.
+        if replayStill{return}
         guard let dst=JSObjectGetTypedArrayBytesPtr(vm.jsGlobalContextRef,packets.jsValueRef,nil) else{
             for i in stride(from:0,to:count,by:3){input("move",motionData[i],motionData[i+1],motionData[i+2])}
             return
@@ -126,6 +132,9 @@ final class GameCore {
         motionBatch.call(withArguments:[count/3])
     }
     func input(_ kind:String,_ x:Any,_ y:Double,_ time:Double){
+        // Forward key-up to release held movement for B/Y, but a release
+        // cannot change the picture in a paused replay.
+        if kind != "move" && (kind != "key" || y != 0){replayStill=false}
         if measure && kind=="move" && time>0 {
             eventAt=time;received=max(0,(CACurrentMediaTime()-time)*1000)
         }
@@ -140,6 +149,7 @@ final class GameCore {
         memcpy(dst,ptr,n);return true
     }
     func step(now:Double,width:Int,height:Int,fps:Int,transforms:MTLBuffer,overlay:MTLBuffer,audio:Bool,gpuMS:Double=0)->Int{
+        replayStill=false
         let args:[Any]=frameGraph ? [now,width,height,fps,waitMS,submitMS,gpuMS] : submitMS>0 ? [now,width,height,fps,waitMS,submitMS] : [now,width,height,fps]
         submitMS=0
         guard let n=render.call(withArguments:args)?.toInt32(),n>0,!failed else{return 0}

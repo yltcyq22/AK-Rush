@@ -49,7 +49,7 @@ function emit(type,a,b,c,d,passes,detail){
 }
 const game=new Match(emit);
 game.stamp=()=>globalThis.frameClock?.()??Date.now();
-let cpuCost=0,inputCost=0;
+let cpuCost=0,inputCost=0,heldReplay=false;
 function restart(repeat=false){
   game.reset(repeat);readMovement(game.input,held);
 }
@@ -96,7 +96,7 @@ function begin(json,reset,newSession,now){
   prefs.best??=[];
   if(prior.best)for(let j=0;j<recordCount;j++)mergeBest(prefs.best,j,prior.best[j]);
   cursor=previous=now;residual=0;active=true;held.clear();game.input=emptyInput();
-  hud.tab=false;
+  hud.tab=false;heldReplay=false;
   started=true;channels[0]=0;
   if(reset||game.ended&&!keepReview(game))restart(prefs.manualStart?'manual':false);
   // Batches suppress optional effects. Practice targets and ball geometry
@@ -121,9 +121,9 @@ function applyInput(kind,x,y,time){
     if(prefs.wheelJump&&game.player.ground&&!game.freeze&&!game.ended)game.input.jump=true;
   }else if(kind==='scope'){game.scope();
   }else if(kind==='click'){
-    if(game.tape.playing){game.tape.drag(x);return}
     if(!x)game.input.shoot=false;
-    else if(!game.input.shoot)game.triggerDown();
+    if(game.tape.playing){game.tape.drag(x);return}
+    if(x&&!game.input.shoot)game.triggerDown();
   }else if(kind==='key'){
     if(x==='Tab'){hud.tab=!!y;return}
     if(y&&game.ended&&game.tape.key(game,x)){hud.tab=false;return}
@@ -154,6 +154,9 @@ function motionBatch(n){
   if(t)inputCost+=Math.max(0,game.stamp()-t-(cpuCost-before));
 }
 function tick(now,width,height,fps,wait,submit,gpuMS=0){
+  if(heldReplay){
+    previous=now;heldReplay=false;meter.reset();timing.reset();
+  }
   if(prefs.frameGraph)meter.gpu=gpuMS;
   setViewport(game,width/height,prefs.viewMode);
   if(prefs.inputMeter&&submit>0)timing.add(wait,submit,now*1000);
@@ -169,6 +172,10 @@ function tick(now,width,height,fps,wait,submit,gpuMS=0){
   const fpsText=prefs.fps||prefs.frameGraph?meter.tick(now*1000):'';
   const count=hud.paint(game,prefs,width,height,fpsText,scene.world,timing.label,meter);
   if(drawStart){meter.cost(cpuCost,game.aiCost||0,game.stamp()-drawStart,inputCost);inputCost=cpuCost=game.aiCost=0}
+  if(game.tape.still&&globalThis.holdReplay){
+    heldReplay=true;
+    globalThis.holdReplay();
+  }
   return count;
 }
 function state(stop=false){

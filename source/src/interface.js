@@ -2,7 +2,7 @@ import {drillCount,sizes,survivalName,practiceName,practiceInfo,practiceBrief} f
 import {MAX_TARGETS,placementCount,placementGoal,placementLine,placementResult,progress} from './placement.js';
 import {autoAdvance,keepReview,seriesLabel,seriesPrefs,seriesMode,runName,runHelp,runKey,allowsEndless} from './series.js';
 import {ballOptions,ballIndex,ballStance,showBallMotion,ballValues,ballPoints,pace,ballTip,saveBallScore,sizeNames} from './balls.js';
-import {plotTrail,trailKey,plotMarkers,routeGuide,paintGate} from './course.js';
+import {plotTrail,trailKey,plotMarkers,routeGuide,routeLabel,gateVisible,paintGate} from './course.js';
 import {planLabel} from './plan.js';
 import {replayKeys,paintCoach,coachTip} from './replay.js';
 import {initFront} from './front.js';
@@ -457,7 +457,7 @@ export class UI{
     put('levelLabel',g.duelType===2||g.practice===5||g.ballMode||g.loopFlash?modeName(g):difficulties[g.level].name+' · '+modeName(g));
     $('stop').classList.toggle('stopDrill',g.practice===1);
     this.lastSpeed=null;this.hp=-1;this.mag=-1;this.reserve=-1;
-    this.routeTime=-1;see('routeCard',g.practice===2&&!g.noGuide);
+    this.routeView=null;see('routeCard',g.practice===2&&!g.noGuide);
     $('hud').classList.toggle('balls',!!g.ballMode);
     see('ballHud',g.ballMode);see('ballBar',g.ballMode&&g.run!==3);
     put('ballCaption',g.run===3?'最高连中':'最高分');
@@ -553,6 +553,34 @@ export class UI{
       }
     }
   }
+  routeFrame(g,cv){
+    const d=g.drill,p=g.player,key=trailKey(d),v=this.routeView??={};
+    const base=this.trailCanvas??=document.createElement('canvas');
+    const dirty=v.trail!==key||v.turn!==d.turn||base.width!==cv.width||base.height!==cv.height;
+    // Shots and changeovers can share a tick. Do not key the map by time.
+    if(!dirty&&v.x===p.x&&v.z===p.z&&v.yaw===p.yaw&&v.left===d.left&&v.leg===d.leg&&
+       v.exit===d.exit&&v.cleared===d.rounds.length&&v.total===d.total&&v.single===d.single&&
+       v.death===g.death&&v.win===g.win&&v.end===g.ended)return;
+    v.x=p.x;v.z=p.z;v.yaw=p.yaw;v.left=d.left;v.leg=d.leg;v.exit=d.exit;
+    v.cleared=d.rounds.length;v.total=d.total;v.single=d.single;
+    v.death=g.death;v.win=g.win;v.end=g.ended;
+    put('routeLabel',routeLabel(d));put('routeGuide',routeGuide(g));
+    const ctx=cv.getContext('2d');
+    const stroke=c=>(x,y,u,v,w,col)=>{
+      c.strokeStyle='#'+col.toString(16);c.lineWidth=w;c.beginPath();c.moveTo(x,y);c.lineTo(u,v);c.stroke();
+    };
+    if(dirty){
+      if(base.width!==cv.width)base.width=cv.width;
+      if(base.height!==cv.height)base.height=cv.height;
+      const bg=base.getContext('2d');
+      bg.setTransform(2,0,0,2,0,0);bg.clearRect(0,0,152,184);bg.lineCap='round';
+      plotTrail(d,stroke(bg));
+      v.trail=key;v.turn=d.turn;
+    }
+    ctx.resetTransform();ctx.clearRect(0,0,cv.width,cv.height);ctx.drawImage(base,0,0);
+    ctx.setTransform(2,0,0,2,0,0);ctx.lineCap='round';
+    plotMarkers(g,stroke(ctx),(x,y,r,c)=>{ctx.fillStyle='#'+c.toString(16);ctx.beginPath();ctx.arc(x,y,r,0,2*Math.PI);ctx.fill()});
+  }
   flashFrame(g,s){
     const d=g.duel,flight=d?.phase==='flight'&&!g.ended;
     const active=needsDrillHUD(g);
@@ -564,7 +592,7 @@ export class UI{
     if(alpha>0){style(veil,'opacity',String(alpha));veil.classList.toggle('dim',s.dimFlash)}
     const hint=g.exercise?.kind==='mixed'||g.exercise?.variant?.test?'':practiceHint(g)||drillHint(g);
     see('drillHint',hint);if(hint)put('drillHint',hint);
-    const gate=g.practice===2&&!g.noGuide&&!g.ended&&!g.player.zoom;
+    const gate=gateVisible(g);
     show(canvas,flight||gate);
     if(!flight&&!gate)return;
     const w=innerWidth,h=innerHeight;
@@ -659,27 +687,7 @@ export class UI{
       return;
     }
     const route=g.practice===2&&(!g.noGuide||g.ended);see('routeCard',route);
-    if(route&&(this.routeTime!==g.clock||this.routeYaw!==p.yaw||this.routeEnd!==g.ended)){
-      this.routeTime=g.clock;this.routeYaw=p.yaw;this.routeEnd=g.ended;
-      put('routeLabel',g.drill.single?'本侧重练':'清点  '+g.drill.rounds.length+' / '+g.drill.total);
-      put('routeGuide',routeGuide(g));
-      const cv=el.coursePlot,ctx=cv.getContext('2d'),d=g.drill;
-      const base=this.trailCanvas??=document.createElement('canvas'),key=trailKey(d);
-      const stroke=c=>(x,y,u,v,w,col)=>{
-        c.strokeStyle='#'+col.toString(16);c.lineWidth=w;c.beginPath();c.moveTo(x,y);c.lineTo(u,v);c.stroke();
-      };
-      if(this.lastTrail!==key||this.lastTurn!==d.turn||base.width!==cv.width||base.height!==cv.height){
-        if(base.width!==cv.width)base.width=cv.width;
-        if(base.height!==cv.height)base.height=cv.height;
-        const bg=base.getContext('2d');
-        bg.setTransform(2,0,0,2,0,0);bg.clearRect(0,0,152,184);bg.lineCap='round';
-        plotTrail(d,stroke(bg));
-        this.lastTrail=key;this.lastTurn=d.turn;
-      }
-      ctx.resetTransform();ctx.clearRect(0,0,cv.width,cv.height);ctx.drawImage(base,0,0);
-      ctx.setTransform(2,0,0,2,0,0);ctx.lineCap='round';
-      plotMarkers(g,stroke(ctx),(x,y,r,c)=>{ctx.fillStyle='#'+c.toString(16);ctx.beginPath();ctx.arc(x,y,r,0,2*Math.PI);ctx.fill()});
-    }
+    if(route)this.routeFrame(g,el.coursePlot);
     this.flashFrame(g,s);
     if(this.openTab&&Math.floor(now*10)!==this.statAt){this.statAt=Math.floor(now*10);this.updateStats()}
     if(g.practice===5){

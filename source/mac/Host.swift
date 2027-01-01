@@ -19,7 +19,17 @@ final class Runner {
     private var inputQueued=false,nextMotionWake=0.0
     private var fallback:MTLTexture?
     private var timer:DispatchSourceTimer?
-    private var live=false
+    private var live=false,parked=false
+    private var interval:DispatchTimeInterval = .never
+    private var activity:NSObjectProtocol?
+    private func activate(){
+        guard !offline,activity==nil else{return}
+        activity=ProcessInfo.processInfo.beginActivity(options:[.userInitiatedAllowingIdleSystemSleep,.latencyCritical],reason:"AK Rush active training")
+    }
+    private func deactivate(){
+        if let ticket=activity{ProcessInfo.processInfo.endActivity(ticket);activity=nil}
+    }
+    deinit{deactivate()}
     private var seq=0
     private var fps=0
     private var frames=0
@@ -151,6 +161,7 @@ final class Runner {
         inputLock.lock();pending.removeAll(keepingCapacity:true);inputLock.unlock()
         work.async{ [self] in
             stopLoop()
+            activate()
             let now=CACurrentMediaTime()
             renderer.requestedSamples=msaa
             renderer.core.begin(json,reset:reset,newSession:fresh,time:now)
@@ -172,7 +183,8 @@ final class Runner {
                 // needed to keep firing during a stall without mouse input.
                 let rate=uncapped ? 180:cap
                 let clock=DispatchSource.makeTimerSource(flags:.strict,queue:work)
-                clock.schedule(deadline:.now(),repeating:.nanoseconds(1_000_000_000/rate),leeway:.microseconds(45))
+                interval = .nanoseconds(1_000_000_000/rate)
+                clock.schedule(deadline:.now(),repeating:interval,leeway:.microseconds(45))
                 clock.setEventHandler{[weak self] in self?.frameDue(stamp)}
                 timer=clock;clock.resume()
             }else if offline{spin(stamp)}
@@ -190,7 +202,8 @@ final class Runner {
             useAudio=false
         }
         burstTimer?.cancel();burstTimer=nil;burstAt=0
-        seq+=1;live=false;timer?.cancel();timer=nil
+        deactivate()
+        seq+=1;live=false;parked=false;timer?.cancel();timer=nil
         fallback=nil;ready=nil;due=false;delayed=false;earliest=0
     }
     func stop(_ callback:((String)->Void)?=nil){
@@ -231,6 +244,7 @@ final class Runner {
                 autoreleasepool {
                     self.drain()
                     if self.useAudio {self.renderer.core.flushSound(true)}
+                    if self.parked && !self.renderer.core.replayStill {self.wakeReplay()}
                 }
             }
         }
@@ -293,8 +307,17 @@ final class Runner {
             }
         }
     }
+    // A paused replay retains the last presented image, never a drawable.
+    // Buttons/keys arrive on the normal input queue even with no frame timer.
+    private func wakeReplay(){
+        guard live,parked else{return}
+        parked=false;due=true;earliest=0;epoch=CACurrentMediaTime();frames=0;fps=0
+        requestSurface(seq)
+        timer?.schedule(deadline:.now()+interval,repeating:interval,leeway:.microseconds(45))
+    }
+    func surfaceChanged(){work.async{[weak self] in self?.wakeReplay()}}
     private func frameDue(_ stamp:Int){
-        guard live,stamp==seq else{return}
+        guard live,!parked,stamp==seq else{return}
         if offline {draw(stamp);return}
         guard let drawable=ready else{
             if due {
@@ -326,6 +349,12 @@ final class Runner {
         if drawable.texture.width==Int(size.width)&&drawable.texture.height==Int(size.height){
             due=false
             draw(stamp,drawable)
+            if live && faults==0 && renderer.core.replayStill {
+                parked=true;timer?.schedule(deadline:.distantFuture)
+                deactivate()
+                return
+            }
+            if live && activity==nil {activate()}
         }else{due=true}
         if live {requestSurface(stamp)}
     }
@@ -411,7 +440,8 @@ final class MetalPanel:NSView{
         let backing=window?.backingScaleFactor ?? 1
         let scale=min(backing,sqrt(ceiling/(w*h)))
         let size=CGSize(width:round(w*scale),height:round(h*scale))
-        if surface.drawableSize != size{surface.contentsScale=backing;surface.drawableSize=size}
+        if surface.contentsScale != backing{surface.contentsScale=backing}
+        if surface.drawableSize != size{surface.drawableSize=size;loop?.surfaceChanged()}
     }
     var pixels:CGSize{surface.drawableSize}
 }

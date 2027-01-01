@@ -323,6 +323,8 @@ export function updateCourse(g){
   d.turn=true;p.half=0;d.exit=mark(-d.home,1,spawnX,-endZ);
 }
 export const routeTarget=d=>d.exit;
+export const routeLabel=d=>d.single?'本侧重练':'清点  '+d.rounds.length+' / '+d.total;
+export const gateVisible=g=>g.practice===2&&!g.drill.left&&!g.player.zoom&&!g.ended&&!g.noGuide;
 export function routeGuide(g){
   const d=g.drill;
   if(g.death)return '红线 · 致命枪线';
@@ -411,8 +413,8 @@ export function plotMarkers(g,line,dot){
 // the camera or cover, and keep the small route map for off-screen marks.
 const circle=Array.from({length:41},(_,j)=>[Math.cos(j*Math.PI/20),Math.sin(j*Math.PI/20)]);
 export function paintGate(g,m,w,h,line){
+  if(!m||!gateVisible(g))return;
   const d=g.drill,p=g.player,q=routeTarget(d);
-  if(d.left||p.zoom||g.ended||g.noGuide||!m)return;
   const r=d.turn?entryRadius:exitRadius;
   const c=0x52ebad,y=.035;
   let u=0,v=0,last=false;

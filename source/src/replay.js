@@ -218,6 +218,9 @@ export class ReplayTape{
     }
     if(this.at>this.duration+.35*this.rate)this.stop(g);
   }
+  // A held scrub can move without a keyboard event. Only the released,
+  // paused view can sleep until the next control or resize.
+  get still(){return this.playing&&this.paused&&!this.dragging}
   get legend(){
     return !this.paused?'':'蓝线 走位   青点 急停   黄点 开枪   红线 敌方枪线'+(this.ref?'   绿 遮挡点':this.routeGoal?'   绿 路线目标':'');
   }

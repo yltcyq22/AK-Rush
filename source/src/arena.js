@@ -108,12 +108,23 @@ export const searchSpots=[...sweep,...sweep.map(([x,z])=>[x,-z])];
 const contact={x:0,z:0,push:0};
 export function polygonContact(x,z,r,b){
   let far=-Infinity,plane=null,best=Infinity,bx=0,bz=0;
-  for(const e of b.edges){
+  const edges=b.edges;
+  for(let i=0;i<edges.length;i++){
+    const e=edges[i];
     const u=x-e.x,v=z-e.z,sep=u*e.nx+v*e.nz;
     if(sep>=r)return null;
     if(sep>far){far=sep;plane=e}
     const f=clamp((e.dx*u+e.dz*v)*e.inv,0,1);
     const dx=u-f*e.dx,dz=v-f*e.dz,q=dx*dx+dz*dz;
+    // An exterior point whose perpendicular foot is strictly within a
+    // convex edge is closest to that edge. Preserve the full search at
+    // vertices and at the near-zero threshold used for inside contacts.
+    if(sep>1e-7&&f>1e-6&&f<.999999){
+      if(q>=r*r)return null;
+      const d=Math.sqrt(q);
+      contact.x=dx/d;contact.z=dz/d;contact.push=r-d;
+      return contact;
+    }
     if(q<best){best=q;bx=dx;bz=dz}
   }
   if(far<=0||best<1e-16){

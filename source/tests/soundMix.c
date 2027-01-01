@@ -38,5 +38,32 @@ int main(void){
     assert(live==POLY && front==1);
     push(-1,0,0,1,0);rushMix(l,r,64);
     for(int k=0;k<64;k++)assert(!l[k]&&!r[k]);
-    puts("PASS mono, stereo, filter, rate, delay, reload cancel, saturation, reset");
+    // An inactive output can leave an entire backlog pending. Control
+    // messages must still discard it, including sounds already playing.
+    for(int kind=0;kind<=1;kind++){
+        push(0,kind,0,1,0);
+        rushMix(l,r,1);assert(l[0]>0);
+        for(int k=0;k<270;k++)push(0,kind,0,1,0);
+        push(kind?-2:-1,0,0,1,0);
+        rushMix(l,r,64);
+        for(int k=0;k<64;k++)assert(!l[k]&&!r[k]);
+    }
+    // A new shot following reset in the same batch must still play.
+    for(int k=0;k<270;k++)push(0,0,0,1,0);
+    float next[]={2,-1,0,0,0,0,0,0,1,.25f,1,0,0,0,2};
+    rushPush(next);rushMix(l,r,64);
+    assert(fabsf(l[0]-.0625f)<1e-6f && fabsf(r[0]+.0625f)<1e-6f);
+    // Even after every slot is full, later cancellations are observed.
+    for(int k=0;k<8;k++){
+        for(int j=0;j<270;j++)push(1,1,0,1,0);
+        push(-1,0,0,1,0);
+    }
+    rushMix(l,r,64);
+    for(int k=0;k<64;k++)assert(!l[k]&&!r[k]);
+    // Cancel only older reloads. Keep a regular voice and a new reload.
+    push(0,1,0,1,0);push(0,0,0,1,0);push(-2,0,0,1,0);push(1,1,0,1,0);
+    rushMix(l,r,1);
+    float mono=.01f*.25f*sqrtf(.5f);
+    assert(fabsf(l[0]-mono-.0625f)<1e-6f && fabsf(r[0]-mono+.0625f)<1e-6f);
+    puts("PASS mono, stereo, filter, rate, delay, saturation, reset, backlog and selective reload cancellation");
 }

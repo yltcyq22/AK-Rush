@@ -22,9 +22,9 @@ import {STEP,turnView} from './physics.js';
 
 const canvas=$('game'),prefs=load(),sound=new Sound(recordings),held=new Set();
 let display,ui,mode='loading',ready=false,running=false,asking=false,epoch=0,free=false,dragging=false;
-let simTime=0,budget=0,prev=0,lastPaint=-300,refresh=true,nextPaint=0;
+let simTime=0,budget=0,prev=0,lastPaint=-300,refresh=true,nextPaint=0,heldReplay=false;
 const host=location.protocol==='file:'&&window.webkit?.messageHandlers?.akRush;
-let hostLocked=false,hostFull=false,metalPlaying=false;
+let hostLocked=false,hostFull=false,metalPlaying=false,graphicsLost=false;
 let pointerSource='system',rawPackets=false;
 const embedded=window!==window.top&&window.origin==='null';
 // Training selections stay tentative until mouse capture is accepted.
@@ -102,8 +102,17 @@ function menu(){
   pendingTraining=null;epoch++;asking=false;pendingRestart=false;running=false;free=false;clearInput();clearLock();
   sound.pause();game.resetSession();game.configure(prefs);game.reset();setMode('menu');ui.refresh();
 }
+function waitingForGraphics(){
+  if(!graphicsLost&&!display.gl.isContextLost())return false;
+  notice('图形设备连接中断，正在恢复');
+  return true;
+}
 function resume(useFree=false){
   if(!ready)return;
+  if(waitingForGraphics()){
+    asking=false;pendingTraining=null;pendingRestart=false;
+    clearLock();sound.pause();return;
+  }
   if(useFree)ui.inputSource('unlocked');
   else if(!host)ui.inputSource(pointerSource);
   asking=false;
@@ -161,6 +170,7 @@ async function captureMouse(lock,raw,serial){
 }
 async function requestControl(restart=false,standardOnly=false,selection=null){
   if(!ready||asking||!$('prefs').hidden||$('lockHelp').open)return;
+  if(!(host&&window.akMetal)&&waitingForGraphics())return;
   if(live()&&owned()){if(restart)startRound('manual');return}
   pendingTraining=mode==='menu'?selection:null;
   pendingRestart=restart&&mode==='paused'&&!(host&&window.akMetal);
@@ -245,7 +255,7 @@ function accountInput(fn){
 // In window mode the matching release can be delivered to another
 // window. Stop held actions as of the boundary event, not the last frame.
 function releasePointer(e){
-  if(game.input.shoot||game.tape.dragging)advanceInput(e);
+  if(e&&(game.input.shoot||game.tape.dragging))advanceInput(e);
   game.input.shoot=false;
   game.tape.drag(false);
   dragging=false;
@@ -255,7 +265,8 @@ function keyDown(e){
   if(e.metaKey||e.altKey){
     // A browser shortcut may consume the matching key-up on macOS.
     if(live()&&!e.repeat&&(e.code==='MetaLeft'||e.code==='MetaRight')){
-      advanceInput(e);
+      advanceInput(e);releasePointer();
+      clutch=false;document.body.classList.remove('clutch');
       for(const k of ['KeyW','KeyA','KeyS','KeyD','KeyC'])held.delete(k);
       readMovement(game.input,held);ui.tab(false);
     }
@@ -287,6 +298,7 @@ function keyDown(e){
   e.preventDefault();if(e.repeat)return;
   advanceInput(e);
   if(k==='Escape'||k==='KeyP'){pause();return}
+  if(game.tape.still)repaint();
   if(game.ended&&game.tape.key(game,k)){ui.tab(false);return}
   if(k==='KeyB'&&game.canRetry){
     // B, like Y, preserves physical movement but not the trigger or jump.
@@ -325,7 +337,7 @@ function press(e){
   if(clutch||(e.target!==canvas&&!owned()))return;
   e.preventDefault();
   // Ctrl changes stance only. A secondary click can never own the trigger.
-  if(game.tape.playing){if(e.button===0)game.tape.drag(true);return}
+  if(game.tape.playing){if(e.button===0){game.tape.drag(true);repaint()}return}
   if(e.button===2){
     if(game.player.weapon==='awp'){
       advanceInput(e);game.scope();
@@ -399,16 +411,21 @@ function repaint(){
 }
 function frame(){
   framePending=false;
-  if(metalPlaying||document.hidden||!ready)return;
-  if(running||mode==='menu'&&display.frameCount<5)wakeDisplay();
+  if(metalPlaying||graphicsLost||document.hidden||!ready)return;
+  const still=running&&game.tape.still;
+  if(running&&!still||mode==='menu'&&display.frameCount<5)wakeDisplay();
   const now=performance.now();
-  if(winHost&&running&&prefs.fpsCap>0){
+  if(heldReplay){
+    // A long pause is outside both animation time and frame statistics.
+    prev=now;nextPaint=0;heldReplay=false;meter.reset();timing.reset();
+  }
+  if(winHost&&running&&!still&&prefs.fpsCap>0){
     const interval=1000/prefs.fpsCap;
     if(!refresh&&now<nextPaint-.08)return;
     nextPaint=refresh||now-nextPaint>=interval?now+interval:nextPaint+interval;
   }
   const dt=clamp((now-prev)/1000,0,.1);prev=now;
-  if(free&&running&&freeHint&&now>freeHint){freeHint=0;see('fallback',false)}
+  if(free&&running&&freeHint&&(now>freeHint||still)){freeHint=0;see('fallback',false)}
   setViewport(game,display.aspect,prefs.viewMode);
   advance(now);
   // The light menu owns its preview. Let the WebGL pipeline warm up, then idle.
@@ -424,7 +441,7 @@ function frame(){
       if(label!==$('inputTime').textContent)$('inputTime').textContent=label;
       see('inputTime',true);
     }
-    lastPaint=now;refresh=false;
+    lastPaint=now;refresh=false;heldReplay=running&&game.tape.still;
     if((prefs.fps||prefs.frameGraph)&&running){
       const status=meter.tick(now);
       if(prefs.frameGraph&&now>=meter.nextPlot){ui.plotFrames(meter);meter.nextPlot=now+75}
@@ -582,14 +599,26 @@ function input(){
   canvas.addEventListener('mouseleave',e=>{if(free){firstMotion=true;releasePointer(e)}});
   window.addEventListener('mousedown',accountInput(press));
   window.addEventListener('mouseup',accountInput(release));
+  window.addEventListener('pointercancel',accountInput(e=>{
+    if(running&&e.pointerType==='mouse')releasePointer(e);
+  }));
   window.addEventListener('keydown',accountInput(keyDown));
   window.addEventListener('keyup',accountInput(keyUp));
   window.addEventListener('contextmenu',e=>{if(live())e.preventDefault()});
   window.addEventListener('resize',()=>{display.resize()});
   window.addEventListener('blur',pause);
   document.addEventListener('visibilitychange',()=>{if(document.hidden)pause();else repaint()});
-  canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();pause();notice('图形设备连接中断，正在恢复')});
-  canvas.addEventListener('webglcontextrestored',()=>notice('图形设备已恢复'));
+  canvas.addEventListener('webglcontextlost',e=>{
+    e.preventDefault();graphicsLost=true;
+    // The hidden menu canvas is independent of an active native match.
+    if(metalPlaying||asking&&host&&window.akMetal)return;
+    if($('lockHelp').open)$('lockHelp').close();
+    pause();notice('图形设备连接中断，正在恢复');
+  });
+  canvas.addEventListener('webglcontextrestored',()=>{
+    graphicsLost=false;
+    if(!metalPlaying){repaint();notice('图形设备已恢复')}
+  });
 }
 async function setup(){
   display=new Display(canvas);display.onResize=repaint;await display.prepare();

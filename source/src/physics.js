@@ -304,6 +304,13 @@ export function constrain(p){
   // Solve the two contacts at a narrow throat together. Cancel pressure
   // into the corner, without letting the order of the walls choose a side.
   if(!resolveNearby(p))return;
+  // Check before iterating. Open ground never visits the cache.
+  if(tightCorners.size){
+    const q=tightCorners.get(px);
+    if(q&&q.half===p.half&&q.pz===pz&&q.py===py&&Object.is(q.vx,vx)&&Object.is(q.vz,vz)){
+      p.x=q.x;p.z=q.z;p.vx=q.outX;p.vz=q.outZ;return;
+    }
+  }
   // A push from the second cheek can make the previously tested first
   // cheek a new contact. Do one check even after a single initial hit.
   for(let pass=0;pass<64;pass++){
@@ -316,13 +323,6 @@ export function constrain(p){
         tightCorners.set(px,{half:p.half,pz,py,vx,vz,x:p.x,z:p.z,outX:p.vx,outZ:p.vz});
       }
       break;
-    }
-    // Open ground and ordinary wall slides never need a lookup.
-    if(pass===0){
-      const q=tightCorners.get(px);
-      if(q&&q.half===p.half&&q.pz===pz&&q.py===py&&Object.is(q.vx,vx)&&Object.is(q.vz,vz)){
-        p.x=q.x;p.z=q.z;p.vx=q.outX;p.vz=q.outZ;return;
-      }
     }
   }
 }

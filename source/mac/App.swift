@@ -34,6 +34,7 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     private var inMetal=false
     private var monitor:Any?
     private var captured = false
+    private var primaryHeld=false
     private var motionTimer: Timer?
     private var pendingX: Double = 0
     private var pendingY: Double = 0
@@ -197,7 +198,13 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     @objc func mouseLeft(_ notification:Notification){
         guard let mouse=notification.object as? GCMouse else {return}
         mouse.mouseInput?.mouseMovedHandler=nil
-        rawDevices.remove(ObjectIdentifier(mouse))
+        detachMouse(ObjectIdentifier(mouse),otherDown:GCMouse.mice().contains{ $0 !== mouse && $0.mouseInput?.leftButton.isPressed == true })
+    }
+    private func detachMouse(_ id:ObjectIdentifier,otherDown:Bool){
+        guard rawDevices.remove(id) != nil else{return}
+        // AppKit need not send mouseUp for a removed device. Keep the
+        // trigger only if a different connected mouse is holding it.
+        if captured && primaryHeld && !otherDown {primary(false,time:CACurrentMediaTime())}
         updateSource()
     }
     private func setRawHandler(_ mouse:GCMouse){
@@ -314,7 +321,7 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
             CGAssociateMouseAndMouseCursorPosition(1)
             NSCursor.unhide()
         }
-        captured=false
+        captured=false;primaryHeld=false
         if inMetal {
             inMetal=false
             audio?.pause()
@@ -354,6 +361,13 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
             else{command("'move',\(x),\(y)")}
         }
     }
+    private func primary(_ down:Bool,time:Double){
+        if !down && !primaryHeld{return}
+        primaryHeld=down
+        flush()
+        if inMetal{panel?.loop.send("click",down ? 1:0,0,time:time)}
+        else{command("'mouse',"+(down ? "true":"false"))}
+    }
     private func route(_ event:NSEvent) -> NSEvent?{
         guard captured, event.window == window || event.window == nil else { return event }
         let stamp=Runner.eventTime(event.timestamp)
@@ -371,10 +385,7 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         case .rightMouseUp:
             return nil
         case .leftMouseDown,.leftMouseUp:
-            let down=event.type == .leftMouseDown
-            flush()
-            if inMetal{panel?.loop.send("click",down ? 1:0,0,time:stamp)}
-            else{command("'mouse',"+(down ? "true":"false"))}
+            primary(event.type == .leftMouseDown,time:stamp)
         case .keyDown,.keyUp:
             if event.modifierFlags.contains(.command) {return event}
             guard let code=inputKeys[event.keyCode] else { return nil }
@@ -387,7 +398,8 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
             // When Command takes over a shortcut AppKit can omit keyUp for
             // a game key which was already down. Do not leave it latched.
             if (event.keyCode==55 || event.keyCode==54) && event.modifierFlags.contains(.command) {
-                for code in ["KeyW","KeyA","KeyS","KeyD","KeyC","Tab"] {key(code,false)}
+                primary(false,time:stamp)
+                for code in ["KeyW","KeyA","KeyS","KeyD","KeyC","Tab"] {key(code,false,time:stamp)}
                 return event
             }
             if let (flag,code)=modifiers[event.keyCode] {
@@ -465,6 +477,7 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
                 print("READY",s)
                 if CommandLine.arguments.contains("--verify-coach"){self.testCoach()}
                 else if CommandLine.arguments.contains("--verify-input"){self.testMouseRoute()}
+                else if CommandLine.arguments.contains("--verify-hotplug"){self.testDisconnect()}
                 else if CommandLine.arguments.contains("--verify-stances"){self.testStances()}
                 else if CommandLine.arguments.contains("--verify-buttons"){self.testScopeButtons()}
                 else if CommandLine.arguments.contains("--verify-diary"){self.testDiary()}
@@ -881,6 +894,58 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
                                 guard v==0 else{exit(112)}
                                 self.testKey(0,false)
                                 print("PASS Mac paired Control, paired Shift and shortcut release")
+                                exit(0)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    private func testDisconnect(){
+        let begin="""
+        document.querySelector('[data-drill="2"]').click();
+        document.querySelector('[data-kind="5"]').click();
+        const prep=document.getElementById('prep');prep.value='0';prep.dispatchEvent(new Event('change'));
+        document.querySelector('#start').click();true
+        """
+        func shots(_ done:@escaping (Int)->Void){
+            DispatchQueue.main.asyncAfter(deadline:.now()+0.33){
+                self.panel?.loop.check{state,_ in
+                    guard let data=state.data(using:.utf8),
+                          let g=try? JSONSerialization.jsonObject(with:data) as? [String:Any],
+                          let stats=g["stats"] as? [String:Any],
+                          let n=stats["shots"] as? Int else{exit(114)}
+                    done(n)
+                }
+            }
+        }
+        web.evaluateJavaScript(begin){_,error in
+            if let error=error{print(error);exit(115)}
+            DispatchQueue.main.asyncAfter(deadline:.now()+0.79){
+                guard self.inMetal,self.captured,let window=self.window else{exit(116)}
+                let a=ObjectIdentifier(self),b=ObjectIdentifier(window)
+                self.rawDevices.insert(a);self.updateSource()
+                self.testButton(true)
+                self.detachMouse(a,otherDown:false)
+                shots{n in
+                    print("After disconnect",n)
+                    guard n==1,!self.usingRaw else{exit(117)}
+                    self.rawDevices.formUnion([a,b]);self.updateSource()
+                    self.testButton(true)
+                    self.detachMouse(b,otherDown:true)
+                    shots{m in
+                        guard m>=n+3,self.usingRaw else{exit(118)}
+                        self.detachMouse(a,otherDown:false)
+                        self.testButton(false)
+                        shots{k in
+                            guard k<=m+1 else{exit(119)}
+                            self.testButton(true)
+                            guard let cmd=NSEvent.keyEvent(with:.flagsChanged,location:.zero,modifierFlags:.command,timestamp:ProcessInfo.processInfo.systemUptime,windowNumber:window.windowNumber,context:nil,characters:"",charactersIgnoringModifiers:"",isARepeat:false,keyCode:55) else{exit(120)}
+                            _=self.route(cmd)
+                            shots{last in
+                                guard last==k+1 else{exit(121)}
+                                print("PASS Mac hotplug, second device, late release and shortcut",n,m,k,last)
                                 exit(0)
                             }
                         }
