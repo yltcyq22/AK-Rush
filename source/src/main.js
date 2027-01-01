@@ -41,6 +41,7 @@ const owned=()=>hostLocked||document.pointerLockElement===canvas||document.webki
 function setMode(next){
   inputCost=cpuCost=game.aiCost=0;mode=next;ui.screen(next);see('openCoach',next==='menu');meter.reset();$('fpsValue').textContent='';refresh=true;see('fallback',live()&&free);
   if(free)freeHint=performance.now()+4250;
+  if(ready&&!metalPlaying)wakeDisplay();
 }
 function emit(type,...args){
   if(!ui)return;
@@ -114,7 +115,7 @@ function resume(useFree=false){
   else if(mode==='menu'||game.ended&&!keepReview(game))startRound();
   else clearInput();
   pendingRestart=false;
-  firstMotion=useFree;free=useFree;simTime=performance.now();budget=0;running=true;
+  firstMotion=useFree;free=useFree;simTime=prev=performance.now();nextPaint=0;budget=0;running=true;
   setMode(useFree?'active':'locked');document.activeElement?.blur?.();
 }
 // A raw request can fail even on a browser with ordinary pointer lock.
@@ -375,10 +376,19 @@ function wheel(e){
   e.preventDefault();advanceInput(e);
   if(!game.freeze&&game.player.ground)game.input.jump=true;
 }
-function frame(time){
-  if(winHost&&!running)setTimeout(()=>requestAnimationFrame(frame),mode==='menu'?20:34);
-  else requestAnimationFrame(frame);
-  if(document.hidden||!ready||metalPlaying)return;
+// The Metal view owns gameplay. Keep no recurring WebKit callback underneath
+// it, and never let the menu's idle timeout delay the first frame on resume.
+let framePending=false,idleId=0;
+function wakeDisplay(){
+  if(idleId){clearTimeout(idleId);idleId=0}
+  if(!framePending&&!metalPlaying){framePending=true;requestAnimationFrame(frame)}
+}
+function frame(){
+  framePending=false;
+  if(metalPlaying)return;
+  if(winHost&&!running)idleId=setTimeout(wakeDisplay,mode==='menu'?20:34);
+  else wakeDisplay();
+  if(document.hidden||!ready)return;
   const now=performance.now();
   if(winHost&&running&&prefs.fpsCap>0){
     const interval=1000/prefs.fpsCap;
@@ -578,7 +588,6 @@ async function setup(){
       get user(){return game.player},get t(){return display.frameCount},get running(){return running},get free(){return free},
       freeze(){running=false;refresh=true},thaw(){running=true;simTime=performance.now()},paint(){refresh=true}};
   }
-  requestAnimationFrame(frame);
 }
 setup().catch(e=>{
   console.error(e.stack||e);

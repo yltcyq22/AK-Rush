@@ -38,7 +38,7 @@ function standingRig(){
   if(!standing){
     const rig=new FlatScene(),target=person(1,'',0,0,0);
     rig.actor(target,0);
-    standing={m:rig.m.slice(0,18),head:pose(target).head};
+    standing={m:rig.m.slice(0,18),body:rig.data.subarray(3*16,18*16),head:pose(target).head};
   }
   return standing;
 }
@@ -702,6 +702,10 @@ function bone(out,a,b){
   vec3.normalize(delta,delta);quat.rotationTo(q,up,delta);
   mat4.fromRotationTranslationScale(out,q,a,stretch);
 }
+function newRig(){
+  const data=new Float32Array(16*16);
+  return {data,parts:Array.from({length:17},(_,i)=>i?data.subarray((i-1)*16,i*16):null)};
+}
 function updateRig(rig,a,joints){
   rig.duck=a.duck;rig.stride=a.stride;rig.bob=a.bob;rig.lean=a.lean;
   rig.facing=a.facing;rig.ground=a.ground;rig.pitch=a.pitch;rig.kick=a.kick;
@@ -731,7 +735,7 @@ export class FlatScene{
     this.trails=new Trails();this.sparks=[];this.from=vec3.create();this.to=vec3.create();this.clear();
   }
   clear(){
-    this.sx=this.sy=0;this.time=0;this.mark=0;this.trails.clear();this.sparks.length=this.sparkIndex=0;
+    this.sx=this.sy=0;this.time=0;this.mark=0;this.marks?.fill(0);this.trails.clear();this.sparks.length=this.sparkIndex=0;
     this.data.fill(0);
   }
   // Ball drills use matrices 0..6 (the last is the floor). Lean frames
@@ -739,7 +743,7 @@ export class FlatScene{
   get uploadFloats(){return (this.mask>=BALL_MASK&&this.mask<RANGE_MASK?7:this.leanMode?IMPACT:SLOTS)*16}
   setLean(enabled){
     if(this.leanMode===!!enabled)return;
-    this.leanMode=!!enabled;this.mark=0;this.trails.clear();this.sparks.length=this.sparkIndex=0;
+    this.leanMode=!!enabled;this.mark=0;this.marks?.fill(0);this.trails.clear();this.sparks.length=this.sparkIndex=0;
     this.data.fill(0,IMPACT*16);
   }
   relaxSway(dt){
@@ -788,11 +792,21 @@ export class FlatScene{
       const n=face.normal,i=this.mark++%(SPARK-IMPACT);
       const point=[face.x+n[0]*.008,face.y+n[1]*.008,face.z+n[2]*.008];
       quat.rotationTo(q,forward,n);
-      this.scars??=[];
-      const mark=this.scars[i]??=mat4.create();
+      if(!this.scars){
+        this.marks=new Float32Array((SPARK-IMPACT)*16);
+        this.scars=Array.from({length:SPARK-IMPACT},(_,j)=>this.marks.subarray(j*16,j*16+16));
+      }
+      const mark=this.scars[i];
       mat4.fromRotationTranslation(mark,q,point);
     }
     if(enabled)this.trails.enqueue(p,hit.end||hit,ray,this,this.m[VM+(p.weapon==='awp'?11:p.weapon==='usp'?14:p.weapon==='deagle'?10:0)],left);
+  }
+  // On Metal the native helper composes a contiguous group in a single
+  // call. The WebGL path keeps the same matrices and multiplication order.
+  projectGroup(parent,first,locals,count){
+    if(!this.project)return false;
+    this.data.set(locals,first*16);
+    return this.project(this.data,parent,first,count);
   }
   standingActor(a,id,extra){
     const {m,model:root,temp}=this,rig=standingRig();
@@ -800,8 +814,10 @@ export class FlatScene{
     mat4.multiply(root,this.world,root);
     const base=1+id*STRIDE;
     if(id<6){
-      if(this.leanMode)m[base].fill(0);else mat4.copy(m[base],root);
-      for(let i=2;i<=16;i++)mat4.multiply(m[base+i],root,rig.m[1+i]);
+      mat4.copy(m[base],root);
+      if(!this.projectGroup(base,base+2,rig.body,15))
+        for(let i=2;i<=16;i++)mat4.multiply(m[base+i],root,rig.m[1+i]);
+      if(this.leanMode)m[base].fill(0);
       m[base+17].fill(0);
     }else mat4.copy(m[extraRoot(extra)],root);
     const head=m[id<6?base+1:extraHead(extra)];
@@ -817,15 +833,17 @@ export class FlatScene{
     const snap=a.headHit&&a.dead<.19?.21*Math.sin(Math.PI*a.dead/.19):0;
     local(root,a.x,a.y+down*.169-Math.max(0,a.dead-.418)*3.34,a.z,down*1.401+snap,-a.yaw,(id%2?.44:-.35)*down);
     mat4.multiply(root,this.world,root);
-    if(!down&&!this.leanMode)mat4.copy(m[base],root);else m[base].fill(0);
-    const rig=this.rigs[id]??={parts:Array.from({length:17},()=>mat4.create())};
+    mat4.copy(m[base],root);
+    const rig=this.rigs[id]??=newRig();
     // Pose lives in the character's coordinates. Camera, position, facing
     // direction and the death rotation still update on every rendered frame.
     if(rig.duck!==a.duck||rig.stride!==a.stride||rig.bob!==a.bob||rig.lean!==a.lean||
        rig.facing!==a.facing||rig.ground!==a.ground||rig.pitch!==a.pitch||rig.kick!==a.kick||
        rig.weapon!==a.weapon||rig.reload!==a.reload||rig.hurt!==a.hurt||rig.headHit!==a.headHit)
       updateRig(rig,a,this.joints);
-    for(let n=1;n<=16;n++)mat4.multiply(m[base+n],root,rig.parts[n]);
+    if(!this.projectGroup(base,base+1,rig.data,16))
+      for(let n=1;n<=16;n++)mat4.multiply(m[base+n],root,rig.parts[n]);
+    if(down||this.leanMode)m[base].fill(0);
     if(!this.leanMode&&a.flash>0&&a.hp>0)mat4.translate(m[base+17],m[base+16],[0,.012,-.608]);
     else m[base+17].fill(0);
   }
@@ -1013,7 +1031,9 @@ export class FlatScene{
       this.data.fill(0,IMPACT*16);return this.data;
     }
     if(this.sparks.length)this.paintSparks(dt);
-    if(this.mark>0)for(let i=0;i<Math.min(this.mark,SPARK-IMPACT);i++)mat4.multiply(m[IMPACT+i],this.world,this.scars[i]);
+    const marks=Math.min(this.mark,SPARK-IMPACT);
+    if(marks>0&&!(marks>=8&&this.projectGroup(0,IMPACT,this.marks,marks)))
+      for(let i=0;i<marks;i++)mat4.multiply(m[IMPACT+i],this.world,this.scars[i]);
     this.trails.paint(m,TRACE,this.world,aspect,dt);
     return this.data;
   }

@@ -136,20 +136,22 @@ final class ArenaRenderer {
         guard gate.wait(timeout:.now()+0.07) == .success else{return nil}
         let transforms=worldBuffers[index],ui=hudBuffers[index]
         index=(index+1)%worldBuffers.count
-        // A busy GPU can hold the semaphore for a whole frame. Request the
-        // latest input and timestamp only after a frame slot becomes available.
-        let count=core.step(now:time(),width:w,height:h,fps:fps,transforms:transforms,overlay:ui,audio:audio,gpuMS:core.frameGraph ? gpu.read() : 0)
         let color=pass.colorAttachments[0]!
         color.texture=msColor ?? target
         if activeSamples>1{color.resolveTexture=target}
         defer{color.texture=nil;color.resolveTexture=nil}
-        guard count>0,let command=queue.makeCommandBuffer(),let enc=command.makeRenderCommandEncoder(descriptor:pass) else{
+        guard let command=queue.makeCommandBuffer(),let enc=command.makeRenderCommandEncoder(descriptor:pass) else{
             gate.signal();return nil
         }
         enc.setRenderPipelineState(pipeline.scene)
         enc.setDepthStencilState(depth)
         enc.setVertexBuffer(mesh,offset:0,index:0)
         enc.setVertexBuffer(transforms,offset:0,index:1)
+        // Encode static state first. Neither the drawable wait, the GPU
+        // semaphore nor creating the pass should age the sampled input.
+        let gpuTime=core.frameGraph ? gpu.read() : 0
+        let count=core.step(now:time(),width:w,height:h,fps:fps,transforms:transforms,overlay:ui,audio:audio,gpuMS:gpuTime)
+        guard count>0 else{enc.endEncoding();gate.signal();return nil}
         for i in 0..<Int(core.draws[0]) {
             let first=Int(core.draws[2*i+1]),number=Int(core.draws[2*i+2])
             if number>0 && first+number<=core.drawIndices{

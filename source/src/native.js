@@ -16,6 +16,7 @@ import {crossShape,setViewport} from './view.js';
 
 const {mesh,indices,groups,leanCount}=indexScene(vertices(true)),commands=new Uint32Array(32);
 const scene=new FlatScene(),sound=new Sound(),hud=new HUD();
+scene.project=globalThis.projectMatrices;
 const channels=new Float32Array(1+7*96);
 let prefs={},started=false,previous=0,cursor=0,residual=0,active=false;
 const held=new Set();
@@ -166,5 +167,8 @@ function state(stop=false){
   return JSON.stringify({clock,ally:game.ally,woundStart:game.woundStart,duelType:game.duelType,exercise:game.exercise,killerId:game.lastEnemy?.id??null,run:game.run,wave:game.wave,priorKills:game.priorKills,ballMode:game.ballMode,ballStop:game.ballStop,ballSize:game.ballSize,ballCount:game.ballCount,goal:game.goal,practice:game.practice,flashMode:game.flashMode,loopFlash:game.loopFlash,advanced:game.advanced,burst:game.burst,count:game.count,primary:game.primary,plan:game.plan,playing:game.tape.playing,metrics:game.metrics,flick:game.flick,freezeMax:game.freezeMax,freeze:game.freeze,retrying:game.retrying,drill:game.drill,duel:game.duel,death:game.death,summary:game.summary,lastBrake:game.lastBrake,pierce:game.pierce,pinned:game.pinned,after,win,ended,level,stats,session,player,lastShot,
     bots:game.bots.map(({ai,sightRay,allyRay,...rest})=>rest),best:prefs.best});
 }
-globalThis.core={packets,motionBatch,start:begin,input,tick,state,mesh,indices,commands,mats:scene.data,ui:hud.data,channels,
+function prepareGraph(){
+  if(prefs.frameGraph&&!prefs.minimal&&!game.ended&&hud.width)hud.prepareGraph(meter);
+}
+globalThis.core={prepareGraph,packets,motionBatch,start:begin,input,tick,state,mesh,indices,commands,mats:scene.data,ui:hud.data,channels,
   clearSounds:()=>{channels[0]=0},best:()=>JSON.stringify(prefs.best)};

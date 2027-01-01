@@ -42,6 +42,7 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     private var rawDevices = Set<ObjectIdentifier>()
     private var rawRequested = true
     private var usingRaw = false
+    private var previousCoalescing:Bool?
     private var reloadCount = 0
     #if VERIFY
     private var displayTimer: Timer?
@@ -233,6 +234,12 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         guard force || next != usingRaw else {return}
         pendingX=0;pendingY=0
         usingRaw=next
+        // AppKit normally folds multiple mouse reports into one event.
+        // Preserve reversals on the system/fallback path during capture only.
+        if !verification && inMetal && !next {
+            if previousCoalescing==nil {previousCoalescing=NSEvent.isMouseCoalescingEnabled}
+            NSEvent.isMouseCoalescingEnabled=false
+        }else{restoreMouseEvents()}
         let source=usingRaw ? "raw":(rawRequested ? "fallback":"system")
         command("'inputSource','\(source)'")
     }
@@ -292,9 +299,16 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
             command("'captured'")
         }
     }
+    private func restoreMouseEvents(){
+        if let setting=previousCoalescing {
+            NSEvent.isMouseCoalescingEnabled=setting
+            previousCoalescing=nil
+        }
+    }
     private func releaseMouse(_ sync:Bool=false){
         guard captured else { return }
         feed.connect(nil)
+        restoreMouseEvents()
         motionTimer?.invalidate();motionTimer=nil
         if !verification {
             CGAssociateMouseAndMouseCursorPosition(1)

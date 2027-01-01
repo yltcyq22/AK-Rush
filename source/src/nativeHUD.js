@@ -214,8 +214,9 @@ export class HUD{
     const col=balls?(state==='可点击'?good:0xb9dcff):drill?.color??(ready?good:bad);
     if(balls)this.rect(x-151,h-70,302,43,ink,.95);
     else this.rect(x-74,h-66,148,38,ink,.32);
-    this.label(Math.round(v)+' u/s',x-67,h-51,15,white,0,1,!balls);
-    this.label(state,x+67,h-51,13,col,1,1,!balls);
+    const velocity=Math.round(v);
+    this.layer('speed',balls?-1-velocity:velocity,()=>this.label(velocity+' u/s',x-67,h-51,15,white,0,1,!balls));
+    this.layer('stance',state+'|'+col+'|'+balls,()=>this.label(state,x+67,h-51,13,col,1,1,!balls));
     this.rect(x-67,h-37,134,4,white,.26);this.rect(x-67,h-37,134*clip(v/max),4,col);
     this.rect(x-67+134*speedLimit(p)/max,h-39,2,8,white);
     for(let d=balls?-2:-1;d<=(balls?2:1);d++){
@@ -280,6 +281,25 @@ export class HUD{
     }
     if(g.ended)this.rect(0,0,w,h,0x061426,.35);
   }
+  prepareGraph(meter){
+    // This runs after Metal has copied and submitted the frame. Build into
+    // scratch space so even the most recent HUD buffer remains readable.
+    const dst=this.data,end=this.i;
+    this.data=this.plotBuffer??=new Float32Array(16384);
+    this.i=0;
+    this.graph(meter,meter.last);
+    this.data=dst;this.i=end;
+  }
+  graph(meter,stamp){
+    this.plottedHitches=meter.hitches;
+    this.layer('graph',stamp,()=>{
+      this.rect(24,70,355,94,ink,.8);
+      if(meter.costs)this.label(meter.costs,35,151,11,good);
+      this.label((meter.detail||'0.1% LOW —')+'  /  '+gpuLabel(meter.gpu),35,86,11,dim);
+      this.rect(35,113,330,1,0xff925f,.48);
+      meter.chart((j,a,b,badFrame)=>this.line(35+j*2.77,138-a,35+(j+1)*2.77,138-b,1.45,badFrame?bad:good));
+    });
+  }
   paint(g,s,pw,ph,fps,world,timing,meter){
     const scale=Math.min(ph/870,pw/1210),w=pw/scale,h=ph/scale,x=w*.5,y=h*.5;
     if(this.width!==pw||this.height!==ph){
@@ -332,7 +352,8 @@ export class HUD{
     if(g.practice===5){
       this.rect(x-183,20,366,34,ink,.91);
       this.rect(x-183,54,366,2,0x439dff);
-      this.label(placementLine(g),x,37,16,white,.5);
+      const title=placementLine(g);
+      this.layer('placement',title,()=>this.label(title,x,37,16,white,.5));
     }
     if(g.exercise?.kind!=='mixed'&&!g.advanced&&g.duelType!==2&&g.practice!==2&&g.practice!==5){
       let mask=this.deadMask;
@@ -382,9 +403,11 @@ export class HUD{
     });
     if(!s.minimal){
     if(knife){
-      this.knife(w-130,h-83,gold);
-      this.label('匕首',w-38,h-83,26,white,1,1,true);
-      this.label('1  切回 '+guns[g.primary].name,w-38,h-45,15,white,1,1,true);
+      this.layer('knife',g.primary,()=>{
+        this.knife(w-130,h-83,gold);
+        this.label('匕首',w-38,h-83,26,white,1,1,true);
+        this.label('1  切回 '+guns[g.primary].name,w-38,h-45,15,white,1,1,true);
+      });
     }else{
     this.layer('ammo',p.weapon+'|'+p.mag+'|'+(p.infinite?'inf':p.reserve),()=>{
       this.silhouette(p.weapon,w-130,h-116,white);this.label(gun.name,w-39,h-116,16,white,1,1,true);
@@ -416,20 +439,21 @@ export class HUD{
       }
       if(feedback){
         this.rect(x-138,h-104,276,30,ink,.83*alpha);
-        this.label(this.tip,x,h-89,14,this.tipColor,.5,alpha);
+        if(alpha===1)this.layer('tip',this.tip+'|'+this.tipColor,()=>this.label(this.tip,x,h-89,14,this.tipColor,.5));
+        else this.label(this.tip,x,h-89,14,this.tipColor,.5,alpha);
       }
     }
     }
     }
     }
     if(!s.minimal&&s.frameGraph&&meter&&!g.ended){
-      this.rect(24,70,355,94,ink,.8);
-      if(meter.costs)this.label(meter.costs,35,151,11,good);
-      this.label((meter.detail||'0.1% LOW —')+'  /  '+gpuLabel(meter.gpu),35,86,11,dim);
-      this.rect(35,113,330,1,0xff925f,.48);
-      meter.chart((j,a,b,badFrame)=>this.line(35+j*2.77,138-a,35+(j+1)*2.77,138-b,1.45,badFrame?bad:good));
+      const stamp=this.layers.graph?.key;
+      // Layout changes and spikes invalidate the graph immediately. Without
+      // a post-submit callback (e.g. tests), refresh it here at least at 10 Hz.
+      const fresh=stamp<=meter.last&&meter.last-stamp<100&&this.plottedHitches===meter.hitches;
+      this.graph(meter,fresh?stamp:meter.last);
     }
-    if(!s.minimal&&s.inputMeter&&timing)this.label(timing,11,h-28,12,0xa1f49a,0,1,true);
+    if(!s.minimal&&s.inputMeter&&timing)this.layer('timing',timing,()=>this.label(timing,11,h-28,12,0xa1f49a,0,1,true));
     if(!s.minimal&&s.fps&&fps)this.layer('fps',fps,()=>this.label(fps,11,h-14,12,0xa1f49a,0,1,true));
     if(p.reload>0&&!g.ended){
       this.label('换弹中',x,y+69,15,white,.5,1,true);

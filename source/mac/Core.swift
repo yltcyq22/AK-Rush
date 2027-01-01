@@ -21,8 +21,18 @@ final class GameCore {
     private(set) var drawIndices=0
     let uiCapacity:Int
     private var failed=false
+    private let prepareGraph:JSValue
+    private var nextPlot=0.0
     private var measure=false
     private var eventAt=0.0,received=0.0,waitMS=0.0,submitMS=0.0
+    func refreshGraph(){
+        guard frameGraph else{return}
+        let t=CACurrentMediaTime()
+        if t>=nextPlot{
+            nextPlot=t+0.075
+            prepareGraph.call(withArguments:[])
+        }
+    }
     func submitted(){
         if measure && eventAt>0 {
             waitMS=received
@@ -34,11 +44,37 @@ final class GameCore {
         guard let context=JSContext() else{throw ArenaError.unsupported("JSContext")}
         vm=context
         let source=try String(contentsOf:root.appendingPathComponent("core.js"),encoding:.utf8)
+        // The JS renderer packs a parent and a contiguous set of children
+        // in its existing Float32Array. Widen before multiplication to match
+        // JS Number arithmetic, rounding only once when storing each column.
+        let project:@convention(block) (JSValue,Int32,Int32,Int32)->Bool = { array,root,first,count in
+            guard root>=0,first>root,count>0,let ctx=array.context?.jsGlobalContextRef else{return false}
+            let ref=array.jsValueRef
+            guard JSValueGetTypedArrayType(ctx,ref,nil) == kJSTypedArrayTypeFloat32Array,
+                  JSObjectGetTypedArrayByteLength(ctx,ref,nil)>=(Int(first)+Int(count))*64,
+                  let base=JSObjectGetTypedArrayBytesPtr(ctx,ref,nil) else{return false}
+            // Keep the borrowed pointer inside this call, with no VM reentry.
+            let offset=Int(root)*64
+            func column(_ i:Int)->SIMD4<Double>{
+                SIMD4<Double>(base.loadUnaligned(fromByteOffset:i,as:SIMD4<Float>.self))
+            }
+            let a=column(offset),b=column(offset+16),c=column(offset+32),d=column(offset+48)
+            let start=Int(first)*64
+            for i in stride(from:start,to:start+Int(count)*64,by:16){
+                let v=column(i)
+                let xy=a*v.x+b*v.y
+                let result=xy+c*v.z+d*v.w
+                base.storeBytes(of:SIMD4<Float>(result),toByteOffset:i,as:SIMD4<Float>.self)
+            }
+            return true
+        }
+        context.setObject(project,forKeyedSubscript:"projectMatrices" as NSString)
         context.evaluateScript(source)
         guard context.exception==nil,let obj=context.objectForKeyedSubscript("core"),obj.isObject else{throw ArenaError.broken(context.exception?.toString() ?? "No core")}
         mesh=obj.forProperty("mesh");indices=obj.forProperty("indices");commands=obj.forProperty("commands");matrices=obj.forProperty("mats");ui=obj.forProperty("ui");channels=obj.forProperty("channels")
         packets=obj.forProperty("packets");motionBatch=obj.forProperty("motionBatch")
         start=obj.forProperty("start");send=obj.forProperty("input");state=obj.forProperty("state")
+        prepareGraph=obj.forProperty("prepareGraph")
         render=obj.forProperty("tick");clear=obj.forProperty("clearSounds")
         let ref=context.jsGlobalContextRef
         indexBytes=JSObjectGetTypedArrayByteLength(ref,indices.jsValueRef,nil)
@@ -64,7 +100,7 @@ final class GameCore {
         let settings=try? JSONSerialization.jsonObject(with:Data(prefs.utf8)) as? [String:Any]
         frameGraph=settings?["frameGraph"] as? Bool ?? false
         measure=settings?["inputMeter"] as? Bool ?? false
-        eventAt=0;submitMS=0
+        eventAt=0;submitMS=0;nextPlot=0
         let requested=Int(start.call(withArguments:[prefs,reset,newSession,time])?.toInt32() ?? 0)
         drawIndices=requested>0 && requested<=indexBytes/4 && requested%3==0 ? requested : indexBytes/4
     }

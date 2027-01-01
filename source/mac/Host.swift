@@ -93,6 +93,22 @@ final class Runner {
             precondition(pending.map{$0.stamp}==pending.map{$0.stamp}.sorted())
             pending.removeAll(keepingCapacity:true)
             print("PASS Mac out-of-order mouse and click, stable ties and stale clocks")
+            // Compare the exact packed bytes, including the slots on either
+            // side of the requested range, before any game frames are drawn.
+            let checked=renderer.core.vm.evaluateScript("""
+             (() => {
+               const m=new Float32Array(60*16);
+               for(let i=0;i<m.length;i++)m[i]=Math.sin(i*.072)*15.63;
+               const expected=m.slice();
+               for(let j=16*3;j<16*59;j+=4)for(let k=0;k<4;k++)
+                 expected[j+k]=m[16+k]*m[j]+m[20+k]*m[j+1]+m[24+k]*m[j+2]+m[28+k]*m[j+3];
+               return !projectMatrices(m,1,3,58)&&!projectMatrices(m,-1,2,1)&&
+                 !projectMatrices(new Uint8Array(128),0,1,1)&&projectMatrices(m,1,3,56)&&
+                 expected.every((v,i)=>v===m[i]);
+             })()
+            """)
+            precondition(checked?.toBool()==true)
+            print("PASS Metal SIMD matrix groups, bounds and unchanged neighbours")
         }
         #endif
     }
@@ -164,8 +180,16 @@ final class Runner {
     private func sampleInputs(_ drawable:CAMetalDrawable?)->Double {
         // Do not charge the time spent walking the input batch to the
         // previous key state while the next batch is already arriving.
-        let now=CACurrentMediaTime()
+        var now=CACurrentMediaTime()
         drain()
+        // A busy physics tick can outlast the next mouse report. Give that
+        // batch one last chance to affect this frame, including buttons and
+        // keys in timestamp order. Never chase a high-rate device in a loop.
+        let late=CACurrentMediaTime()
+        if late-now>=0.0001 {
+            now=late
+            drain()
+        }
         if now-epoch>0.51{
             fps=Int((Double(frames)/(now-epoch)).rounded())
             frames=0;epoch=now
@@ -207,6 +231,7 @@ final class Runner {
             }
             #endif
             frames+=1;faults=0
+            renderer.core.refreshGraph()
         }
     }
     #if VERIFY
