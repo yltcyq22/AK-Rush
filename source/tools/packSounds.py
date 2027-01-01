@@ -1,5 +1,5 @@
 """Bake the supplied weapons/*.wav into the offline WebAudio/Metal sound bank.
-Run from source with python3 tools/packSounds.py /path/to/guns.zip.
+Run from source with python3 tools/packSounds.py /path/to/guns.zip /path/to/headshot.wav.
 The game and regular builds only use the resulting src/recordings.js.
 """
 import array
@@ -44,7 +44,30 @@ def encode(planes):
             a.byteswap()
     return [base64.b64encode(a).decode('ascii') for a in planes]
 
-def bake(z):
+def headshots(path):
+    # Convert the supplied recording once. A mono source lets both mixers
+    # place the impact on the target without doubling the stereo image.
+    with wave.open(str(path)) as w:
+        if (w.getsampwidth(),w.getframerate(),w.getnchannels())!=(2,RATE,2):
+            raise ValueError('Headshot must be 44.1 kHz stereo PCM16 WAV')
+        stereo=array.array('h',w.readframes(w.getnframes()))
+    if sys.byteorder!='little':
+        stereo.byteswap()
+    mono=[(x+y)//2 for x,y in zip(stereo[::2],stereo[1::2])]
+    onset=next(i for i,x in enumerate(mono) if abs(x)>1200)
+    last=max(i for i,x in enumerate(mono) if abs(x)>100)
+    raw=mono[max(0,onset-36):last+1]
+    def cue(duration,release,floor):
+        n=min(len(raw),round(duration*RATE))
+        out=array.array('h')
+        for i,x in enumerate(raw[:n]):
+            tail=max(0,min(1,(i/RATE-release)/(duration-release)))
+            gain=1-(1-floor)*tail*(2-tail)
+            out.append(round(x*gain*min(1,i/22,(n-1-i)/144)))
+        return encode([out])
+    return {'headBreak':cue(.395,.13,.50),'helmet':cue(.105,.041,0)}
+
+def bake(z,headshot):
     clips={}
     def add(key, name, *args, **kwargs):
         clips[key]=encode(sound(z,name,*args,**kwargs))
@@ -54,7 +77,7 @@ def bake(z):
     add('close','ak47_01',.55,mono=True)
     add('distant','ak47_distant',.70)
     add('hit','hit_03',.18,trim=True)
-    add('impact','hit_02',.23,trim=True)
+    clips.update(headshots(headshot))
     add('knifeHit','hit1',.36)
     for i,n in enumerate([1,6,7,8,9,10,11,13,14]):
         add('zip'+(str(i) if i else ''),'bulletltor%02d'%n,.38,mono=True)
@@ -74,7 +97,7 @@ def bake(z):
 
 if __name__=='__main__':
     with zipfile.ZipFile(sys.argv[1]) as archive:
-        bank=bake(archive)
+        bank=bake(archive,sys.argv[2])
     Path('src/recordings.js').write_text(
         '// Supplied WAVs. See tools/packSounds.py. PCM16 LE, 44.1 kHz, one string per channel.\n'
         +'export default '+json.dumps(bank,separators=(',',':'))+';\n')

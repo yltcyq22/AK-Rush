@@ -17,6 +17,16 @@ for(const id of clipNames){
 for(const id of ['rifle','deagle','usp','awp','helmet','headBreak']){
   assert(bank[id].getChannelData(0).findIndex(x=>Math.abs(x)>.02)<88,id);
 }
+// The short, quieter cue must come from the same recording as the kill.
+const kill=bank.headBreak.getChannelData(0),tag=bank.helmet.getChannelData(0);
+assert.equal(kill.length,17156);
+assert.equal(tag.length,4630);
+assert.deepEqual(tag.subarray(0,1700),kill.subarray(0,1700));
+for(const [id,pcm] of [['helmet',tag],['headBreak',kill]]){
+  const source=Buffer.from(recordings[id][0],'base64');
+  assert.equal(source.length,pcm.length*2);
+  for(let i=0;i<pcm.length;i++)assert.equal(pcm[i],source.readInt16LE(2*i)/32768);
+}
 const sound=new Sound(),calls=[];
 sound.initialized=true;sound.play=(...args)=>calls.push(args);
 function fire({pitch=0,health=[100],final=false,heads=false,low=false}={}){
@@ -42,11 +52,14 @@ function fire({pitch=0,health=[100],final=false,heads=false,low=false}={}){
   assert.deepEqual(clips,['rifle','headBreak']);
   assert(g.bots[0].headHit&&g.stats.hs===1&&g.stats.hits===1);
   assert(!calls[1][4],'no delayed headshot beep');
+  const killGain=calls[1][1];
+  assert.equal(calls[1][2],1);
   assert.equal(scene.sparks.length,1);
   assert(scene.data.every(Number.isFinite)&&SLOTS*64<=16384);
   for(let k=0;k<9;k++)paint();
   assert(!scene.sparks.some(Boolean));
   assert.deepEqual(fire({health:[150]}).clips,['rifle','helmet']);
+  assert(calls[1][1]<killGain&&calls[1][2]===1&&!calls[1][4]);
   assert.deepEqual(fire({pitch:-.04}).clips,['rifle','hit']);
   const only=fire({pitch:-.04,heads:true});
   assert(!only.g.stats.hits&&!only.scene.sparks.length&&!only.clips.includes('helmet'));

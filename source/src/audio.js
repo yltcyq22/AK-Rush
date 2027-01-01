@@ -41,29 +41,6 @@ function tone(ctx,duration,start,end,rate,noise=0){
     }
   });
 }
-// A dry strike excites several inharmonic shell modes. A fatal impact
-// adds a lower crack and a short spray of fragments, in the same voice.
-function helmetImpact(ctx,fatal,contact){
-  return sample(ctx,fatal?.245:.233,(a,rng)=>{
-    const grit=filter(rng,4600),body=filter(rng,1040);
-    const modes=[[1403,35,.38],[2551,17,.50],[2596,29,.23],[3827,23,.41],[5118,39,.32],[7031,65,.21]];
-
-    for(let i=0;i<a.length;i++){
-      const t=i/hz,phase=t*PI2,shellTime=phase-.0011*Math.exp(-t*93);
-      const rough=grit(),low=body();
-      let shell=0;
-      for(const [f,d,g] of modes)shell+=Math.sin(shellTime*f)*Math.exp(-d*t)*g;
-      const bite=(rng()*.86+rough*1.42)*Math.exp(-t*277);
-      const punch=(low*1.7+.48*Math.sin(phase*(151+133*Math.exp(-t*67))))*Math.exp(-t*63);
-      const fracture=(contact[i]||0)*(fatal?1.66:.50);
-      // The heavier, lower second contact carries through automatic fire.
-      const u=t-.047;
-      const thud=fatal&&u>=0?(1.45*Math.sin(PI2*u*(126+181*Math.exp(-76*u)))+low*3.1)*Math.exp(-47*u):0;
-      const ring=shell*(fatal?1.37:1.36);
-      a[i]=Math.min(1,i/8,(a.length-i)/720)*Math.tanh(bite+ring+punch*(fatal?1.28:.58)+fracture+thud);
-    }
-  });
-}
 // Preserve custom shot slot numbers shared with SoundMix.c (0, 14, 15, 18).
 const flybys=['zip','zip1','zip2','zip3','zip4','zip5','zip6','zip7','zip8'];
 export const clipNames=['rifle','snap','rack','mag','step','hit','helmet','zip','tick','ok','bass','chime','swish','steel',
@@ -72,9 +49,8 @@ export const clipNames=['rifle','snap','rack','mag','step','hit','helmet','zip',
 export function soundBank(c,records){
   const bank={};
   for(const [name,planes] of Object.entries(records))bank[name]=report(c,planes);
-  const contact=bank.impact.getChannelData(0);
   return Object.assign(bank,{
-    step:stride(c),helmet:helmetImpact(c,false,contact),headBreak:helmetImpact(c,true,contact),
+    step:stride(c),
     tick:tone(c,.131,823,865,46,.12),ok:tone(c,.295,733,742,16,.016),
     bass:tone(c,.59,127,64,8.7,.12),chime:tone(c,.382,1121,1115,14,.016)
   });
@@ -220,8 +196,8 @@ export class Sound {
       case 'hit':
         if(detail?.secondary||amount===0)break;
         if(self&&c==='head'){
-          const gain=(b.hp<=0?.99:.86)*clamp(1.04-dist(me,b)*.009,.77,1);
-          this.play(b.hp<=0?'headBreak':'helmet',gain,.986+Math.random()*.028,Math.sin(angle(me,b)-me.yaw)*.65);
+          const gain=(b.hp<=0 ? .92 : .64)*clamp(1.04-dist(me,b)*.009,.77,1);
+          this.play(b.hp<=0?'headBreak':'helmet',gain,1,Math.sin(angle(me,b)-me.yaw)*.65);
         }else if(self)this.play(c==='knife'?'knifeHit':'hit',.40);
         else{this.play('hit',.69,.7,pan);this.play('mag',.22,.62,pan)}
         break;
