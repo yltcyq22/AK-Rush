@@ -8,13 +8,13 @@ import {InputMeter,FrameMeter,mergeBest,recordCount,roundDelay} from './training
 const meter=new FrameMeter(),timing=new InputMeter();
 import {Match,emptyInput,weaponKeys,readMovement} from './match.js';
 import {FlatScene,vertices,indexScene} from './flat.js';
-import {Sound,clipNames as clips} from './audio.js';
+import {Sound,foregroundSound,clipNames as clips} from './audio.js';
 import {clamp} from './arena.js';
 import {STEP,turnView} from './physics.js';
 import {HUD} from './nativeHUD.js';
 import {crossShape,setViewport} from './view.js';
 
-const {mesh,indices,batches,leanCount}=indexScene(vertices(true)),commands=new Uint32Array(32);
+const {mesh,indices,groups,leanCount}=indexScene(vertices(true)),commands=new Uint32Array(32);
 const scene=new FlatScene(),sound=new Sound(),hud=new HUD();
 const channels=new Float32Array(1+7*96);
 let prefs={},started=false,previous=0,cursor=0,residual=0,active=false;
@@ -24,7 +24,7 @@ sound.play=(id,vol=1,rate=1,pan=0,delay=0,cut=0)=>{
   if(!prefs.volume||channels[0]>=96)return;
   const base=1+7*channels[0]++;
   channels[base]=clips.indexOf(id);channels[base+1]=vol*prefs.volume*.78;
-  channels[base+2]=rate;channels[base+3]=pan;channels[base+4]=delay;channels[base+5]=cut;channels[base+6]=sound.reloading?1:0;
+  channels[base+2]=rate;channels[base+3]=pan;channels[base+4]=delay;channels[base+5]=cut;channels[base+6]=sound.reloading?1:foregroundSound(id,cut)?2:0;
 };
 sound.cancelReload=()=>{
   if(channels[0]<96)channels[1+7*channels[0]++]=-2;
@@ -150,7 +150,7 @@ function tick(now,width,height,fps,wait,submit,gpuMS=0){
   const drawStart=prefs.frameGraph?game.stamp():0;
   const replay=game.tape.frame();
   scene.update(replay?.camera||game.player,replay?.others||game.field||game.bots,width/height,clamp(now-previous,0,.134),now,prefs.leftHand,false,prefs.viewMode,!!replay);
-  commands.set(batches[scene.mask]);
+  commands.set(groups(scene.mask,scene.held)[scene.mask]);
   // Words 1..30 hold up to 15 draw ranges. The last word is the
   // active transform prefix, in bytes, for the same frame.
   commands[31]=scene.uploadFloats*4;

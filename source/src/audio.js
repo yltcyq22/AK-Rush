@@ -61,6 +61,12 @@ const reloadCues={
   deagle:[['deagleOut',.39],['deagleIn',1.19],['deagleSlide',1.72]],
   usp:[['uspOut',.37],['uspIn',1.05],['uspSlide',1.69]]
 };
+// Enemy AK shots always have a distance filter, even with a user recording.
+// Reserve precedence for local fire and hit confirmation under heavy overlap.
+export function foregroundSound(id,cutoff){
+  return id==='headBreak'||id==='helmet'||id==='hit'||id==='knifeHit'||
+    !cutoff&&(id==='rifle'||id==='awp'||id==='usp'||id==='deagle');
+}
 export class Sound {
   constructor(records){
     this.records=records;
@@ -105,9 +111,18 @@ export class Sound {
     for(const src of this.live)if(src.reloadSound)try{src.stop()}catch{}
   }
   play(id,vol=1,rate=1,pan=0,delay=0,cutoff=0){
-    if(!this.initialized||!this.volume||!this.buffers[id]||this.live.size>72)return;
+    if(!this.initialized||!this.volume||!this.buffers[id])return;
+    const foreground=foregroundSound(id,cutoff);
+    if(this.live.size>=72){
+      // A long custom AK tail can otherwise mute the next shot entirely.
+      let oldest=null;
+      for(const voice of this.live)if(!voice.foreground&&!voice.reloadSound){oldest=voice;break}
+      if(!oldest&&!foreground)return;
+      oldest??=this.live.values().next().value;
+      this.live.delete(oldest);oldest.stop();
+    }
     const c=this.ctx,src=c.createBufferSource(),g=c.createGain();
-    src.reloadSound=this.reloading;src.buffer=this.buffers[id];src.playbackRate.value=rate;g.gain.value=vol;
+    src.foreground=foreground;src.reloadSound=this.reloading;src.buffer=this.buffers[id];src.playbackRate.value=rate;g.gain.value=vol;
     let out=src;
     if(cutoff){const f=c.createBiquadFilter();f.type='lowpass';f.frequency.value=cutoff;out.connect(f);out=f}
     if(pan&&c.createStereoPanner){

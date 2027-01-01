@@ -5,7 +5,7 @@ import {X,Z,ROOM,banks,cover,clamp,lerp,BAND} from './arena.js';
 import {Trails,TRAILS,streakMesh} from './trails.js';
 import {ballFloor} from './balls.js';
 import {panels,MAX_TARGETS} from './placement.js';
-import {eye,pose,person,RELOAD,guns,zoomScale,KNIFE_DRAW,SLASH} from './physics.js';
+import {eye,pose,poseBuffer,person,RELOAD,guns,zoomScale,KNIFE_DRAW,SLASH} from './physics.js';
 import {horizontalScale,frameScale} from './view.js';
 const TAU=Math.PI*2;
 const STRIDE=20,VM=121,IMPACT=138,SPARK=194;
@@ -613,9 +613,49 @@ export function vertices(range=false){
   });
   return range?addRange(mesh,coverStart,bodyStart,effectStart,bodyStep,effectStep):mesh;
 }
-// Keep the triangle order and existing draw spans intact. Only identical
-// float bits can share a vertex, including the team color and bone slot.
-export function indexScene(source){
+// The first-person parts form a contiguous block before the effects.
+// Keep original index order. Build a list only when a new combination of
+// weapon and visible actors occurs, then reuse it even after a round reset.
+const heldParts={ak:[0,1,2,3],knife:[5,6,7,8],deagle:[7,8,9,10],usp:[7,8,14,15],awp:[2,3,11,12,13],scope:[]};
+function weaponGroups(source){
+  let start=source.leanCount;
+  while(start>0&&source[(start-1)*7+6]>=VM)start--;
+  const groups=Object.create(null);
+  for(const [gun,parts] of Object.entries(heldParts)){
+    const skips=[];
+    for(let i=start;i<source.leanCount;i+=3){
+      if(parts.includes(source[i*7+6]-VM))continue;
+      const last=skips[skips.length-1];
+      if(last&&last[1]===i)last[1]+=3;
+      else skips.push([i,i+3]);
+    }
+    groups[gun]={skips,lists:[]};
+  }
+  const batches=source.batches;
+  return (mask,gun)=>{
+    const group=groups[gun];
+    if(!group||mask>=BALL_MASK&&mask<RANGE_MASK)return batches;
+    const {lists,skips}=group;
+    if(!lists[mask]){
+      const src=batches[mask],out=new Uint32Array(32);
+      for(let j=0;j<src[0];j++){
+        let from=src[1+2*j];
+        const end=from+src[2+2*j];
+        for(const [a,b] of skips){
+          if(a>=end)break;
+          if(b<=from)continue;
+          span(out,from,a);from=b;
+        }
+        span(out,from,end);
+      }
+      // Preserve the native command packet's 15-draw limit.
+      lists[mask]=out[0]>15?src:out;
+    }
+    return lists;
+  };
+}
+// Identical float bits are the only vertices eligible for deduplication.
+export function indexScene(source,compact=false){
   const n=source.length/7,capacity=1<<Math.ceil(Math.log2(2*n));
   const bits=new Uint32Array(source.buffer,source.byteOffset,source.length);
   const bank=new Uint32Array(bits.length),table=new Uint32Array(capacity);
@@ -640,7 +680,10 @@ export function indexScene(source){
     indices[i]=table[slot]-1;
   }
   const mesh=new Float32Array(bank.buffer,0,used*7).slice();
-  return {mesh,indices,batches:source.batches,leanCount:source.leanCount};
+  // WebGL2 reserves 0xffff for primitive restart. Metal keeps 32-bit
+  // offsets because some triangle ranges start on odd index boundaries.
+  const elements=compact&&used<=65535?new Uint16Array(indices):indices;
+  return {mesh,indices:elements,batches:source.batches,groups:weaponGroups(source),leanCount:source.leanCount};
 }
 const up=[0,1,0],forward=[0,0,1];
 const q=quat.create(),delta=vec3.create(),pivot=vec3.create(),stretch=vec3.create();
@@ -652,12 +695,39 @@ function local(out,x,y,z,rx=0,ry=0,rz=0){
 function eased(t,a,b){
   const x=clamp((t-a)/(b-a),0,1);return x*x*(3-2*x);
 }
+function bone(out,a,b){
+  vec3.subtract(delta,b,a);
+  const d=vec3.length(delta);
+  vec3.set(stretch,1,d,1);
+  vec3.normalize(delta,delta);quat.rotationTo(q,up,delta);
+  mat4.fromRotationTranslationScale(out,q,a,stretch);
+}
+function updateRig(rig,a,joints){
+  rig.duck=a.duck;rig.stride=a.stride;rig.bob=a.bob;rig.lean=a.lean;
+  rig.facing=a.facing;rig.ground=a.ground;rig.pitch=a.pitch;rig.kick=a.kick;
+  rig.weapon=a.weapon;rig.reload=a.reload;rig.hurt=a.hurt;rig.headHit=a.headHit;
+  const {head,chest,hip,legs,arms,gun}=pose(a,joints),parts=rig.parts;
+  local(parts[1],head[0],head[1],head[2],a.pitch*.658+a.hurt*(a.headHit?.38:.10),-.036,-a.lean*.048);
+  local(parts[2],chest[0],chest[1],chest[2],-.056,-.186,-a.lean*.063);
+  local(parts[3],hip[0],hip[1],hip[2],0,-.16);
+  const reload=a.reload?Math.sin(a.reload/RELOAD*Math.PI):0;
+  for(let i=0;i<2;i++){
+    const arm=arms[i],leg=legs[i],j=4+i*6,foot=leg[2],knee=leg[1];
+    arm[2][1]-=reload*(i?.17:.242);
+    bone(parts[j],arm[0],arm[1]);bone(parts[j+1],arm[1],arm[2]);
+    bone(parts[j+2],leg[0],knee);bone(parts[j+3],knee,foot);
+    local(parts[j+4],foot[0],foot[1],foot[2],0,i?-.12:.099);
+    local(parts[j+5],knee[0],knee[1],knee[2]);
+  }
+  local(parts[16],gun[0],gun[1]-.139*reload,gun[2],a.pitch+.072*a.kick-reload*.47,.08,-.025-reload*.58);
+}
 export class FlatScene{
   constructor(){
     this.data=new Float32Array(SLOTS*16);
     this.m=Array.from({length:SLOTS},(_,i)=>this.data.subarray(i*16,(i+1)*16));
     this.camera=mat4.create();this.world=mat4.create();this.projection=mat4.create();this.view=mat4.create();
     this.model=mat4.create();this.temp=mat4.create();this.temp2=mat4.create();this.viewmodel=mat4.create();
+    this.joints=poseBuffer();this.rigs=[];
     this.trails=new Trails();this.sparks=[];this.from=vec3.create();this.to=vec3.create();this.clear();
   }
   clear(){
@@ -701,11 +771,7 @@ export class FlatScene{
     }
   }
   segment(out,base,a,b){
-    vec3.subtract(delta,b,a);
-    const d=vec3.length(delta);
-    vec3.set(stretch,1,d,1);
-    vec3.normalize(delta,delta);quat.rotationTo(q,up,delta);
-    mat4.fromRotationTranslationScale(out,q,a,stretch);
+    bone(out,a,b);
     mat4.multiply(out,base,out);
   }
   shot(p,hit,ray,enabled=true,left=false){
@@ -752,24 +818,14 @@ export class FlatScene{
     local(root,a.x,a.y+down*.169-Math.max(0,a.dead-.418)*3.34,a.z,down*1.401+snap,-a.yaw,(id%2?.44:-.35)*down);
     mat4.multiply(root,this.world,root);
     if(!down&&!this.leanMode)mat4.copy(m[base],root);else m[base].fill(0);
-    const {head,chest,hip,legs,arms,gun}=pose(a);
-    const piece=(i,pos,rx=0,ry=0,rz=0)=>{
-      local(this.temp,...pos,rx,ry,rz);
-      mat4.multiply(m[base+i],root,this.temp);
-    };
-    piece(1,head,a.pitch*.658+a.hurt*(a.headHit?.38:.10),-.036,-a.lean*.048);
-    piece(2,chest,-.056,-.186,-a.lean*.063);
-    piece(3,hip,0,-.16,0);
-    const reload=a.reload?Math.sin(a.reload/RELOAD*Math.PI):0;
-    for(let i=0;i<2;i++){
-      const [sh,e,h]=arms[i],[hip,knee,foot]=legs[i],j=base+4+i*6;
-      h[1]-=reload*(i?.17:.242);
-      this.segment(m[j],root,sh,e);this.segment(m[j+1],root,e,h);
-      this.segment(m[j+2],root,hip,knee);this.segment(m[j+3],root,knee,foot);
-      piece(j+4-base,foot,0,i?-.12:.099);piece(j+5-base,knee);
-    }
-    gun[1]-=.139*reload;
-    piece(16,gun,a.pitch+.072*a.kick-reload*.47,.08,-.025-reload*.58);
+    const rig=this.rigs[id]??={parts:Array.from({length:17},()=>mat4.create())};
+    // Pose lives in the character's coordinates. Camera, position, facing
+    // direction and the death rotation still update on every rendered frame.
+    if(rig.duck!==a.duck||rig.stride!==a.stride||rig.bob!==a.bob||rig.lean!==a.lean||
+       rig.facing!==a.facing||rig.ground!==a.ground||rig.pitch!==a.pitch||rig.kick!==a.kick||
+       rig.weapon!==a.weapon||rig.reload!==a.reload||rig.hurt!==a.hurt||rig.headHit!==a.headHit)
+      updateRig(rig,a,this.joints);
+    for(let n=1;n<=16;n++)mat4.multiply(m[base+n],root,rig.parts[n]);
     if(!this.leanMode&&a.flash>0&&a.hp>0)mat4.translate(m[base+17],m[base+16],[0,.012,-.608]);
     else m[base+17].fill(0);
   }
@@ -799,6 +855,8 @@ export class FlatScene{
   }
 
   weapon(p,aspect,t,dt,left,menu){
+    this.data.fill(0,VM*16,IMPACT*16);
+    if(p.zoom){this.sx=this.sy=0;return}
     const profile=guns[p.weapon],usp=p.weapon==='usp',pistol=usp||p.weapon==='deagle',sniper=p.weapon==='awp';
     const side=left?-1:1,k=p.kick,run=p.stride,r=p.reload>0?1-p.reload/profile.reload:0;
     const draw=eased(p.draw/profile.draw,0,1);
@@ -823,10 +881,7 @@ export class FlatScene{
     const proj=this.temp2;
     for(const i of [2,6,10,14])proj[i]=proj[i]*.013-proj[i+1]*.987;
     const m=this.m;
-    this.data.fill(0,VM*16,IMPACT*16);
-    if(p.zoom){
-      this.sx=this.sy=0;return;
-    }
+
     if(p.weapon==='knife'){
       this.blade(p,proj,side,w);
       this.relaxSway(dt);
@@ -863,6 +918,7 @@ export class FlatScene{
   }
   update(p,actors,aspect,dt,t,mirrored=false,menu=false,mode=0,replay=false){
     this.time+=dt;
+    this.held=p.zoom?'scope':p.weapon;
     const m=this.m,cam=this.camera;
     const fall=clamp(p.dead/.438,0,1);
     const drop=fall*(2-fall);
@@ -944,12 +1000,18 @@ export class FlatScene{
       const own=actors.findIndex(a=>a.id===0);
       if(replay&&own>=0&&actors[own].weapon==='usp'){
         const rifle=m[1+own*STRIDE+16];
+        // An enemy replay can also show a third-person USP in slot 16.
+        this.held=null;
         mat4.copy(m[VM+16],rifle);rifle.fill(0);
       }
       kit[0]=own<0?0:1+own*STRIDE;kit[1]=own<0?0:kit[0]+STRIDE;
     }
     if(this.leanMode)return this.data;
-    if(replay){this.sparks.length=this.sparkIndex=0;this.data.fill(0,IMPACT*16);return this.data}
+    if(replay){
+      this.sparks.length=this.sparkIndex=0;
+      if(this.trails.own||this.trails.other)this.trails.clear();
+      this.data.fill(0,IMPACT*16);return this.data;
+    }
     if(this.sparks.length)this.paintSparks(dt);
     if(this.mark>0)for(let i=0;i<Math.min(this.mark,SPARK-IMPACT);i++)mat4.multiply(m[IMPACT+i],this.world,this.scars[i]);
     this.trails.paint(m,TRACE,this.world,aspect,dt);

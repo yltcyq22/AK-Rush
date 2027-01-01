@@ -28,6 +28,7 @@ export class HUD{
     this.tab=false;this.clear();
   }
   clear(){
+    this.layers={};
     this.ballView=null;
     this.flash=this.hurt=this.tipAt=-100;
     this.tip='';this.deadMask=0;this.feed=[];this.record=false;this.top='';
@@ -53,6 +54,22 @@ export class HUD{
       this.record=g.win&&g.ranked&&(!prefs.best[g.recordIndex]||g.scoredSeconds<prefs.best[g.recordIndex]);
       if(this.record)prefs.best[g.recordIndex]=g.scoredSeconds;
     }
+  }
+  // One reusable vertex block per stable HUD element. A different layout
+  // invalidates the whole set. Never retain a history of text or ammo values.
+  layer(name,key,paint){
+    const block=this.layers[name],start=this.i;
+    if(block&&block.key===key){
+      this.data.set(block.vertices,start);
+      this.i+=block.vertices.length;
+      return;
+    }
+    paint();
+    const count=this.i-start;
+    if(block&&block.vertices.length===count){
+      block.key=key;
+      block.vertices.set(this.data.subarray(start,this.i));
+    }else this.layers[name]={key,vertices:this.data.slice(start,this.i)};
   }
   pt(x,y,u,v,color,opacity){
     const d=this.data,i=this.i;
@@ -133,12 +150,14 @@ export class HUD{
   }
   scope(x,y,scale,blur){
     const r=Math.min(x,y)*.93,c=0x040509;
-    this.rect(0,0,x-r,2*y,c);this.rect(x+r,0,x-r,2*y,c);
-    for(let j=0;j<96;j++){
-      const a=Math.PI*j/96,b=Math.PI*(j+1)/96;
-      const u=x-r*Math.cos(a),v=x-r*Math.cos(b),h=r*Math.sin(a),k=r*Math.sin(b);
-      this.poly(u,0,v,0,v,y-k,u,y-h,c,1);this.poly(u,y+h,v,y+k,v,2*y,u,2*y,c,1);
-    }
+    this.layer('scope',0,()=>{
+      this.rect(0,0,x-r,2*y,c);this.rect(x+r,0,x-r,2*y,c);
+      for(let j=0;j<96;j++){
+        const a=Math.PI*j/96,b=Math.PI*(j+1)/96;
+        const u=x-r*Math.cos(a),v=x-r*Math.cos(b),h=r*Math.sin(a),k=r*Math.sin(b);
+        this.poly(u,0,v,0,v,y-k,u,y-h,c,1);this.poly(u,y+h,v,y+k,v,2*y,u,2*y,c,1);
+      }
+    });
     // In an even-sized framebuffer the optical axis falls between pixels.
     // Keep a full pixel on either side even at the lowest render quality.
     const half=Math.max(1,Math.round(Math.min(x,y)*2*scale/1080))/scale;
@@ -173,9 +192,12 @@ export class HUD{
   roundHeader(g){
     const balls=g.ballMode,rnd=g.session.rounds+(g.ended?0:1);
     const color=balls?0x0875ed:gold;
-    this.line(43,47,53,30,5,color);this.line(53,47,63,30,5,color);
     const level=g.duelType===2||balls||g.loopFlash||g.practice===5?'':difficulties[g.level].name+dot;
-    this.label((seriesLabel(g)||'第 '+pad(rnd)+' 回合')+'   /   '+level+modeName(g),77,39,15,white,0,1,true);
+    const title=(seriesLabel(g)||'第 '+pad(rnd)+' 回合')+'   /   '+level+modeName(g);
+    this.layer('header',color+'|'+title,()=>{
+      this.line(43,47,53,30,5,color);this.line(53,47,63,30,5,color);
+      this.label(title,77,39,15,white,0,1,true);
+    });
   }
   preparation(g,x){
     const top=g.ballMode?24:70,col=g.ballMode?0x97cdff:gold;
@@ -260,6 +282,9 @@ export class HUD{
   }
   paint(g,s,pw,ph,fps,world,timing,meter){
     const scale=Math.min(ph/870,pw/1210),w=pw/scale,h=ph/scale,x=w*.5,y=h*.5;
+    if(this.width!==pw||this.height!==ph){
+      this.layers={};this.width=pw;this.height=ph;
+    }
     this.sx=2/w;this.sy=2/h;this.i=0;
     if(g.tape?.playing){
       const tape=g.tape;
@@ -309,15 +334,24 @@ export class HUD{
       this.rect(x-183,54,366,2,0x439dff);
       this.label(placementLine(g),x,37,16,white,.5);
     }
-    for(let j=0;g.exercise?.kind!=='mixed'&&!g.advanced&&g.duelType!==2&&g.practice!==2&&g.practice!==5&&j<g.count;j++){
-      const q=x+(j-(g.count-1)/2)*41,dead=g.bots[j].hp<=0||this.deadMask&(1<<j);
-      this.poly(q-15,21,q+19,21,q+15,55,q-19,55,ink,dead?.52:.83);
-      if(!dead){this.helmet(q,38,0xff6868);this.rect(q-19,54,34,2.3,0xff6868)}
-      else{this.line(q-6,32,q+6,44,2.2,0xb7bec3);this.line(q-6,44,q+6,32,2.2,0xb7bec3)}
+    if(g.exercise?.kind!=='mixed'&&!g.advanced&&g.duelType!==2&&g.practice!==2&&g.practice!==5){
+      let mask=this.deadMask;
+      for(let j=0;j<g.count;j++)if(g.bots[j].hp<=0)mask|=1<<j;
+      this.layer('roster',g.count*1024+mask,()=>{
+        for(let j=0;j<g.count;j++){
+          const q=x+(j-(g.count-1)/2)*41,dead=mask&(1<<j);
+          this.poly(q-15,21,q+19,21,q+15,55,q-19,55,ink,dead?.52:.83);
+          if(!dead){this.helmet(q,38,0xff6868);this.rect(q-19,54,34,2.3,0xff6868)}
+          else{this.line(q-6,32,q+6,44,2.2,0xb7bec3);this.line(q-6,44,q+6,32,2.2,0xb7bec3)}
+        }
+      });
     }
     }
     if(g.freeze>0)this.preparation(g,x);
-    else if(!s.minimal)this.label(clock(g.practice===4?g.scoredSeconds:g.clock),x,76,20,white,.5,1,true);
+    else if(!s.minimal){
+      const text=clock(g.practice===4?g.scoredSeconds:g.clock);
+      this.layer('clock',text,()=>this.label(text,x,76,20,white,.5,1,true));
+    }
     if(s.minimal)this.feed.length=0;
     while(this.feed.length&&this.feed[0].t+feedSeconds<=now)this.feed.shift();
     let feedY=43;
@@ -337,28 +371,32 @@ export class HUD{
     const health=p.hp<=30?bad:selfBlue,ammo=p.mag<=Math.ceil(gun.size*.2)?bad:white;
 
     if(!g.loopFlash){
-    this.rect(47,h-90,9,27,health);this.rect(38,h-81,27,9,health);
-    this.label(p.hp,73,h-75,42,p.hp<=30?bad:white,0,1,true);
-    for(let i=0;i<10;i++){
-      const q=38+i*15;
-      this.rect(q,h-42,13.7,5.1,white,.24);
-      this.rect(q,h-42,13.7*clip((p.hp-i*10)/10),5.1,health);
-    }
+    this.layer('health',p.hp,()=>{
+      this.rect(47,h-90,9,27,health);this.rect(38,h-81,27,9,health);
+      this.label(p.hp,73,h-75,42,p.hp<=30?bad:white,0,1,true);
+      for(let i=0;i<10;i++){
+        const q=38+i*15;
+        this.rect(q,h-42,13.7,5.1,white,.24);
+        this.rect(q,h-42,13.7*clip((p.hp-i*10)/10),5.1,health);
+      }
+    });
     if(!s.minimal){
     if(knife){
       this.knife(w-130,h-83,gold);
       this.label('匕首',w-38,h-83,26,white,1,1,true);
       this.label('1  切回 '+guns[g.primary].name,w-38,h-45,15,white,1,1,true);
     }else{
-    this.silhouette(p.weapon,w-130,h-116,white);this.label(gun.name,w-39,h-116,16,white,1,1,true);
-    this.label(p.mag,w-107,h-75,42,ammo,1,1,true);
-    this.label('/',w-100,h-73,23,white,0,1,true);
-    if(p.infinite)this.label('∞',w-71,h-74,34,gold,.5,1,true);
-    else this.label(p.reserve,w-86,h-73,23,white,0,1,true);
-    if(!p.infinite)for(let j=0;j<3;j++){
-      const q=w-62+7.7*j;this.line(q,h-64,q+4,h-81,4,white,j<p.reserve?1:.2)
-    }
-    for(let i=0;i<gun.size;i++)this.rect(w-187+i*150/gun.size,h-42,150/gun.size-1,5.1,gold,i<p.mag?1:.17);
+    this.layer('ammo',p.weapon+'|'+p.mag+'|'+(p.infinite?'inf':p.reserve),()=>{
+      this.silhouette(p.weapon,w-130,h-116,white);this.label(gun.name,w-39,h-116,16,white,1,1,true);
+      this.label(p.mag,w-107,h-75,42,ammo,1,1,true);
+      this.label('/',w-100,h-73,23,white,0,1,true);
+      if(p.infinite)this.label('∞',w-71,h-74,34,gold,.5,1,true);
+      else this.label(p.reserve,w-86,h-73,23,white,0,1,true);
+      if(!p.infinite)for(let j=0;j<3;j++){
+        const q=w-62+7.7*j;this.line(q,h-64,q+4,h-81,4,white,j<p.reserve?1:.2)
+      }
+      for(let i=0;i<gun.size;i++)this.rect(w-187+i*150/gun.size,h-42,150/gun.size-1,5.1,gold,i<p.mag?1:.17);
+    });
     const bolt=g.ended?-1:boltProgress(p);
     if(bolt>=0){
       this.rect(w-187,h-33,150,3,ink,.65);
@@ -392,7 +430,7 @@ export class HUD{
       meter.chart((j,a,b,badFrame)=>this.line(35+j*2.77,138-a,35+(j+1)*2.77,138-b,1.45,badFrame?bad:good));
     }
     if(!s.minimal&&s.inputMeter&&timing)this.label(timing,11,h-28,12,0xa1f49a,0,1,true);
-    if(!s.minimal&&s.fps&&fps)this.label(fps,11,h-14,12,0xa1f49a,0,1,true);
+    if(!s.minimal&&s.fps&&fps)this.layer('fps',fps,()=>this.label(fps,11,h-14,12,0xa1f49a,0,1,true));
     if(p.reload>0&&!g.ended){
       this.label('换弹中',x,y+69,15,white,.5,1,true);
       this.rect(x-58,y+85,116,4,ink,.61);this.rect(x-58,y+85,116*(1-p.reload/gun.reload),4,gold);

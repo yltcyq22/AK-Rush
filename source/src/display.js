@@ -41,7 +41,9 @@ export class Display{
     gl.attachShader(program,vs);gl.attachShader(program,fs);gl.linkProgram(program);
     if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));
     gl.deleteShader(vs);gl.deleteShader(fs);gl.useProgram(program);
-    const {mesh,indices,batches,leanCount}=indexScene(vertices(true));
+    const {mesh,indices,batches,groups,leanCount}=indexScene(vertices(true),true);
+    this.groups=groups;this.bytesPerIndex=indices.BYTES_PER_ELEMENT;
+    this.indexType=this.bytesPerIndex===2?gl.UNSIGNED_SHORT:gl.UNSIGNED_INT;
     this.count=indices.length;this.leanCount=leanCount;this.batches=batches;
     this.renderer.info.programs=[program];this.renderer.info.render.triangles=this.count/3;
     this.vao=gl.createVertexArray();gl.bindVertexArray(this.vao);
@@ -168,10 +170,11 @@ export class Display{
     const target=this.target;
     if(target)gl.bindFramebuffer(gl.FRAMEBUFFER,target.frame);
     gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.bufferSubData(gl.UNIFORM_BUFFER,0,data,0,this.fx.uploadFloats);
+    this.batches=this.groups(this.fx.mask,this.fx.held);
     const calls=this.batches[this.fx.mask];
     let count=0;
     for(let j=0;j<calls[0];j++){
-      const n=calls[2*j+2];gl.drawElements(gl.TRIANGLES,n,gl.UNSIGNED_INT,calls[2*j+1]*4);count+=n;
+      const n=calls[2*j+2];gl.drawElements(gl.TRIANGLES,n,this.indexType,calls[2*j+1]*this.bytesPerIndex);count+=n;
     }
     this.renderer.info.render.triangles=count/3;
     if(target){

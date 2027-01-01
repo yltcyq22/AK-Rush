@@ -520,31 +520,37 @@ export function damage(zone,d,playerShot=true,weapon='ak'){
   return d>=w.range*U?0:armoredHit(w,downrange(w,w.base,d),zone);
 }
 // The renderer and ray tests share this articulated pose, including crouch, strafe and jump.
-export function pose(p){
-  const d=p.duck,st=p.stride,w=Math.sin(p.bob),up=Math.cos(2*p.bob)*.019*st,offset=up-d*.46;
-  const tilt=p.lean*.049;
-  const head=[tilt+.029, EYE+.014+offset,-.093-d*.089];
-  const chest=[tilt*.6,1.279+offset,-.015-d*.06];
-  const hip=[0,.904+offset*.79,.019+d*.102];
-  const legs=[],arms=[];
-  for(const s of [-1,1]){
-    const thigh=[.104*s,hip[1],hip[2]];
-    const ankle=[s*.158+w*p.lean*.201*s,.102+(p.ground?Math.max(0,Math.cos(p.bob)*s)*st*.174:.132+s*.092),s*.123-w*p.facing*.288*s-d*.03];
-    const knee=[(thigh[0]+ankle[0])*.5+.029*s,(ankle[1]+thigh[1])*.49,(ankle[2]+thigh[2])*.5-.087-.20*d-(ankle[1]-.1)*.64];
-    legs.push([thigh,knee,ankle]);
-    const shoulder=[s*.195+tilt*.63,1.373+offset,chest[2]+.059*s];
-    const elbow=[s*(s===1?.317:.235)+tilt,1.15+offset+(s===1?0:.031),chest[2]-(s===1?.13:.259)];
-    const hand=[(s===1?.105:.012)+tilt,1.385+offset+(s===1?0:.039)+p.pitch*(s===1?.21:.43),chest[2]-(s===1?.28:.54)+p.kick*.026];
-    if(p.weapon==='usp'){
-      hand[0]=tilt+(s===1?.087:.039);hand[1]=1.404+offset+p.pitch*.395;
-      hand[2]=chest[2]-(s===1?.401:.441)+p.kick*.026;
-    }
-    arms.push([shoulder,elbow,hand]);
-  }
-  const gun=[tilt+.082,1.475+offset+.29*p.pitch,chest[2]-.296+p.kick*.032];
-  if(p.weapon==='usp'){gun[0]=tilt+.076;gun[1]+=p.pitch*.11;gun[2]-=.115}
-  return {head,chest,hip,legs,arms,gun};
+export function poseBuffer(){
+  const point=()=>[0,0,0],limb=()=>[point(),point(),point()];
+  return {head:point(),chest:point(),hip:point(),legs:[limb(),limb()],arms:[limb(),limb()],gun:point()};
 }
+function joint(out,x,y,z){
+  out[0]=x;out[1]=y;out[2]=z;
+  return out;
+}
+// A caller that retains the result gets its own set. Hot, synchronous paths
+// supply their own storage so rendering can never mutate a hit test or replay.
+export function pose(p,out=poseBuffer()){
+  const d=p.duck,st=p.stride,w=Math.sin(p.bob),cos=Math.cos(p.bob);
+  const offset=Math.cos(2*p.bob)*.019*st-d*.46,tilt=p.lean*.049;
+  joint(out.head,tilt+.029,EYE+.014+offset,-.093-d*.089);
+  const chest=joint(out.chest,tilt*.6,1.279+offset,-.015-d*.06);
+  const hip=joint(out.hip,0,.904+offset*.79,.019+d*.102);
+  for(let i=0;i<2;i++){
+    const s=2*i-1,leg=out.legs[i],arm=out.arms[i];
+    const thigh=joint(leg[0],.104*s,hip[1],hip[2]);
+    const ankle=joint(leg[2],s*.158+w*p.lean*.201*s,.102+(p.ground?Math.max(0,cos*s)*st*.174:.132+s*.092),s*.123-w*p.facing*.288*s-d*.03);
+    joint(leg[1],(thigh[0]+ankle[0])*.5+.029*s,(ankle[1]+thigh[1])*.49,(ankle[2]+thigh[2])*.5-.087-.20*d-(ankle[1]-.1)*.64);
+    joint(arm[0],s*.195+tilt*.63,1.373+offset,chest[2]+.059*s);
+    joint(arm[1],s*(i?.317:.235)+tilt,1.15+offset+(i?0:.031),chest[2]-(i?.13:.259));
+    if(p.weapon==='usp')joint(arm[2],tilt+(i?.087:.039),1.404+offset+p.pitch*.395,chest[2]-(i?.401:.441)+p.kick*.026);
+    else joint(arm[2],(i?.105:.012)+tilt,1.385+offset+(i?0:.039)+p.pitch*(i?.21:.43),chest[2]-(i?.28:.54)+p.kick*.026);
+  }
+  const gun=joint(out.gun,tilt+.082,1.475+offset+.29*p.pitch,chest[2]-.296+p.kick*.032);
+  if(p.weapon==='usp'){gun[0]=tilt+.076;gun[1]+=p.pitch*.11;gun[2]-=.115}
+  return out;
+}
+const hitPose=poseBuffer();
 function sphere(ox,oy,oz,dx,dy,dz,x,y,z,r){
   const a=ox-x,b=oy-y,c=oz-z;
   const dot=a*dx+b*dy+c*dz,disc=dot*dot-a*a-b*b-c*c+r*r;
@@ -577,7 +583,7 @@ export function hitBody(ray,p,maxT=Infinity,minT=0,measure=false){
   if(Math.abs(dx*zz-dz*xx)>.82||xx*xx+zz*zz>(maxT+1)*(maxT+1))return null;
   const s=Math.sin(p.yaw),c=Math.cos(p.yaw);
   const args=[c*xx+s*zz,ray.y-p.y,c*zz-s*xx,c*dx+s*dz,dy,c*dz-s*dx];
-  const {head,chest,hip,legs,arms}=pose(p);
+  const {head,chest,hip,legs,arms}=pose(p,hitPose);
   let zone='',t=maxT;
   // For a penetrating round intersect each struck shape in reverse too.
   // The second origin is beyond the entire pose even for a vertical shot.

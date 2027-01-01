@@ -8,7 +8,7 @@
 #define SLOTS 256
 #define POLY 64
 #define BANK_SIZE 64
-typedef struct {const float *sound,*second;int length;float pos,pitch,left,right,low,filtered,filteredR;int delay,reload;} Voice;
+typedef struct {const float *sound,*second;int length;float pos,pitch,left,right,low,filtered,filteredR;int delay,kind;} Voice;
 static Voice queue[SLOTS], voices[POLY];
 static const float *waves[BANK_SIZE],*stereo[BANK_SIZE];
 static int sizes[BANK_SIZE];
@@ -58,7 +58,7 @@ void rushPush(const float *data){
         int id=(int)p[0];
         if(id>=count)continue;
         Voice v={0};
-        v.reload=id==-2?-1:(p[6]>0);
+        v.kind=id==-2?-1:(int)p[6];
         if(id>=0){
             v.sound=waves[id];v.second=stereo[id];v.length=sizes[id];
             float pan=fmaxf(-1,fminf(1,p[3]));
@@ -77,16 +77,47 @@ void rushMix(float *left,float *right,uint32_t n){
     const unsigned end=atomic_load_explicit(&occupied,memory_order_acquire);
     while(get!=end){
         Voice v=queue[get++%SLOTS];
-        if(v.reload<0){
-            for(int i=0;i<POLY;i++)if(voices[i].reload==1)voices[i].sound=0;
+        if(v.kind<0){
+            for(int i=0;i<POLY;i++)if(voices[i].kind==1)voices[i].sound=0;
         }else if(!v.sound){memset(voices,0,sizeof voices);voice=0;}
-        else voices[voice++%POLY]=v;
+        else {
+            // Prefer empty slots. On saturation, retire the oldest background
+            // tail before a bolt/reload (1) or local gunshot / hit cue (2).
+            unsigned slot=voice;
+            int background=-1;
+            for(unsigned j=0;j<POLY;j++){
+                unsigned candidate=(voice+j)%POLY;
+                if(!voices[candidate].sound){slot=candidate;break;}
+                if(background<0 && !voices[candidate].kind)background=(int)candidate;
+            }
+            if(voices[slot].sound){
+                if(background>=0)slot=(unsigned)background;
+                else if(!v.kind)continue;
+            }
+            voices[slot]=v;voice=(slot+1)%POLY;
+        }
     }
     atomic_store_explicit(&consumed,get,memory_order_release);
     for(int k=0;k<POLY;k++){
         Voice *v=&voices[k];if(!v->sound)continue;
         if(v->delay>=(int)n){v->delay-=n;continue;}
         int start=v->delay;v->delay=0;
+        // The common 44.1 kHz unity-rate path needs no interpolation or
+        // low-pass filter. Keep the same terminal sample convention below.
+        if(v->pitch==1 && v->low==1){
+            int index=(int)v->pos,remaining=v->length-1-index;
+            int frames=(int)n-start;
+            if(frames>remaining)frames=remaining;
+            const float *l=v->sound+index;
+            const float *r=v->second?v->second+index:l;
+            for(int j=0;j<frames;j++){
+                left[start+j]+=l[j]*v->left;
+                right[start+j]+=r[j]*v->right;
+            }
+            v->pos+=frames;
+            if(frames>=remaining)v->sound=0;
+            continue;
+        }
         for(int i=start;i<(int)n;i++){
             int idx=(int)v->pos;
             if(idx>=v->length-1){v->sound=0;break;}
