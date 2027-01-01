@@ -946,7 +946,8 @@ export class Match {
     const quiet=this.quietShot;
     const nearShot=quiet&&quiet.time>this.noiseTime&&t-quiet.time<3.3&&dist(quiet,b)<12;
     const noiseAge=t-(nearShot?quiet.time:this.noiseTime);
-    const visible=inSight&&(Math.abs(wrap(angle(b,p)-b.yaw))<1.71||d<2.25||b.hurt>.2||noiseAge<.26);
+    const toward=inSight?angle(b,p):0;
+    const visible=inSight&&(Math.abs(wrap(toward-b.yaw))<1.71||d<2.25||b.hurt>.2||noiseAge<.26);
     if(visible&&this.tracePath)this.tracePath.lines++;
     const adaptive=!push&&!hold&&!this.duel&&!a.midPeek;
     if(adaptive&&visible&&b.hp<=40&&!a.withdrew&&d>4){
@@ -1027,7 +1028,7 @@ export class Match {
         a.ready=Math.max(a.ready,a.repeek+.38);
       }
       if(a.repeek&&t>=a.repeek){a.repeek=0;a.side*=-1;a.width=.08}
-      const dir=angle(b,p),c=Math.cos(dir),s=Math.sin(dir);
+      const c=Math.cos(toward),s=Math.sin(toward);
       if((t>=a.nextAim)&&!a.shots){
         // Estimate a position from the latest sighting. Do not home in on the player mid-burst.
         const e=(k.base+d*k.slope)*(a.repeat?.84:1);
@@ -1122,8 +1123,8 @@ export class Match {
     b.yaw+=clamp(da,-6.96*dt,6.96*dt);
     // Slow lane pushes, not the sideways peek out of a box. Inside a
     // duel favour strafing and holding range over running at the target.
-    const approach=((p.x-b.x)*dx+(p.z-b.z)*dz)/(Math.max(.1,d)*Math.max(.01,hypot(dx,dz)));
-    const advancing=!visible&&approach>.54&&Math.abs(dz)>.51;
+    const advancing=!visible&&Math.abs(dz)>.51&&
+      ((p.x-b.x)*dx+(p.z-b.z)*dz)/(Math.max(.1,d)*Math.max(.01,hypot(dx,dz)))>.54;
     b.pace=advancing&&!push?(a.trade?.84:d<9?.48:.68):1;
     if(b.strafe)strafeGuard(this,b,true);
     else move(b,dx,dz,false,duck,false,dt,this.movementEvent);

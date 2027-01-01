@@ -146,15 +146,18 @@ export function updateGun(p,dt){
     const sidearm=p.holster[p.secondary];
     if(sidearm?.cool>0)sidearm.cool=Math.max(0,sidearm.cool-dt);
   }
-  p.draw=Math.max(0,p.draw-dt);
-  p.slash=Math.max(0,p.slash-dt);
-  p.cool=Math.max(0,p.cool-dt);
-  if(p.cool<1e-9)p.cool=0; // exact end of a 1455-tick bolt cycle
-  focusStep(p,dt);
+  // Shared by every actor at 1 kHz. Only tick active timers.
+  if(p.draw)p.draw=Math.max(0,p.draw-dt);
+  if(p.slash)p.slash=Math.max(0,p.slash-dt);
+  if(p.cool){
+    p.cool-=dt;
+    if(p.cool<1e-9)p.cool=0; // exact end of a 1455-tick bolt cycle
+  }
+  if(p.focus||p.zoomTime)focusStep(p,dt);
   if(p.rescope&&p.cool===0&&p.mag>0&&!p.reload){setScope(p,p.rescope);p.rescope=0}
   if(p.kick)p.kick*=dt===STEP?kickDecay:Math.exp(-dt*24);
-  updateHitFeedback(p,dt);
-  p.flash=Math.max(0,p.flash-dt);
+  if(p.hurt||p.tag)updateHitFeedback(p,dt);
+  if(p.flash)p.flash=Math.max(0,p.flash-dt);
   // Keep elapsed recovery as a fraction when the player changes stance.
   // The landing penalty keeps decaying even while the knife is out.
   if(p.land||p.impact){
@@ -165,7 +168,7 @@ export function updateGun(p,dt){
     p.impact*=Math.exp(-dt*Math.LN10/rec);
     if(p.impact<1e-7)p.impact=0;
   }
-  p.jumpWait=Math.max(0,p.jumpWait-dt);
+  if(p.jumpWait)p.jumpWait=Math.max(0,p.jumpWait-dt);
   if(p.reload>0){
     p.reload=Math.max(0,p.reload-dt);
     if(p.reload<1e-9){p.reload=0;p.mag=guns[p.weapon].size;p.reserve--}
@@ -340,6 +343,11 @@ function resolveNearby(p){
   return angled;
 }
 const strideBlend=1-Math.exp(-STEP*20),facingBlend=1-Math.exp(-STEP*13),leanBlend=1-Math.exp(-STEP*15);
+function settlePose(p,stride,facing,lean,dt){
+  p.stride+=(stride-p.stride)*(dt===STEP?strideBlend:1-Math.exp(-dt*20));
+  p.facing+=(facing-p.facing)*(dt===STEP?facingBlend:1-Math.exp(-dt*13));
+  p.lean+=(lean-p.lean)*(dt===STEP?leanBlend:1-Math.exp(-dt*15));
+}
 export function move(p,dx,dz,walk,duck,jump,dt,emit){
   p.walk=walk;
   p.duck=clamp(p.duck+(duck?1:-1)*dt*6.3,0,1);
@@ -352,37 +360,40 @@ export function move(p,dx,dz,walk,duck,jump,dt,emit){
       base:0,peak:0,previous:0};
     emit?.('jump',p);
   }
-  // At rest the floor is stationary. Still resolve contacts and a
-  // crouch transition, and keep the motion tail alive after a landing.
-  if(!dx&&!dz&&p.ground&&p.y===0&&!p.vx&&!p.vy&&!p.vz&&!p.carry&&!p.airTurn&&
-     !p.stride&&!p.facing&&!p.lean){
+  // Crouch and contact resolution still run at rest.
+  if(!dx&&!dz&&p.ground&&p.y===0&&!p.vx&&!p.vy&&!p.vz&&!p.carry&&!p.airTurn){
     constrain(p);
+    // Keep the pose settling even after velocity has reached zero.
+    if(p.stride||p.facing||p.lean)settlePose(p,0,0,0,dt);
     p.moveHeat=Math.max(0,p.moveHeat-dt);
     return;
   }
   accelerate(p,dx,dz,walk,dt);
   p.x+=p.vx*U*dt;p.z+=p.vz*U*dt;
-  const prevY=p.y;
-  p.y+=(p.vy-400*dt)*dt*U;
-  p.vy-=800*dt;
-  let floor=0;
-  if(prevY>=lowestTop)for(const b of hulls){
-    if(prevY>=b.h-.00001&&circleBox(p.x,p.z,R-.001,b))floor=Math.max(floor,b.h);
-  }
   const wasAir=!p.ground;
-  if(p.y<=floor){
-    if(!p.ground&&p.vy<-80){
-      p.land=.185;
-      if(p.weapon!=='knife'){
-        const gun=guns[p.weapon];
-        p.impact=Math.min(1,p.impact-p.vy*(p.zoom?.0001:gun.land));
-        p.land=lerp(gun.recover,gun.lowRecover,p.duck);
-      }
-      p.landDuration=p.land;
-      emit?.('land',p);
+  // Horizontal movement on the warehouse floor cannot change elevation.
+  if(wasAir||p.y!==0||p.vy!==0){
+    const prevY=p.y;
+    p.y+=(p.vy-400*dt)*dt*U;
+    p.vy-=800*dt;
+    let floor=0;
+    if(prevY>=lowestTop)for(const b of hulls){
+      if(prevY>=b.h-.00001&&circleBox(p.x,p.z,R-.001,b))floor=Math.max(floor,b.h);
     }
-    p.y=floor;p.vy=0;p.ground=true;
-  }else p.ground=false;
+    if(p.y<=floor){
+      if(!p.ground&&p.vy<-80){
+        p.land=.185;
+        if(p.weapon!=='knife'){
+          const gun=guns[p.weapon];
+          p.impact=Math.min(1,p.impact-p.vy*(p.zoom?.0001:gun.land));
+          p.land=lerp(gun.recover,gun.lowRecover,p.duck);
+        }
+        p.landDuration=p.land;
+        emit?.('land',p);
+      }
+      p.y=floor;p.vy=0;p.ground=true;
+    }else p.ground=false;
+  }
   constrain(p);
   const v=speed(p);
   if(wasAir&&p.ground)p.carry=v>topSpeed(p)?v:0;
@@ -408,10 +419,8 @@ export function move(p,dx,dz,walk,duck,jump,dt,emit){
   }else if(a&&(a.hold-=dt)<=0)p.airTurn=null;
   const rate=clamp(v/MAX,0,1);
   p.bob+=v*U*dt*3.47;
-  p.stride+=(rate-p.stride)*(dt===STEP?strideBlend:1-Math.exp(-dt*20));
   const c=Math.cos(p.yaw),s=Math.sin(p.yaw);
-  p.facing+=(clamp((s*p.vx-c*p.vz)/MAX,-1,1)-p.facing)*(dt===STEP?facingBlend:1-Math.exp(-dt*13));
-  p.lean+=(clamp((c*p.vx+s*p.vz)/MAX,-1,1)-p.lean)*(dt===STEP?leanBlend:1-Math.exp(-dt*15));
+  settlePose(p,rate,clamp((s*p.vx-c*p.vz)/MAX,-1,1),clamp((c*p.vx+s*p.vz)/MAX,-1,1),dt);
   if(p.ground&&v>119&&p.duck<.1&&!walk){
     p.step+=v*U*dt;if(p.step>=1.68){p.step-=1.68;emit?.('step',p)}
   }

@@ -20,6 +20,11 @@ try{
  await page.click('#start');await page.click('#windowPlay');
  await page.waitForFunction(()=>D.free&&D.running);
  await page.evaluate(()=>{
+   D.prefs.inputMeter=true;
+   for(const movementX of [1,-1])document.dispatchEvent(new MouseEvent('mousemove',{movementX}));
+ });
+ await page.waitForFunction(()=>!document.getElementById('inputTime').hidden);
+ await page.evaluate(()=>{
    const g=D.game;g.freeze=0;g.think=()=>{};
    const b=g.bots.at(-1),p=g.player;
    Object.assign(p,{x:6,z:6});Object.assign(b,{x:6,z:-8,yaw:Math.PI});
@@ -52,7 +57,27 @@ try{
  await key('Space');assert((await settle())>0);
  await key('Space');quiet.push(await settle());
  await key('k');assert((await settle())>0);assert(!(await state())[5]);
+ const hidden=await page.evaluate(()=>document.getElementById('inputTime').hidden);
  await key('k');await key('ArrowRight');quiet.push(await settle());
+ // Grab a running tape between two draws. The cursor must reflect the
+ // mouse-down time even when no render callback has occurred in between.
+ const grab=await page.evaluate(()=>{
+   const tape=D.game.tape,start=performance.now()+5;
+   D.advance(start);
+   tape.seek(0);tape.rate=1;tape.paused=false;
+   const t=start+80;
+   Object.defineProperty(performance,'now',{configurable:true,value:()=>t});
+   for(const type of ['mousedown','mouseup']){
+     const e=new MouseEvent(type,{button:0,bubbles:true});
+     Object.defineProperty(e,'timeStamp',{value:t});
+     D.display.canvas.dispatchEvent(e);
+   }
+   delete performance.now;
+   return [tape.at,tape.still];
+ });
+ console.log('At mouse down',grab,'old input hidden',hidden);
+ assert(hidden);
+ assert(grab[1]&&Math.abs(grab[0]-.08)<.0011);
  await key('b');await page.waitForFunction(()=>D.game.retrying&&!D.game.tape.playing&&!D.game.ended);
  assert((await settle())>0);
  console.log('Idle frames per 10 refreshes',quiet);

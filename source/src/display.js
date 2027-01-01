@@ -16,6 +16,8 @@ export class Display{
     canvas.addEventListener('webglcontextrestored',()=>{this.create();this.resize()});
   }
   create(){
+    // Sync objects belong to one WebGL context. A restored device starts empty.
+    this.fences=[];this.syncFailed=false;
     this.timerExt=undefined;this.query=null;this.gpu=0;this.nextSample=0;
     const gl=this.gl;
     const program=this.program=gl.createProgram();
@@ -125,6 +127,24 @@ export class Display{
   }
   reset(){this.fx.clear()}
   sway(x,y){this.fx.sway(x,y)}
+  // The Windows compositor can acknowledge draws much faster than the GPU.
+  // Keep at most two outstanding frames, without blocking the input thread.
+  frameBusy(){
+    if(this.fences.length<2)return false;
+    const gl=this.gl,state=gl.clientWaitSync(this.fences[0],0,0);
+    if(state===gl.TIMEOUT_EXPIRED)return true;
+    if(state===gl.WAIT_FAILED)this.syncFailed=true;
+    gl.deleteSync(this.fences.shift());
+    return false;
+  }
+  trackFrame(){
+    const gl=this.gl,fence=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0);
+    if(fence){this.fences.push(fence);gl.flush()}
+    else this.syncFailed=true;
+  }
+  clearFrames(){
+    while(this.fences.length)this.gl.deleteSync(this.fences.pop());
+  }
   sampleGPU(active,t){
     const gl=this.gl;
     if(!active){

@@ -336,8 +336,16 @@ function press(e){
   if(!live()||!ready||!running)return;
   if(clutch||(e.target!==canvas&&!owned()))return;
   e.preventDefault();
+  if(game.tape.playing){
+    if(e.button===0){
+      // Grab the tape at the click, even between widely spaced draws.
+      advanceInput(e);
+      if(game.tape.playing)game.tape.drag(true);
+      repaint();
+    }
+    return;
+  }
   // Ctrl changes stance only. A secondary click can never own the trigger.
-  if(game.tape.playing){if(e.button===0){game.tape.drag(true);repaint()}return}
   if(e.button===2){
     if(game.player.weapon==='awp'){
       advanceInput(e);game.scope();
@@ -399,11 +407,19 @@ function wheel(e){
   e.preventDefault();advanceInput(e);
   if(!game.ended&&!game.freeze&&game.player.ground)game.input.jump=true;
 }
-// Paint static screens once per invalidation. Keep the next gameplay
-// callback queued before cap checks so a skipped frame cannot stop play.
+// An early, empty rAF in the uncapped Windows compositor can leave the
+// next request waiting an entire display refresh. Only capped matches use
+// a deadline here. Deliver it as a task so repeated timers don't nest.
+const winFrames=winHost?new MessageChannel():null;
+if(winFrames)winFrames.port1.onmessage=frame;
+function postFrame(){winFrames.port2.postMessage(0)}
 let framePending=false;
-function wakeDisplay(){
-  if(!framePending&&!metalPlaying){framePending=true;requestAnimationFrame(frame)}
+function wakeDisplay(delay){
+  if(framePending||metalPlaying)return;
+  framePending=true;
+  if(winFrames&&delay>0)setTimeout(postFrame,Math.max(1,delay));
+  else if(winFrames&&delay===0)postFrame();
+  else requestAnimationFrame(frame);
 }
 function repaint(){
   refresh=true;
@@ -413,17 +429,32 @@ function frame(){
   framePending=false;
   if(metalPlaying||graphicsLost||document.hidden||!ready)return;
   const still=running&&game.tape.still;
-  if(running&&!still||mode==='menu'&&display.frameCount<5)wakeDisplay();
   const now=performance.now();
   if(heldReplay){
     // A long pause is outside both animation time and frame statistics.
     prev=now;nextPaint=0;heldReplay=false;meter.reset();timing.reset();
+    see('inputTime',false);
   }
-  if(winHost&&running&&!still&&prefs.fpsCap>0){
+  const uncapped=winFrames&&running&&!still&&!prefs.fpsCap&&!display.syncFailed;
+  if(winFrames&&(!uncapped||refresh)&&display.fences.length)display.clearFrames();
+  if(uncapped){
+    if(display.frameBusy()){
+      // Like the Metal loop, keep a held trigger and movement running while
+      // the GPU catches up. Leave one tick for a late input packet.
+      if(now-simTime>=2)advance(now-1);
+      wakeDisplay(1);return;
+    }
+    wakeDisplay(0);
+  }else if(winFrames&&running&&!still&&prefs.fpsCap>0){
     const interval=1000/prefs.fpsCap;
-    if(!refresh&&now<nextPaint-.08)return;
+    // Preserve phase across small delays, but don't bunch two drawings
+    // together after a late frame. Input still advances on arrival.
+    const spacing=interval*.45;
+    const wait=Math.max(nextPaint-.08,lastPaint+spacing)-now;
+    if(!refresh&&wait>0){wakeDisplay(wait);return}
     nextPaint=refresh||now-nextPaint>=interval?now+interval:nextPaint+interval;
-  }
+    wakeDisplay(Math.max(spacing,nextPaint-now));
+  }else if(running&&!still||mode==='menu'&&display.frameCount<5)wakeDisplay();
   const dt=clamp((now-prev)/1000,0,.1);prev=now;
   if(free&&running&&freeHint&&(now>freeHint||still)){freeHint=0;see('fallback',false)}
   setViewport(game,display.aspect,prefs.viewMode);
@@ -433,6 +464,7 @@ function frame(){
   if(paint){
     const drawStart=prefs.frameGraph&&running?performance.now():0;
     display.render(game,mode,running?dt:Math.min((now-lastPaint)/1000,.1),now*.001,prefs,running?budget:0);
+    if(uncapped&&!display.syncFailed)display.trackFrame();
     if(running)ui.render();
     if(drawStart){meter.cost(cpuCost,game.aiCost||0,performance.now()-drawStart,inputCost);inputCost=cpuCost=game.aiCost=0}
     if(prefs.inputMeter&&running&&sampleAt){
