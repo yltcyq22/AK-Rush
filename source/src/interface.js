@@ -287,7 +287,7 @@ export class UI{
     for(const b of $('duelTypes').children){
       b.classList.toggle('on',+b.value===p.duelType);b.setAttribute('aria-pressed',String(+b.value===p.duelType));
     }
-    put('specialInfo',special===1?'28–40 HP · 随机弹量 · 1–3 名敌人。主武器仅一份备用弹匣。':'场上 3 人，击杀回复 12 HP。热身起步，10 杀升标准，20 杀升挑战并封顶。');
+    put('specialInfo',special===1?'35–40 HP · 随机弹量 · 1–3 名敌人。主武器仅一份备用弹匣。':'场上 3 人，击杀回复 12 HP。热身起步，10 杀升标准，20 杀升挑战并封顶。');
     see('countLabel',!custom&&!special);see('opponents',!custom&&!special);see('drillOpts',p.flashMode);see('briefing',custom);
     see('guardRow',p.practice===2);
     const rule=sizes[p.practice],n=drillCount(p);

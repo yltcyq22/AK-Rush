@@ -2,33 +2,6 @@ import Cocoa
 import QuartzCore
 import Metal
 
-// One outstanding Metal request. Never queue frames, touch JS, or sample
-// input on this queue. A paused session drops its slot, including a pending
-// request if nextDrawable is still blocked in the compositor.
-private final class SurfaceSlot {
-    private let queue=DispatchQueue(label:"local.akrush.drawable",qos:.userInteractive)
-    private let ready=DispatchSemaphore(value:0)
-    private var value:CAMetalDrawable?
-    func request(_ layer:CAMetalLayer){
-        queue.async { [self] in
-            autoreleasepool { value=layer.nextDrawable() }
-            ready.signal()
-        }
-    }
-    func take(whileWaiting:()->Void)->CAMetalDrawable? {
-        // Limit wakeups even if the display goes to sleep. The semaphore
-        // also publishes value to the single consumer before it reads it.
-        var retries=6
-        while ready.wait(timeout:.now() + .milliseconds(1)) == .timedOut {
-            if retries==0 {ready.wait();break}
-            retries-=1
-            whileWaiting()
-        }
-        defer {value=nil}
-        return value
-    }
-}
-
 // All gameplay state lives on this single serial queue. The menu is not in the
 // input-to-render path. Inputs retain their timestamp on arrival at the host.
 final class Runner {
@@ -36,7 +9,10 @@ final class Runner {
     private let renderer:ArenaRenderer
     private let layer:CAMetalLayer
     private let offline:Bool
-    private var slot:SurfaceSlot?
+    private let surfaces=DispatchQueue(label:"local.akrush.drawable",qos:.userInteractive)
+    private var ready:CAMetalDrawable?
+    private var due=false,uncapped=false
+    private var inputQueued=false,nextMotionWake=0.0
     private var fallback:MTLTexture?
     private var timer:DispatchSourceTimer?
     private var live=false
@@ -46,8 +22,7 @@ final class Runner {
     private var epoch=0.0
     private var useAudio=false
     private var faults=0
-    // nextDrawable() can block for a whole display interval. Preserve the
-    // ordered input stream while waiting, then consume it before this draw.
+    // AppKit and raw motion share one ordered queue. Only work consumes it.
     private struct Input {
         let kind:String, x:Any, y:Double, stamp:Double
     }
@@ -148,20 +123,20 @@ final class Runner {
             renderer.requestedSamples=msaa
             renderer.core.begin(json,reset:reset,newSession:fresh,time:now)
             frames=0;epoch=now;fps=0;faults=0;live=true;useAudio=sound
+            let stamp=seq
+            uncapped=cap<=0
             if offline {
                 let size=layer.drawableSize
                 fallback=renderer.offscreen(max(1,Int(size.width)),max(1,Int(size.height)))
-            }else if cap>0{
-                slot=SurfaceSlot()
-                slot?.request(layer)
+            }else{
+                requestSurface(stamp)
             }
-            let stamp=seq
             if cap>0 {
                 let clock=DispatchSource.makeTimerSource(flags:.strict,queue:work)
                 clock.schedule(deadline:.now(),repeating:.nanoseconds(1_000_000_000/cap),leeway:.microseconds(45))
-                clock.setEventHandler{[weak self] in self?.draw(stamp)}
+                clock.setEventHandler{[weak self] in self?.frameDue(stamp)}
                 timer=clock;clock.resume()
-            }else{spin(stamp)}
+            }else if offline{spin(stamp)}
         }
     }
     private func spin(_ stamp:Int){
@@ -176,7 +151,7 @@ final class Runner {
             useAudio=false
         }
         seq+=1;live=false;timer?.cancel();timer=nil
-        fallback=nil;slot=nil
+        fallback=nil;ready=nil;due=false
     }
     func stop(_ callback:((String)->Void)?=nil){
         work.async{ [self] in
@@ -198,7 +173,27 @@ final class Runner {
             while at>0 && pending[at-1].stamp>time {at-=1}
             pending.insert(event,at:at)
         }else{pending.append(event)}
+        // Dispatch on arrival, not through a delayed timer that can bunch
+        // with the next render. Throttle motion wakeups, never the samples.
+        let now=CACurrentMediaTime()
+        let schedule = !offline && !inputQueued && (kind != "move" || now>=nextMotionWake)
+        if schedule {inputQueued=true;nextMotionWake=now+0.0008}
         inputLock.unlock()
+        if schedule {
+            // One coalesced callback, never one dispatch per 8 kHz packet.
+            // The draw path can drain this batch earlier, without waiting.
+            work.async{[weak self] in
+                guard let self=self else{return}
+                self.inputLock.lock();self.inputQueued=false
+                let any = !self.pending.isEmpty
+                self.inputLock.unlock()
+                guard any && self.live else{return}
+                autoreleasepool {
+                    self.drain()
+                    if self.useAudio {self.renderer.core.flushSound(true)}
+                }
+            }
+        }
     }
     private func fail(){
         faults+=1
@@ -241,21 +236,48 @@ final class Runner {
         #endif
         return now
     }
-    private func draw(_ stamp:Int){
+    // At most one drawable can be in flight or reserved. A missed timer
+    // tick records demand, never an extra frame to be drawn in a burst.
+    private func requestSurface(_ stamp:Int){
+        surfaces.async{[weak self,layer,work] in
+            let surface=autoreleasepool{layer.nextDrawable()}
+            work.async{[weak self] in
+                guard let self=self,self.live,self.seq==stamp else{return}
+                guard let surface=surface else{
+                    self.fail()
+                    if self.live {self.requestSurface(stamp)}
+                    return
+                }
+                self.ready=surface
+                if self.due || self.uncapped {self.frameDue(stamp)}
+            }
+        }
+    }
+    private func frameDue(_ stamp:Int){
+        guard live,stamp==seq else{return}
+        if offline {draw(stamp);return}
+        guard let drawable=ready else{
+            if due {
+                // Keep automatic fire and the 1 ms simulation running during
+                // compositor stalls, leaving one tick for late input.
+                let through=CACurrentMediaTime()-0.001
+                drain()
+                renderer.core.catchUp(to:through,audio:useAudio)
+            }
+            due=true
+            return
+        }
+        ready=nil
+        let size=layer.drawableSize
+        if drawable.texture.width==Int(size.width)&&drawable.texture.height==Int(size.height){
+            due=false
+            draw(stamp,drawable)
+        }else{due=true}
+        if live {requestSurface(stamp)}
+    }
+    private func draw(_ stamp:Int,_ drawable:CAMetalDrawable?=nil){
         guard live,stamp==seq else{return}
         autoreleasepool {
-            // Use the idle part of the frame cap to acquire the next surface.
-            // If the compositor stalls, process pending events on this same
-            // serial queue, then sample again just before drawing.
-            defer { if live { slot?.request(layer) } }
-            let drawable:CAMetalDrawable?
-            if let slot=slot {
-                drawable=slot.take(whileWaiting:drain)
-                if let texture=drawable?.texture {
-                    let size=layer.drawableSize
-                    if texture.width != Int(size.width) || texture.height != Int(size.height) {return}
-                }
-            }else{drawable=offline ? nil:layer.nextDrawable()}
             guard let dest=drawable?.texture ?? fallback else{fail();return}
             guard let command=renderer.render(to:dest,drawable:drawable,time:sampleInputs(drawable),fps:fps,audio:useAudio) else{fail();return}
             #if VERIFY

@@ -8,7 +8,9 @@ export function specialStart(g,rng){
   if(g.duelType!==1)return;
   const p=g.player;
   g.count=1+Math.floor(rng()*3);
-  p.hp=28+Math.floor(rng()*13);
+  // A point-blank armored AK abdomen hit deals up to 34 HP.
+  // Keep the same single RNG draw so the rest of a seeded setup is stable.
+  p.hp=35+Math.floor(rng()*6);
   p.mag=g.primary==='ak'?4+Math.floor(rng()*11):1+Math.floor(rng()*4);
   p.reserve=1;p.holster[p.secondary].reserve=0;
   g.woundStart={hp:p.hp,mag:p.mag,count:g.count};

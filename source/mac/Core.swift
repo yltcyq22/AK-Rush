@@ -14,7 +14,7 @@ final class GameCore {
     private let packets:JSValue,motionBatch:JSValue
     private var motionData=[Double](repeating:0,count:768)
     private var used=0
-    private let render:JSValue,start:JSValue,send:JSValue,state:JSValue,clear:JSValue
+    private let render:JSValue,advance:JSValue,start:JSValue,send:JSValue,state:JSValue,clear:JSValue
     var draws=[UInt32](repeating:0,count:32)
     let matrixBytes:Int
     let meshBytes:Int,indexBytes:Int
@@ -75,7 +75,7 @@ final class GameCore {
         packets=obj.forProperty("packets");motionBatch=obj.forProperty("motionBatch")
         start=obj.forProperty("start");send=obj.forProperty("input");state=obj.forProperty("state")
         prepareGraph=obj.forProperty("prepareGraph")
-        render=obj.forProperty("tick");clear=obj.forProperty("clearSounds")
+        advance=obj.forProperty("advance");render=obj.forProperty("tick");clear=obj.forProperty("clearSounds")
         let ref=context.jsGlobalContextRef
         indexBytes=JSObjectGetTypedArrayByteLength(ref,indices.jsValueRef,nil)
         meshBytes=JSObjectGetTypedArrayByteLength(ref,mesh.jsValueRef,nil)
@@ -149,6 +149,16 @@ final class GameCore {
         let matrixCount=Int(draws[31])
         guard matrixCount>0,matrixCount<=matrixBytes,matrixCount%64==0,
               bytes<=uiCapacity,copy(matrices,to:transforms.contents(),n:matrixCount),copy(ui,to:overlay.contents(),n:bytes) else{return 0}
+        flushSound(audio)
+        return Int(n)
+    }
+    // A delayed drawable must not hold the sound queue or the next AK shot
+    // hostage. Only the frame queue owns the VM and the audio producer.
+    func catchUp(to time:Double,audio:Bool){
+        advance.call(withArguments:[time])
+        flushSound(audio)
+    }
+    func flushSound(_ audio:Bool){
         if let ptr=JSObjectGetTypedArrayBytesPtr(vm.jsGlobalContextRef,channels.jsValueRef,nil) {
             let f=ptr.assumingMemoryBound(to:Float.self)
             if f[0]>0 {
@@ -156,6 +166,5 @@ final class GameCore {
                 clear.call(withArguments:[])
             }
         }
-        return Int(n)
     }
 }

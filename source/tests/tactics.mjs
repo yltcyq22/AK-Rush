@@ -25,7 +25,7 @@ for(const practice of [9,10,11,12,0,-1]){
     else{assert(d.allyDown&&p.hp===100,[g.ally.hp,d.go,d.allyAt,d.fired,p.hp,g.ally.x,b.x,b.yaw,b.ai.target,b.ai.contact,b.ai.shots].join());assert.equal(g.stats.taken,0)}
     engagementNotes(g);
   }else if(practice===0){
-    assert(p.hp>=27&&p.hp<=40&&!p.infinite&&g.bots.length===g.count);
+    assert(p.hp>=35&&p.hp<=40&&!p.infinite&&g.bots.length===g.count);
     const before=[p.hp,p.mag,g.count];g.reset(true);assert.deepEqual([g.player.hp,g.player.mag,g.count],before);
   }else if(practice===-1){
     b.hp=0;g.stats.kills=10;g.recordKill();for(let j=0;j<700;j++)g.step();

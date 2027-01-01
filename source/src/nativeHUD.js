@@ -71,20 +71,33 @@ export class HUD{
       block.vertices.set(this.data.subarray(start,this.i));
     }else this.layers[name]={key,vertices:this.data.slice(start,this.i)};
   }
-  pt(x,y,u,v,color,opacity){
-    const d=this.data,i=this.i;
-    d[i]=x*this.sx-1;d[i+1]=1-y*this.sy;d[i+2]=u;d[i+3]=v;
-    d[i+4]=((color>>16)&255)/255;d[i+5]=((color>>8)&255)/255;d[i+6]=(color&255)/255;d[i+7]=opacity;
-    this.i+=8;
-  }
   rect(x,y,w,h,col,a=1,u=-1,v=-1,s=-1,t=-1,btm=a){
     if(w<=0||h<=0)return;
-    this.pt(x,y,u,v,col,a);this.pt(x+w,y,s,v,col,a);this.pt(x,y+h,u,t,col,btm);
-    this.pt(x,y+h,u,t,col,btm);this.pt(x+w,y,s,v,col,a);this.pt(x+w,y+h,s,t,col,btm);
+    const x0=x*this.sx-1,x1=(x+w)*this.sx-1,y0=1-y*this.sy,y1=1-(y+h)*this.sy;
+    const d=this.data,i=this.i;
+    d[i]=d[i+16]=d[i+24]=x0;d[i+8]=d[i+32]=d[i+40]=x1;
+    d[i+1]=d[i+9]=d[i+33]=y0;d[i+17]=d[i+25]=d[i+41]=y1;
+    d[i+2]=d[i+18]=d[i+26]=u;d[i+10]=d[i+34]=d[i+42]=s;
+    d[i+3]=d[i+11]=d[i+35]=v;d[i+19]=d[i+27]=d[i+43]=t;
+    this.tint(d,i,col,a,btm);
+  }
+  // Both triangles share a colour. Split it once per quad, keeping the
+  // exact vertex layout, depth order and top-to-bottom gradient.
+  tint(d,i,col,a,b){
+    d[i+4]=d[i+12]=d[i+20]=d[i+28]=d[i+36]=d[i+44]=((col>>16)&255)/255;
+    d[i+5]=d[i+13]=d[i+21]=d[i+29]=d[i+37]=d[i+45]=((col>>8)&255)/255;
+    d[i+6]=d[i+14]=d[i+22]=d[i+30]=d[i+38]=d[i+46]=(col&255)/255;
+    d[i+7]=d[i+15]=d[i+39]=a;d[i+23]=d[i+31]=d[i+47]=b;
+    this.i+=48;
   }
   poly(x1,y1,x2,y2,x3,y3,x4,y4,col,a){
-    this.pt(x1,y1,-1,-1,col,a);this.pt(x2,y2,-1,-1,col,a);this.pt(x3,y3,-1,-1,col,a);
-    this.pt(x3,y3,-1,-1,col,a);this.pt(x4,y4,-1,-1,col,a);this.pt(x1,y1,-1,-1,col,a);
+    const d=this.data,i=this.i;
+    d[i]=d[i+40]=x1*this.sx-1;d[i+1]=d[i+41]=1-y1*this.sy;
+    d[i+8]=x2*this.sx-1;d[i+9]=1-y2*this.sy;
+    d[i+16]=d[i+24]=x3*this.sx-1;d[i+17]=d[i+25]=1-y3*this.sy;
+    d[i+32]=x4*this.sx-1;d[i+33]=1-y4*this.sy;
+    for(let j=i;j<i+48;j+=8)d[j+2]=d[j+3]=-1;
+    this.tint(d,i,col,a,a);
   }
   line(x,y,X,Y,w,col,a=1){
     if(x===X&&y===Y)return;

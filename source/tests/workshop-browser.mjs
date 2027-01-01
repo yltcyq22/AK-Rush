@@ -43,7 +43,7 @@ try{
   assert.equal(await page.evaluate(()=>D.game.plan.slots.reduce((v,s)=>v+s[1],0)),15);
   await back();
   await click('[data-drill="0"]');await click('#duelTypes button[value="1"]');await click('#start');await locked();
-  assert(await page.evaluate(()=>D.game.player.hp>=27&&!D.game.player.infinite));await back();
+  assert(await page.evaluate(()=>D.game.player.hp>=35&&D.game.player.hp<=40&&!D.game.player.infinite));await back();
   await click('#duelTypes button[value="2"]');await click('#start');await locked();await snap('newSurvival');
   assert(await page.evaluate(()=>D.game.bots.length===3&&D.game.duelType===2&&D.game.player.infinite));
   console.log('PASS 10.26 browser smart plan, editor time, code, teammate, replay, book, daily and special modes');

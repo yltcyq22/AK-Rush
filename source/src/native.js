@@ -170,5 +170,5 @@ function state(stop=false){
 function prepareGraph(){
   if(prefs.frameGraph&&!prefs.minimal&&!game.ended&&hud.width)hud.prepareGraph(meter);
 }
-globalThis.core={prepareGraph,packets,motionBatch,start:begin,input,tick,state,mesh,indices,commands,mats:scene.data,ui:hud.data,channels,
+globalThis.core={advance,prepareGraph,packets,motionBatch,start:begin,input,tick,state,mesh,indices,commands,mats:scene.data,ui:hud.data,channels,
   clearSounds:()=>{channels[0]=0},best:()=>JSON.stringify(prefs.best)};

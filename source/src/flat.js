@@ -725,13 +725,54 @@ function updateRig(rig,a,joints){
   }
   local(parts[16],gun[0],gun[1]-.139*reload,gun[2],a.pitch+.072*a.kick-reload*.47,.08,-.025-reload*.58);
 }
+// A vertical screen through the centre of each solid crate, narrower
+// than its inscribed circle. No sight or hit rule depends on this test.
+// A live grounded AK rig fits inside a 1.18 m horizontal radius including
+// its barrel, hands, boots and contact shadow. Exclude flashes and falls.
+const rigRadius=1.18;
+const blockers=cover.map(b=>({
+  x:b.x,z:b.z,
+  r:(b.edges?Math.min(...b.edges.map(e=>e.k-e.nx*b.x-e.nz*b.z)):Math.min(b.w,b.d)/2)-.06
+}));
+class CoverView{
+  constructor(){this.planes=new Float64Array(4*blockers.length)}
+  prepare(x,z){
+    if(this.x===x&&this.z===z)return;
+    this.x=x;this.z=z;
+    const planes=this.planes;
+    let n=0;
+    for(let i=0;i<blockers.length;i++){
+      const box=blockers[i],bx=box.x-x,bz=box.z-z,d=Math.sqrt(bx*bx+bz*bz);
+      if(d<=box.r)continue;
+      const k=box.r/d;
+      planes[n++]=bx;planes[n++]=bz;
+      planes[n++]=d*(d+rigRadius);
+      planes[n++]=k;
+    }
+    this.n=n;
+  }
+  hides(x,z){
+    x-=this.x;z-=this.z;
+    const p=this.planes;
+    for(let i=0;i<this.n;i+=4){
+      const bx=p[i],bz=p[i+1],along=x*bx+z*bz;
+      if(along<=p[i+2])continue;
+      // Both tangent half-planes must contain the entire disk, beyond
+      // the screen. Squaring only after checking the sign keeps the test
+      // conservative even for a target right on the edge.
+      const k=p[i+3],side=k*along-Math.abs(x*bz-z*bx);
+      if(side>0&&side*side>rigRadius*rigRadius*(1+k*k)*(bx*bx+bz*bz))return true;
+    }
+    return false;
+  }
+}
 export class FlatScene{
   constructor(){
     this.data=new Float32Array(SLOTS*16);
     this.m=Array.from({length:SLOTS},(_,i)=>this.data.subarray(i*16,(i+1)*16));
     this.camera=mat4.create();this.world=mat4.create();this.projection=mat4.create();this.view=mat4.create();
     this.model=mat4.create();this.temp=mat4.create();this.temp2=mat4.create();this.viewmodel=mat4.create();
-    this.joints=poseBuffer();this.rigs=[];
+    this.joints=poseBuffer();this.rigs=[];this.coverView=new CoverView();
     this.trails=new Trails();this.sparks=[];this.from=vec3.create();this.to=vec3.create();this.clear();
   }
   clear(){
@@ -978,13 +1019,17 @@ export class FlatScene{
     const v=this.view,fx=this.projection[0],fy=this.projection[5];
     const mx=2.35*Math.sqrt(1+fx*fx),my=2.35*Math.sqrt(1+fy*fy);
     this.mask=this.leanMode?64:0;
+    const occlude=!p.range&&!menu&&!replay&&!p.dead&&cam[13]>.5&&cam[13]<2.3;
+    if(occlude)this.coverView.prepare(cam[12],cam[14]);
     let extras=0;
     for(let i=0;i<actors.length;i++){
       const a=actors[i],x=a.x,y=a.y+.9,z=a.z;
       const depth=-(x*v[2]+y*v[6]+z*v[10]+v[14]);
       if(a.hidden||a.dead>.61||depth< -2.35||
         Math.abs(x*v[0]+y*v[4]+z*v[8]+v[12])*fx>depth+mx||
-        Math.abs(x*v[1]+y*v[5]+z*v[9]+v[13])*fy>depth+my){
+        Math.abs(x*v[1]+y*v[5]+z*v[9]+v[13])*fy>depth+my||
+        (occlude&&a.ground&&a.y===0&&a.hp>0&&!a.dead&&!a.flash&&a.weapon==='ak'&&
+         Math.abs(a.pitch)<.65&&this.coverView.hides(x,z))){
         if(i>=6)continue;
         const offset=(1+i*STRIDE)*16;this.data.fill(0,offset,offset+STRIDE*16);
         continue;
