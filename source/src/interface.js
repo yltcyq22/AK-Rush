@@ -516,6 +516,7 @@ export class UI{
         }
         break;
       case 'hit':
+        if(detail?.secondary)break;
         if(!a.id){
           this.hitAt=m.clock;
           this.isKill=b.hp<=0;

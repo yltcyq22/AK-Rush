@@ -109,7 +109,7 @@ export function person(id,name,x,z,yaw,primary='ak',secondary='deagle'){
     weapon:primary,primary,previous:'knife',zoomTime:0,zoom:0,rescope:0,focus:0,
     secondary,holster:id===0?{[secondary]:{mag:guns[secondary].size,reserve:guns[secondary].spares,cool:0}}:null,draw:0,slash:0,strike:false,hand:1,
     mag:primaryGun.size,reserve:primaryGun.spares,reload:0,cool:0,idle:3,seq:0,phase:0,startX:0,startY:0,goalX:0,goalY:0,rx:0,ry:0,camX:0,camY:0,bloom:0,flash:0,bob:0,
-    stride:0,facing:0,lean:0,step:0,kick:0,hurt:0,dead:0,moveHeat:0,jumpWait:0,carry:0,airTurn:null,trigger:false};
+    stride:0,facing:0,lean:0,step:0,kick:0,hurt:0,headHit:false,dead:0,moveHeat:0,jumpWait:0,carry:0,airTurn:null,trigger:false};
 }
 export function clearScope(p){p.zoom=p.rescope=p.focus=p.zoomTime=0}
 export function equip(p,next){

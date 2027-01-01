@@ -67,7 +67,7 @@ function startRound(repeat=false){
   if(keepStats)ui.tab(true);
   for(const k of keysStillDown)held.add(k);
   readMovement(game.input,held);
-  if(!game.ballMode)sound.play('rack',.19,1.078);
+  if(!game.ballMode)sound.draw(game.player.weapon);
 }
 function advance(now){
   if(!running){simTime=now;budget=0;return}

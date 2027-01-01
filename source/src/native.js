@@ -31,7 +31,7 @@ sound.cancelReload=()=>{
 };
 function emit(type,a,b,c,d,passes,detail){
   if(!started)return;
-  if(type==='reset'){scene.clear();hud.clear();channels[0]=0;channels[1]=-1;channels[0]=1;if(!game.ballMode)sound.play('rack',.188,1.075);return}
+  if(type==='reset'){scene.clear();hud.clear();channels[0]=0;channels[1]=-1;channels[0]=1;if(!game.ballMode)sound.draw(game.player.weapon);return}
   if(type==='placementCount'){prefs.placementCount=a;return}
   if(type==='shot')scene.shot(a,b,c,prefs.tracers,prefs.leftHand);
   hud.event(game,prefs,type,a,b,c,d,passes,detail);
@@ -44,7 +44,7 @@ function emit(type,a,b,c,d,passes,detail){
       globalThis.pushSummary?.(JSON.stringify(record));
     }
   }
-  sound.event(type,game.player,a,b,c,d);
+  sound.event(type,game.player,a,b,c,d,passes,detail);
 }
 const game=new Match(emit);
 game.stamp=()=>globalThis.frameClock?.()??Date.now();

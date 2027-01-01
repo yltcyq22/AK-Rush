@@ -8,7 +8,9 @@ import {panels,MAX_TARGETS} from './placement.js';
 import {eye,pose,person,RELOAD,guns,zoomScale,KNIFE_DRAW,SLASH} from './physics.js';
 import {horizontalScale,frameScale} from './view.js';
 const TAU=Math.PI*2;
-const STRIDE=20,VM=121,IMPACT=138,TRACE=194;
+const STRIDE=20,VM=121,IMPACT=138,SPARK=194;
+const fragments=[[-3.1,1.4],[-1.46,3.4],[-.55,2.3],[1.25,3.75],[3.35,1.95],[2.15,.46],[2.88,-1.19],[-2.4,-.82]];
+const TRACE=SPARK+2*fragments.length;
 export const SLOTS=TRACE+TRAILS, FOV=2*Math.atan(.75), HORIZON=[.686,.816,.909,1];
 // Tagged cloth stores a negative green channel. Slot 20 is the unused last
 // transform of the first rig. Its first two lanes specify the player's
@@ -585,7 +587,13 @@ export function vertices(range=false){
   slot=VM+13;
   box(0,-.095,-.119,.052,.095,.09,0x232b32);
   box(0,-.145,-.119,.057,.012,.094,0x39434a);
-  for(let i=IMPACT;i<TRACE;i++){slot=i;disk(0,0,0,.024,.024,0x393d42,7,true)}
+  for(let i=IMPACT;i<SPARK;i++){slot=i;disk(0,0,0,.024,.024,0x393d42,7,true)}
+  for(let i=SPARK;i<TRACE;i++){
+    slot=i;
+    const col=i%3===0?0xffad38:0xfff1bc;
+    quad([-.004,0,0],[.004,0,0],[.014,1,0],[-.014,1,0],col);
+    quad([0,0,-.004],[0,0,.004],[0,1,.014],[0,1,-.014],col);
+  }
   for(let i=TRACE;i<SLOTS;i++){slot=i;streakMesh(i-TRACE,quad)}
   const mesh=new Float32Array(data.length+effects.length);
   mesh.set(data);mesh.set(effects,data.length);
@@ -650,10 +658,10 @@ export class FlatScene{
     this.m=Array.from({length:SLOTS},(_,i)=>this.data.subarray(i*16,(i+1)*16));
     this.camera=mat4.create();this.world=mat4.create();this.projection=mat4.create();this.view=mat4.create();
     this.model=mat4.create();this.temp=mat4.create();this.temp2=mat4.create();this.viewmodel=mat4.create();
-    this.trails=new Trails();this.clear();
+    this.trails=new Trails();this.sparks=[];this.from=vec3.create();this.to=vec3.create();this.clear();
   }
   clear(){
-    this.sx=this.sy=0;this.time=0;this.mark=0;this.trails.clear();
+    this.sx=this.sy=0;this.time=0;this.mark=0;this.trails.clear();this.sparks.length=this.sparkIndex=0;
     this.data.fill(0);
   }
   // Ball drills use matrices 0..6 (the last is the floor). Lean frames
@@ -661,7 +669,7 @@ export class FlatScene{
   get uploadFloats(){return (this.mask>=BALL_MASK&&this.mask<RANGE_MASK?7:this.leanMode?IMPACT:SLOTS)*16}
   setLean(enabled){
     if(this.leanMode===!!enabled)return;
-    this.leanMode=!!enabled;this.mark=0;this.trails.clear();
+    this.leanMode=!!enabled;this.mark=0;this.trails.clear();this.sparks.length=this.sparkIndex=0;
     this.data.fill(0,IMPACT*16);
   }
   relaxSway(dt){
@@ -671,6 +679,26 @@ export class FlatScene{
   sway(x,y){
     this.sx=clamp(this.sx+x*.24,-.082,.082);
     this.sy=clamp(this.sy+y*.24,-.082,.082);
+  }
+  paintSparks(dt){
+    for(let i=0;i<this.sparks.length;i++){
+      const s=this.sparks[i];
+      if(!s)continue;
+      const first=SPARK+i*fragments.length;
+      if(s.age>=.11){
+        this.data.fill(0,first*16,(first+fragments.length)*16);
+        this.sparks[i]=null;
+        continue;
+      }
+      const t=s.age+.019,tail=t-.025*(1-s.age/.11);
+      s.age+=dt;
+      for(let j=0;j<fragments.length;j++){
+        const [u,v]=fragments[j],vx=(-s.dz*u-.77*s.dx)*s.scale,vz=(s.dx*u-.77*s.dz)*s.scale;
+        vec3.set(this.from,s.x+vx*tail,s.y+(v*s.scale-5*tail)*tail,s.z+vz*tail);
+        vec3.set(this.to,s.x+vx*t,s.y+(v*s.scale-5*t)*t,s.z+vz*t);
+        this.segment(this.m[first+j],this.world,this.from,this.to);
+      }
+    }
   }
   segment(out,base,a,b){
     vec3.subtract(delta,b,a);
@@ -682,9 +710,16 @@ export class FlatScene{
   }
   shot(p,hit,ray,enabled=true,left=false){
     if(this.leanMode)return;
+    // Keep the flash in world space so cover hides it. Two bursts can
+    // overlap during an AK spray, even when tracers are off.
+    const h=hit.helmet;
+    if(h){
+      this.sparks[this.sparkIndex++%2]={x:h.x-.035*ray.dx,y:h.y,z:h.z-.035*ray.dz,
+        dx:ray.dx,dz:ray.dz,scale:h.target.hp<=0?1:.67,age:0};
+    }
     for(const face of hit.marks||[hit]){
       if(face.target||face.t>=53)continue;
-      const n=face.normal,i=this.mark++%(TRACE-IMPACT);
+      const n=face.normal,i=this.mark++%(SPARK-IMPACT);
       const point=[face.x+n[0]*.008,face.y+n[1]*.008,face.z+n[2]*.008];
       quat.rotationTo(q,forward,n);
       this.scars??=[];
@@ -705,7 +740,7 @@ export class FlatScene{
     }else mat4.copy(m[extraRoot(extra)],root);
     const head=m[id<6?base+1:extraHead(extra)];
     if(a.hurt){
-      local(temp,...rig.head,a.hurt*.144,-.036,0);
+      local(temp,...rig.head,a.hurt*(a.headHit?.38:.10),-.036,0);
       mat4.multiply(head,root,temp);
     }else mat4.multiply(head,root,rig.m[2]);
   }
@@ -713,7 +748,8 @@ export class FlatScene{
     const root=this.model,base=1+id*STRIDE,m=this.m;
     if(a.hidden||a.dead>.61){this.data.fill(0,base*16,(base+STRIDE)*16);return}
     const f=clamp(a.dead/.418,0,1),down=f*(2-f);
-    local(root,a.x,a.y+down*.169-Math.max(0,a.dead-.418)*3.34,a.z,down*1.401,-a.yaw,(id%2?.44:-.35)*down);
+    const snap=a.headHit&&a.dead<.19?.21*Math.sin(Math.PI*a.dead/.19):0;
+    local(root,a.x,a.y+down*.169-Math.max(0,a.dead-.418)*3.34,a.z,down*1.401+snap,-a.yaw,(id%2?.44:-.35)*down);
     mat4.multiply(root,this.world,root);
     if(!down&&!this.leanMode)mat4.copy(m[base],root);else m[base].fill(0);
     const {head,chest,hip,legs,arms,gun}=pose(a);
@@ -721,7 +757,7 @@ export class FlatScene{
       local(this.temp,...pos,rx,ry,rz);
       mat4.multiply(m[base+i],root,this.temp);
     };
-    piece(1,head,a.pitch*.658+a.hurt*.144,-.036,-a.lean*.048);
+    piece(1,head,a.pitch*.658+a.hurt*(a.headHit?.38:.10),-.036,-a.lean*.048);
     piece(2,chest,-.056,-.186,-a.lean*.063);
     piece(3,hip,0,-.16,0);
     const reload=a.reload?Math.sin(a.reload/RELOAD*Math.PI):0;
@@ -913,8 +949,9 @@ export class FlatScene{
       kit[0]=own<0?0:1+own*STRIDE;kit[1]=own<0?0:kit[0]+STRIDE;
     }
     if(this.leanMode)return this.data;
-    if(replay){this.data.fill(0,IMPACT*16);return this.data}
-    if(this.mark>0)for(let i=0;i<Math.min(this.mark,TRACE-IMPACT);i++)mat4.multiply(m[IMPACT+i],this.world,this.scars[i]);
+    if(replay){this.sparks.length=this.sparkIndex=0;this.data.fill(0,IMPACT*16);return this.data}
+    if(this.sparks.length)this.paintSparks(dt);
+    if(this.mark>0)for(let i=0;i<Math.min(this.mark,SPARK-IMPACT);i++)mat4.multiply(m[IMPACT+i],this.world,this.scars[i]);
     this.trails.paint(m,TRACE,this.world,aspect,dt);
     return this.data;
   }

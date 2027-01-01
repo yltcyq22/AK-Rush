@@ -38,7 +38,7 @@ export class HUD{
       this.tip=shotTip(a);
     }
     if(type==='equip')this.tipAt=-100;
-    if(type==='hit'){
+    if(type==='hit'&&!detail?.secondary){
       if(!a.id){this.flash=g.clock;this.kill=b.hp<=0;this.head=c==='head';this.pierce=passes>0?pierceTip(detail):''}
       else{this.hurt=g.clock;this.from=angle(g.player,a)}
     }
@@ -159,6 +159,16 @@ export class HUD{
       this.poly(x,y,u,v,x+r*Math.cos(k*step),y+r*Math.sin(k*step),a,b,col,alpha);
       u=a;v=b;
     }
+  }
+  headshot(x,y,a){
+    this.disc(x-1,y-1,6.7,gold,a);
+    this.rect(x-5,y+2,8,6,gold,a);
+    for(const d of [-1,1]){
+      this.line(x-1+1.4*d,y+1,x-1+4.5*d,y-.3,2.5,ink,a);
+      this.line(x+5,y-5,x+9,y-5+4*d,1.5,gold,a);
+      this.rect(x-1.5+d*1.6,y+5,1,3,ink,a);
+    }
+    this.line(x+6,y-5,x+11,y-5,1.6,gold,a);
   }
   roundHeader(g){
     const balls=g.ballMode,rnd=g.session.rounds+(g.ended?0:1);
@@ -320,7 +330,7 @@ export class HUD{
       this.label(mark.from,q-37-extra,feedY,14,mark.user?selfBlue:foeRed,1,a);
       this.silhouette(mark.gun,q-3-extra,feedY,white);
       if(mark.pierced)this.label('穿射',q+2,feedY,13,gold,.5,a);
-      if(mark.head)this.label('×',q+30,feedY,19,gold,.5,a);
+      if(mark.head)this.headshot(q+29,feedY,a);
       this.label(mark.to,q+40,feedY,14,mark.user?foeRed:selfBlue,0,a);
       feedY+=36;
     }

@@ -359,7 +359,7 @@ export class Match {
     if(this.flashFive&&current.type!=='double')next.cast=Math.max(this.clock+.65+next.delay*.47,current.pop+current.blind+.2);
     this.duel=next;
   }
-  finish(win){
+  finish(win,headFinish=false){
     if(this.ended)return;
     this.player.rescope=0;
     resolveStop(this,true);
@@ -382,7 +382,7 @@ export class Match {
       this.plan.rounds++;if(win)this.plan.wins++;
       if(!this.plan.left&&this.plan.i===this.plan.slots.length-1){this.plan.done=true;this.pinned=true}
     }
-    if(this.retrying){this.emit('end',win);return}
+    if(this.retrying){this.emit('end',win,headFinish);return}
     const s=this.session;s.rounds++;
     if(this.run===3&&!this.ballMode){
       s.bestWave=Math.max(s.bestWave,this.wave);
@@ -403,7 +403,7 @@ export class Match {
     }
     else s.streak=0;
     for(const k in this.stats)s[k]+=this.stats[k];
-    this.emit('end',win);
+    this.emit('end',win,headFinish);
   }
   makeNoise(p){
     this.lastNoise={x:p.x,z:p.z};this.noiseTime=this.clock;
@@ -508,7 +508,7 @@ export class Match {
       const hit=trace({x:p.x,y:eye(p),z:p.z,dx:Math.sin(yaw)*Math.cos(pitch),dy:Math.sin(pitch),dz:-Math.cos(yaw)*Math.cos(pitch)},this.bots);
       if(!hit.target||hit.t>1.32)continue;
       const foe=hit.target;
-      foe.hp=Math.max(0,foe.hp-40);foe.hurt=1;foe.tag=.24;foe.ai.wake=0;
+      foe.hp=Math.max(0,foe.hp-40);foe.headHit=false;foe.hurt=1;foe.tag=.24;foe.ai.wake=0;
       this.stats.dmg+=40;
       this.emit('hit',p,foe,'knife',40);
       if(foe.hp===0){
@@ -695,6 +695,8 @@ export class Match {
     }
     // Count an accurate shot once even if it hits more than one opponent.
     if(isUser&&contacts.length)s.hits++;
+    // One impact cue per bullet when a head is hit. Still record every victim.
+    let helmet=null;
     for(const hit of contacts){
       const foe=hit.target;
       const dealt=hit.dealt=hit.penetratedDamage??damage(hit.zone,hit.t,isUser,p.weapon);
@@ -702,6 +704,8 @@ export class Match {
       foe.tagScale=guns[p.weapon].tag[foe.tag>0?1:0];foe.tag=.24;
       if(range)this.drill.feedbackLeft=foe.tag;
       if(isUser){
+        foe.headHit=hit.zone==='head'&&dealt>0;
+        if(foe.headHit&&(!helmet||helmet.target.hp>0&&foe.hp===0))helmet=hit;
         s.dmg+=dealt;
         if(this.practice===1){
           this.drill.damage=dealt;
@@ -734,16 +738,17 @@ export class Match {
       }
     }
     const firstHit=contacts[0]||end;
-    this.emit('shot',p,{...firstHit,end,marks},ray,firstHit.dealt||0);
+    this.emit('shot',p,{...firstHit,end,marks,helmet},ray,firstHit.dealt||0);
     for(const hit of contacts){
       const {target,zone,dealt,passes}=hit;
+      if(helmet&&hit!==helmet)hit.secondary=true;
       if(!target.friend)this.emit('hit',p,target,zone,dealt,passes,hit);
-      if(target.hp<=0)this.emit('kill',p,target,zone,passes);
+      if(target.hp<=0)this.emit('kill',p,target,zone,passes,hit.secondary);
     }
     if(isUser&&this.duel?.next&&this.stats.kills)this.nextExit();
     if(contacts.length&&(isUser?(this.practice===5?this.goal>0&&s.kills>=this.goal:this.duelType!==2&&this.practice!==2&&s.kills>=this.bots.length):this.player.hp<=0)){
       if(this.burst&&this.lastShot.burstHead)this.drill.passed=true;
-      this.finish(isUser&&(this.practice!==1||this.drill.passed));
+      this.finish(isUser&&(this.practice!==1||this.drill.passed),helmet?.target.hp===0);
     }
     // Resolve the final shot (including collateral kills) before testing
     // exhaustion. A knife is still a valid fallback outside head-only mode.

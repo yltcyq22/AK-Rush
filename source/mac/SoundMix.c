@@ -7,7 +7,7 @@
 // No locks, file access, allocations or Swift collection mutation on the audio thread.
 #define SLOTS 256
 #define POLY 64
-#define BANK_SIZE 24
+#define BANK_SIZE 64
 typedef struct {const float *sound,*second;int length;float pos,pitch,left,right,low,filtered,filteredR;int delay,reload;} Voice;
 static Voice queue[SLOTS], voices[POLY];
 static const float *waves[BANK_SIZE],*stereo[BANK_SIZE];

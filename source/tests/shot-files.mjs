@@ -17,10 +17,10 @@ try{
  await awp.locator('button').first().click();
  await page.waitForFunction(()=>D.sound.initialized);
  assert.deepEqual(await page.evaluate(()=>[D.sound.live.size,D.sound.buffers.awp!==D.sound.buffers.rifle]),[2,true]);
- const lengths=await page.evaluate(()=>['awp','rifle','deagle','distant'].map(id=>{
+ const lengths=await page.evaluate(()=>['awp','rifle','deagle','distant','usp'].map(id=>{
     const buf=D.sound.buffers[id];return [buf.numberOfChannels,buf.length,buf.sampleRate];
  }));
- assert.deepEqual(lengths,[[2,183882,44100],[2,73281,44100],[1,100406,44100],[1,23594,44100]]);
+ assert.deepEqual(lengths,[[2,182091,44100],[2,125639,44100],[2,135838,44100],[1,30870,44100],[2,71146,44100]]);
  console.log('PASS recorded channels and lengths',lengths);
  await shot('102-sounds');
  for(const id of ['awp','rifle','deagle','usp']){
