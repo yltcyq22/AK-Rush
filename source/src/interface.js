@@ -8,7 +8,7 @@ import {replayKeys,paintCoach,coachTip} from './replay.js';
 import {initFront} from './front.js';
 import {bindDiary} from './diary.js';
 import {bindProfiles} from './profiles.js';
-import {practiceHint,stopIndicator} from './practice.js';
+import {practiceHint,stopIndicator,needsDrillHUD} from './practice.js';
 import {paintOrb,flashOpacity,drillHint} from './flash.js';
 import {bindShots} from './shotFiles.js';
 import {clamp,angle,wrap} from './arena.js';
@@ -441,7 +441,9 @@ export class UI{
   }
   round(){
     const g=this.match;
-    this.hitAt=this.hurtAt=this.feedbackAt=-6;
+    // Pointer capture can expose the HUD before the first new frame.
+    this.hadDrill=false;
+    see('drillHint',false);see('blind',false);see('fireOrb',false);
     this.pierced=false;see('pierce',false);see('pierceDetail',false);see('analysis',false);see('wallResult',false);
     this.record=false;this.hitAt=this.hurtAt=this.feedbackAt=-100;
     $('feed').replaceChildren();
@@ -553,9 +555,9 @@ export class UI{
   }
   flashFrame(g,s){
     const d=g.duel,flight=d?.phase==='flight'&&!g.ended;
-    const active=d||g.drill||g.retrying||g.checkpoint;
-    if(!active&&!this.hadDrill&&!g.stopFeedback)return;
-    this.hadDrill=!!active;
+    const active=needsDrillHUD(g);
+    if(!active&&!this.hadDrill)return;
+    this.hadDrill=active;
     const veil=$('blind'),canvas=$('fireOrb');
     const alpha=d&&!g.ended?flashOpacity(d,g.clock):0;
     show(veil,alpha>0);

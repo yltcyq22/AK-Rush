@@ -192,6 +192,9 @@ export function slab(x,y,z,dx,dy,dz,b,maxT=Infinity,pad=0,span=null){
   if(span)span.exit=t1;
   return t0;
 }
+// The geometry is static. Keep the broad-phase loop on a contiguous
+// set of bounds. Only potential blockers need the full shape and slope.
+const limits=Float64Array.from(hulls.flatMap(b=>[b.x-b.extX,b.x+b.extX,b.z-b.extZ,b.z+b.extZ]));
 function clearSegment(a,ay,b,by,pad){
   // Only visit boxes touched by the segment's bounds. Expanding both local
   // axes by pad moves the corner of a rotated rectangle by at most sqrt(2)*pad.
@@ -199,9 +202,9 @@ function clearSegment(a,ay,b,by,pad){
   const left=Math.min(a.x,b.x)-margin,right=Math.max(a.x,b.x)+margin;
   const near=Math.min(a.z,b.z)-margin,far=Math.max(a.z,b.z)+margin;
   const dx=b.x-a.x,dy=by-ay,dz=b.z-a.z;
-  for(const box of hulls){
-    if(box.x-box.extX>right||box.x+box.extX<left||box.z-box.extZ>far||box.z+box.extZ<near)continue;
-    if(slab(a.x,ay,a.z,dx,dy,dz,box,1,pad)!==Infinity)return false;
+  for(let i=0;i<limits.length;i+=4){
+    if(limits[i]>right||limits[i+1]<left||limits[i+2]>far||limits[i+3]<near)continue;
+    if(slab(a.x,ay,a.z,dx,dy,dz,hulls[i>>2],1,pad)!==Infinity)return false;
   }
   return true;
 }
@@ -291,18 +294,25 @@ function routeGraph(divided){
   return {cost,route};
 }
 const whole=routeGraph(false),divided=routeGraph(true);
+// Synchronous search. Only the returned path escapes this call.
+// Compute each endpoint distance once, preserving route and tie order.
+const startsAt=new Int16Array(count),endsAt=new Int16Array(count),toEnd=new Float64Array(count);
 export function findPath(a,b){
   const {cost,route}=a.half?divided:whole;
   if(pathFree(a,b,R-.008))return [b];
-  const starts=[],ends=[];
+  let ns=0,ne=0;
   for(let i=0;i<count;i++){
     if(a.half&&a.half*nodes[i].x<R)continue;
-    if(pathFree(a,nodes[i],R-.01))starts.push(i);
-    if(pathFree(b,nodes[i],R-.01))ends.push(i);
+    if(pathFree(a,nodes[i],R-.01))startsAt[ns++]=i;
+    if(pathFree(b,nodes[i],R-.01)){endsAt[ne++]=i;toEnd[i]=dist(b,nodes[i])}
   }
   let min=Infinity,x=-1,y=-1;
-  for(const i of starts)for(const j of ends){
-    const t=dist(a,nodes[i])+cost[i*count+j]+dist(b,nodes[j]);if(t<min){min=t;x=i;y=j}
+  for(let u=0;u<ns;u++){
+    const i=startsAt[u],entry=dist(a,nodes[i]),row=i*count;
+    for(let v=0;v<ne;v++){
+      const j=endsAt[v],t=entry+cost[row+j]+toEnd[j];
+      if(t<min){min=t;x=i;y=j}
+    }
   }
   if(x===-1){
     let near=null;

@@ -6,7 +6,7 @@ import {angle} from './arena.js';
 import {plotRoute,routeGuide,paintGate} from './course.js';
 import {planLabel} from './plan.js';
 import {replayKeys,coachTip,paintCoach} from './replay.js';
-import {practiceHint,stopIndicator} from './practice.js';
+import {practiceHint,stopIndicator,needsDrillHUD} from './practice.js';
 import {flashOpacity,drillHint,paintOrb} from './flash.js';
 import {FEED_LIMIT,gpuLabel,loopScore,resultNotes,resultTitle,roundDelay,turnTip,statRows,modeName,transferNames,shotTip,shotColor,pierceTip,plotReview,reviewText,reviewColor,endNote} from './training.js';
 import {boltProgress,speed,topSpeed,speedLimit,readyToAim,scopeBlur,stanceLabel,sight,guns} from './physics.js';
@@ -482,7 +482,7 @@ export class HUD{
         const b=10+3*clip(1-ht*7);
         this.line(q+i*b,r+j*b,q+i*(b+5),r+j*(b+5),2,this.head?gold:this.kill?bad:white,alpha);
       }
-      if(g.duel||g.drill||g.retrying||g.checkpoint||g.stopFeedback){
+      if(needsDrillHUD(g)){
         const opacity=flashOpacity(g.duel,g.clock);
         if(opacity>0)this.rect(0,0,w,h,s.dimFlash?0x131c27:0xffe5c1,opacity);
         const tip=g.exercise?.kind==='mixed'||g.exercise?.variant?.test?'':practiceHint(g)||drillHint(g);

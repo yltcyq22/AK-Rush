@@ -19,9 +19,25 @@ const approaches=Array.from({length:12},(_,i)=>{
   const a=i*Math.PI/6;
   return {x:1.15*Math.cos(a),z:1.15*Math.sin(a)};
 });
+// Each approach to a spawn sees a fixed silhouette of its front box.
+// Beyond the box, a target fully between both tangent rays is guaranteed
+// to be hidden. Near an edge, retain the original four exact sight tests.
+function spawnViews(side,leg){
+  const box=cover.find(b=>b.label==='gate'&&b.x*side>0&&b.z*leg>0);
+  return approaches.map(delta=>{
+    const p={x:side*spawnX+delta.x,z:leg*endZ+delta.z};
+    const slopes=box.corners.map(([x,z])=>(x-p.x)/((p.z-z)*leg));
+    const left=Math.min(...slopes),right=Math.max(...slopes);
+    return {p,leg,far:box.z*leg-box.extZ-.27,left,right,
+      insetL:.27*Math.abs(left)+1e-7,insetR:.27*Math.abs(right)+1e-7};
+  });
+}
+const entries=[spawnViews(-1,-1),spawnViews(1,-1),spawnViews(-1,1),spawnViews(1,1)];
 function protectedEntry(origin,q,pad=.27){
-  for(const delta of approaches){
-    const p={x:origin.x+delta.x,z:origin.z+delta.z};
+  const views=entries[(origin.x>0?1:0)+(origin.z>0?2:0)];
+  for(const v of views){
+    const p=v.p,d=(p.z-q.z)*v.leg;
+    if(q.z*v.leg<v.far&&q.x-pad>p.x+d*v.left+v.insetL&&q.x+pad<p.x+d*v.right-v.insetR)continue;
     for(const x of [-pad,pad])for(const z of [-.27,.27]){
       if(canSee(p,1.63,{x:q.x+x,z:q.z+z},1.63))return false;
     }

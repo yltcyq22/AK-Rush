@@ -93,9 +93,46 @@ try{
   for(const [width,height] of [[854,480],[720,460],[1280,720]]){
     await page.setViewportSize({width,height});await fits('.resultBox');
   }
+  await page.keyboard.down('KeyD');await page.keyboard.down('Shift');
   await page.keyboard.press('KeyB');
+  const controls=()=>page.evaluate(()=>{const i=D.game.input;return [i.s,i.walk,i.jump,i.shoot]});
+  assert.deepEqual(await controls(),[1,true,false,false]);
+  await page.keyboard.up('KeyD');await page.keyboard.up('Shift');
+  assert.deepEqual(await controls(),[0,false,false,false]);
   assert.deepEqual(await page.evaluate(()=>[D.game.retrying,D.game.freeze,D.game.session.rounds,Math.round(D.game.clock*1000),D.user.hp]),[true,3000,1,400,100]);
   await page.keyboard.press('KeyY');assert(!await page.evaluate(()=>D.game.retrying));
+  const hints=await page.evaluate(()=>{
+    const box=document.getElementById('drillHint'),ui=D.ui;
+    const g={duelType:1,count:2,freeze:2000,clock:0};
+    ui.flashFrame(g,D.prefs);
+    const countdown=!box.hidden&&box.textContent.includes('残血残局');
+    g.freeze=0;ui.flashFrame(g,D.prefs);
+    const expired=box.hidden;
+    Object.assign(g,{duelType:0,stopFeedback:'TEST',feedbackUntil:1});
+    ui.flashFrame(g,D.prefs);
+    const visible=!box.hidden&&box.textContent==='TEST';
+    g.clock=1;ui.flashFrame(g,D.prefs);
+    const gone=box.hidden;
+    g.clock=0;ui.flashFrame(g,D.prefs);
+    ui.round();
+    return [countdown,expired,visible,gone,box.hidden];
+  });
+  assert.deepEqual(hints,[true,true,true,true,true]);
+  console.log('PASS low-health countdown and no stale hint on expiry or round change');
+  // The event itself can advance physics across the finish line.
+  const finalView=await page.evaluate(()=>{
+    const g=D.game,step=g.step;
+    const clock=performance.now.bind(performance);
+    performance.now=()=>clock()-10;D.thaw();delete performance.now;
+    g.freeze=0;
+    g.step=()=>{g.ended=true};
+    const start=D.user.yaw;
+    document.dispatchEvent(new MouseEvent('mousemove',{movementX:150}));
+    g.step=step;D.freeze();
+    return [g.ended,D.user.yaw===start];
+  });
+  assert.deepEqual(finalView,[true,true]);
+  console.log('PASS held movement and key-up through retry, final view locked on last tick');
   assert.deepEqual(errors,[]);
   console.log('PASS 10.13 browser drills, profile round trip, invalid import, frame graph, preaim and death review, B and Y');
 }finally{await browser.close()}

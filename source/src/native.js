@@ -117,7 +117,7 @@ function applyInput(kind,x,y,time){
   }else if(kind==='key'){
     if(x==='Tab'){hud.tab=!!y;return}
     if(y&&game.ended&&game.tape.key(game,x)){hud.tab=false;return}
-    if(y&&x==='KeyB'&&game.canRetry){held.clear();game.rewind();residual=0;return}
+    if(y&&x==='KeyB'&&game.canRetry){game.rewind();readMovement(game.input,held);residual=0;return}
     if(y&&x==='KeyY'){restart(true);return}
     if(y&&game.ended&&(x==='ArrowUp'||x==='ArrowDown'||x==='KeyR')){
       if(prefs.review)game.splitReview(x==='KeyR'?0:x==='ArrowUp'?1:-1);

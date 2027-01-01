@@ -55,18 +55,16 @@ const game=new Match(emit);
 game.stamp=()=>performance.now();
 let cpuCost=0,inputCost=0;
 game.configure(prefs);game.reset();
-function clearInput(){
+function clearInput(keepKeys=false){
   sampleAt=0;timing.reset();see('inputTime',false);
-  game.tape.drag(false);game.input=emptyInput();held.clear();dragging=false;clutch=false;
+  game.tape.drag(false);game.input=emptyInput();if(!keepKeys)held.clear();dragging=false;clutch=false;
   document.body.classList.remove('clutch');
   ui?.tab(false);
 }
 function startRound(repeat=false){
-  const keysStillDown=running?[...held]:[];
   const keepStats=repeat==='auto'&&ui.openTab;
-  sound.stop();clearInput();game.reset(repeat);
+  sound.stop();clearInput(running);game.reset(repeat);
   if(keepStats)ui.tab(true);
-  for(const k of keysStillDown)held.add(k);
   readMovement(game.input,held);
   if(!game.ballMode)sound.draw(game.player.weapon);
 }
@@ -282,7 +280,8 @@ function keyDown(e){
   if(k==='Escape'||k==='KeyP'){pause();return}
   if(game.ended&&game.tape.key(game,k)){ui.tab(false);return}
   if(k==='KeyB'&&game.canRetry){
-    sound.stop();clearInput();game.rewind();budget=0;return;
+    // B, like Y, preserves physical movement but not the trigger or jump.
+    sound.stop();clearInput(true);game.rewind();readMovement(game.input,held);budget=0;return;
   }
   if(k==='KeyY'){startRound(true);return}
   if(game.ended&&(k==='ArrowUp'||k==='ArrowDown'||k==='KeyR')){
@@ -346,6 +345,8 @@ function look(e,now){
   const x=e.movementX||0,y=e.movementY||0;
   if(!x&&!y)return;
   advanceInput(e,true,now);
+  // Catch-up can end the round before this packet. Keep the final view.
+  if(game.ended)return;
   turnView(game.player,x,y,prefs,display);
   if(game.flick||game.practice===2||game.practice>=6)game.trackLook();
 }
@@ -374,7 +375,7 @@ function wheel(e){
   // A pinch can synthesize ctrl+wheel without a physical crouch key.
   if(e.ctrlKey&&(!owned()||!(held.has('ControlLeft')||held.has('ControlRight'))))return;
   e.preventDefault();advanceInput(e);
-  if(!game.freeze&&game.player.ground)game.input.jump=true;
+  if(!game.ended&&!game.freeze&&game.player.ground)game.input.jump=true;
 }
 // The Metal view owns gameplay. Keep no recurring WebKit callback underneath
 // it, and never let the menu's idle timeout delay the first frame on resume.
@@ -528,7 +529,12 @@ function input(){
         case 'fullscreen':hostFull=!!a;fullscreenChanged();break;
         case 'move':if(hostLocked)look({movementX:a,movementY:b});break;
         case 'scope':if(hostLocked){advance(performance.now());game.scope()}break;
-        case 'wheel':if(hostLocked&&prefs.wheelJump&&game.player.ground&&!game.freeze)game.input.jump=true;break;
+        case 'wheel':
+          if(hostLocked&&prefs.wheelJump){
+            advance(performance.now());
+            if(!game.ended&&!game.freeze&&game.player.ground)game.input.jump=true;
+          }
+          break;
         case 'mouse':if(hostLocked)(a?press:release)({button:0,target:canvas,preventDefault(){}});break;
         case 'key':if(hostLocked)(b?keyDown:keyUp)({code:a,preventDefault(){}});break;
       }

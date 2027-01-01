@@ -2,6 +2,33 @@ import Cocoa
 import QuartzCore
 import Metal
 
+// One outstanding Metal request. Never queue frames, touch JS, or sample
+// input on this queue. A paused session drops its slot, including a pending
+// request if nextDrawable is still blocked in the compositor.
+private final class SurfaceSlot {
+    private let queue=DispatchQueue(label:"local.akrush.drawable",qos:.userInteractive)
+    private let ready=DispatchSemaphore(value:0)
+    private var value:CAMetalDrawable?
+    func request(_ layer:CAMetalLayer){
+        queue.async { [self] in
+            autoreleasepool { value=layer.nextDrawable() }
+            ready.signal()
+        }
+    }
+    func take(whileWaiting:()->Void)->CAMetalDrawable? {
+        // Limit wakeups even if the display goes to sleep. The semaphore
+        // also publishes value to the single consumer before it reads it.
+        var retries=6
+        while ready.wait(timeout:.now() + .milliseconds(1)) == .timedOut {
+            if retries==0 {ready.wait();break}
+            retries-=1
+            whileWaiting()
+        }
+        defer {value=nil}
+        return value
+    }
+}
+
 // All gameplay state lives on this single serial queue. The menu is not in the
 // input-to-render path. Inputs retain their timestamp on arrival at the host.
 final class Runner {
@@ -9,6 +36,7 @@ final class Runner {
     private let renderer:ArenaRenderer
     private let layer:CAMetalLayer
     private let offline:Bool
+    private var slot:SurfaceSlot?
     private var fallback:MTLTexture?
     private var timer:DispatchSourceTimer?
     private var live=false
@@ -123,6 +151,9 @@ final class Runner {
             if offline {
                 let size=layer.drawableSize
                 fallback=renderer.offscreen(max(1,Int(size.width)),max(1,Int(size.height)))
+            }else if cap>0{
+                slot=SurfaceSlot()
+                slot?.request(layer)
             }
             let stamp=seq
             if cap>0 {
@@ -145,7 +176,7 @@ final class Runner {
             useAudio=false
         }
         seq+=1;live=false;timer?.cancel();timer=nil
-        fallback=nil
+        fallback=nil;slot=nil
     }
     func stop(_ callback:((String)->Void)?=nil){
         work.async{ [self] in
@@ -213,7 +244,18 @@ final class Runner {
     private func draw(_ stamp:Int){
         guard live,stamp==seq else{return}
         autoreleasepool {
-            let drawable=offline ? nil:layer.nextDrawable()
+            // Use the idle part of the frame cap to acquire the next surface.
+            // If the compositor stalls, process pending events on this same
+            // serial queue, then sample again just before drawing.
+            defer { if live { slot?.request(layer) } }
+            let drawable:CAMetalDrawable?
+            if let slot=slot {
+                drawable=slot.take(whileWaiting:drain)
+                if let texture=drawable?.texture {
+                    let size=layer.drawableSize
+                    if texture.width != Int(size.width) || texture.height != Int(size.height) {return}
+                }
+            }else{drawable=offline ? nil:layer.nextDrawable()}
             guard let dest=drawable?.texture ?? fallback else{fail();return}
             guard let command=renderer.render(to:dest,drawable:drawable,time:sampleInputs(drawable),fps:fps,audio:useAudio) else{fail();return}
             #if VERIFY

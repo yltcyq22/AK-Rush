@@ -142,6 +142,12 @@ export function practiceShot(g,shot,first,contacts){
   }
   d.miss='连射不足三次命中 · 重新横拉';d.until=time+.65;
 }
+// Shared by the DOM and Metal HUD. The low-health countdown has no
+// drill object, and temporary strafe feedback must expire even in a duel.
+export function needsDrillHUD(g){
+  return !!(g.duel||g.drill||g.retrying||g.checkpoint||
+    (g.duelType===1&&g.freeze)||(g.stopFeedback&&g.clock<g.feedbackUntil));
+}
 export function practiceHint(g){
   const d=g.drill;
   if(g.ended)return '';
