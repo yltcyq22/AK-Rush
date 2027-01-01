@@ -7,6 +7,18 @@
 | 版本 | 文件 | GitHub 归档日期 |
 | --- | --- | --- |
 | 10.31.12 | [下载与更新说明](https://github.com/yltcyq22/AK-Rush/releases/tag/v10.31.12) | 见 Release |
+| 10.31.11 | [下载与更新说明](https://github.com/yltcyq22/AK-Rush/releases/tag/v10.31.11) | 见 Release |
+| 10.31.10 | [下载与更新说明](https://github.com/yltcyq22/AK-Rush/releases/tag/v10.31.10) | 见 Release |
+| 10.31.9 | [下载与更新说明](https://github.com/yltcyq22/AK-Rush/releases/tag/v10.31.9) | 见 Release |
+| 10.31.8 | [下载与更新说明](https://github.com/yltcyq22/AK-Rush/releases/tag/v10.31.8) | 见 Release |
+| 10.31.7 | [下载与更新说明](https://github.com/yltcyq22/AK-Rush/releases/tag/v10.31.7) | 见 Release |
+| 10.31.6 | [下载与更新说明](https://github.com/yltcyq22/AK-Rush/releases/tag/v10.31.6) | 见 Release |
+| 10.31.5 | [下载与更新说明](https://github.com/yltcyq22/AK-Rush/releases/tag/v10.31.5) | 见 Release |
+| 10.31.4 | [下载与更新说明](https://github.com/yltcyq22/AK-Rush/releases/tag/v10.31.4) | 见 Release |
+| 10.31.3 | [下载与更新说明](https://github.com/yltcyq22/AK-Rush/releases/tag/v10.31.3) | 见 Release |
+| 10.31.2 | [下载与更新说明](https://github.com/yltcyq22/AK-Rush/releases/tag/v10.31.2) | 见 Release |
+| 10.31.1 | [下载与更新说明](https://github.com/yltcyq22/AK-Rush/releases/tag/v10.31.1) | 见 Release |
+| 10.31 | [下载与更新说明](https://github.com/yltcyq22/AK-Rush/releases/tag/v10.31) | 见 Release |
 | 10.30.2 | [下载与更新说明](https://github.com/yltcyq22/AK-Rush/releases/tag/v10.30.2) | 见 Release |
 | 10.30.1 | [下载与更新说明](https://github.com/yltcyq22/AK-Rush/releases/tag/v10.30.1) | 见 Release |
 | 10.30 | [下载与更新说明](https://github.com/yltcyq22/AK-Rush/releases/tag/v10.30) | 见 Release |
