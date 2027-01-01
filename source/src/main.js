@@ -404,7 +404,7 @@ function frame(){
   const paint=running||refresh||mode==='menu'&&display.frameCount<6;
   if(paint){
     const drawStart=prefs.frameGraph&&running?performance.now():0;
-    display.render(game,mode,running?dt:Math.min((now-lastPaint)/1000,.1),now*.001,prefs);
+    display.render(game,mode,running?dt:Math.min((now-lastPaint)/1000,.1),now*.001,prefs,running?budget:0);
     if(running)ui.render();
     if(drawStart){meter.cost(cpuCost,game.aiCost||0,performance.now()-drawStart,inputCost);inputCost=cpuCost=game.aiCost=0}
     if(prefs.inputMeter&&running&&sampleAt){

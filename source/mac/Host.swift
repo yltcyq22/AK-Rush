@@ -12,6 +12,8 @@ final class Runner {
     private let surfaces=DispatchQueue(label:"local.akrush.drawable",qos:.userInteractive)
     private var ready:CAMetalDrawable?
     private var due=false,uncapped=false
+    private var delayed=false
+    private var earliest=0.0,minSpacing=0.0
     private var inputQueued=false,nextMotionWake=0.0
     private var fallback:MTLTexture?
     private var timer:DispatchSourceTimer?
@@ -125,15 +127,22 @@ final class Runner {
             frames=0;epoch=now;fps=0;faults=0;live=true;useAudio=sound
             let stamp=seq
             uncapped=cap<=0
+            // Retain the cap clock's phase. If a late drawable collides with
+            // the very next deadline, space the two frames without moving
+            // subsequent deadlines or collecting a backlog of missed ticks.
+            minSpacing=cap>0 ? 0.45/Double(cap):0
             if offline {
                 let size=layer.drawableSize
                 fallback=renderer.offscreen(max(1,Int(size.width)),max(1,Int(size.height)))
             }else{
                 requestSurface(stamp)
             }
-            if cap>0 {
+            if cap>0 || !offline {
+                // Uncapped play draws on acquisition. The watchdog is only
+                // needed to keep firing during a stall without mouse input.
+                let rate=uncapped ? 180:cap
                 let clock=DispatchSource.makeTimerSource(flags:.strict,queue:work)
-                clock.schedule(deadline:.now(),repeating:.nanoseconds(1_000_000_000/cap),leeway:.microseconds(45))
+                clock.schedule(deadline:.now(),repeating:.nanoseconds(1_000_000_000/rate),leeway:.microseconds(45))
                 clock.setEventHandler{[weak self] in self?.frameDue(stamp)}
                 timer=clock;clock.resume()
             }else if offline{spin(stamp)}
@@ -151,7 +160,7 @@ final class Runner {
             useAudio=false
         }
         seq+=1;live=false;timer?.cancel();timer=nil
-        fallback=nil;ready=nil;due=false
+        fallback=nil;ready=nil;due=false;delayed=false;earliest=0
     }
     func stop(_ callback:((String)->Void)?=nil){
         work.async{ [self] in
@@ -266,6 +275,20 @@ final class Runner {
             }
             due=true
             return
+        }
+        if delayed {return}
+        if !uncapped {
+            let now=CACurrentMediaTime()
+            if now<earliest {
+                delayed=true
+                work.asyncAfter(deadline:.now() + (earliest-now)){[weak self] in
+                    guard let self=self,self.live,self.seq==stamp else{return}
+                    self.delayed=false
+                    self.frameDue(stamp)
+                }
+                return
+            }
+            earliest=now+minSpacing
         }
         ready=nil
         let size=layer.drawableSize

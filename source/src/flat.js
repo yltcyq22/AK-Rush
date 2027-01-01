@@ -1,11 +1,11 @@
 // Flat-shaded geometry shared by the WebGL2 and Metal renderers.
 // Vertex layout is packed XYZ, RGB, transform index. No UVs, material maps or lights.
 import {mat4,vec3,quat} from 'gl-matrix';
-import {X,Z,ROOM,banks,cover,clamp,lerp,BAND} from './arena.js';
+import {X,Z,R,U,ROOM,banks,cover,clamp,lerp,BAND,isFree} from './arena.js';
 import {Trails,TRAILS,streakMesh} from './trails.js';
 import {ballFloor} from './balls.js';
 import {panels,MAX_TARGETS} from './placement.js';
-import {eye,pose,poseBuffer,person,RELOAD,guns,zoomScale,KNIFE_DRAW,SLASH} from './physics.js';
+import {STEP,speedLimit,rangeX,rangeZ,eye,pose,poseBuffer,person,RELOAD,guns,zoomScale,KNIFE_DRAW,SLASH} from './physics.js';
 import {horizontalScale,frameScale} from './view.js';
 const TAU=Math.PI*2;
 const STRIDE=20,VM=121,IMPACT=138,SPARK=194;
@@ -688,8 +688,20 @@ export function indexScene(source,compact=false){
 const up=[0,1,0],forward=[0,0,1];
 const q=quat.create(),delta=vec3.create(),pivot=vec3.create(),stretch=vec3.create();
 function local(out,x,y,z,rx=0,ry=0,rz=0){
-  mat4.identity(out);out[12]=x;out[13]=y;out[14]=z;
-  if(ry)mat4.rotateY(out,out,ry);if(rx)mat4.rotateX(out,out,rx);if(rz)mat4.rotateZ(out,out,rz);
+  // All local poses start at identity. Write the Y and X columns in
+  // place, keeping the Float32 rounding of the original Y → X → Z path.
+  const c=ry?Math.fround(Math.cos(ry)):1,s=ry?Math.fround(Math.sin(ry)):0;
+  out[0]=c;out[1]=0;out[2]=-s;out[3]=0;
+  if(rx){
+    const u=Math.sin(rx),v=Math.cos(rx);
+    out[4]=s*u;out[5]=v;out[6]=c*u;
+    out[8]=s*v;out[9]=-u;out[10]=c*v;
+  }else{
+    out[4]=0;out[5]=1;out[6]=0;
+    out[8]=s;out[9]=0;out[10]=c;
+  }
+  out[7]=0;out[11]=0;out[12]=x;out[13]=y;out[14]=z;out[15]=1;
+  if(rz)mat4.rotateZ(out,out,rz);
   return out;
 }
 function eased(t,a,b){
@@ -699,7 +711,14 @@ function bone(out,a,b){
   vec3.subtract(delta,b,a);
   const d=vec3.length(delta);
   vec3.set(stretch,1,d,1);
-  vec3.normalize(delta,delta);quat.rotationTo(q,up,delta);
+  // Length is already needed for the scale. Reuse it to rotate +Y
+  // toward this limb, with the library handling antiparallel vectors.
+  vec3.scale(delta,delta,d?1/d:0);
+  if(Math.abs(delta[1])>.999999)quat.rotationTo(q,up,delta);
+  else{
+    quat.set(q,delta[2],0,-delta[0],1+delta[1]);
+    quat.normalize(q,q);
+  }
   mat4.fromRotationTranslationScale(out,q,a,stretch);
 }
 function newRig(){
@@ -765,6 +784,16 @@ class CoverView{
     }
     return false;
   }
+}
+// A frame at 360 Hz spans either two or three whole physics ticks.
+// Use only the remaining fraction for fast ground motion. Return to the
+// exact shot origin before the speed enters the accurate firing window.
+// Nothing here changes simulation state, mouse angles or the replay.
+function viewTravel(p,remaining){
+  if(!(remaining>0)||!p.ground||p.dead||p.zoom||p.zoomTime||(!p.vx&&!p.vz))return 0;
+  const v2=p.vx*p.vx+p.vz*p.vz,limit=speedLimit(p),min=limit*limit;
+  if(v2<=min)return 0;
+  return Math.min(remaining,STEP)*U*Math.min(1,(v2-min)/min);
 }
 export class FlatScene{
   constructor(){
@@ -975,7 +1004,7 @@ export class FlatScene{
     else m[VM+4].fill(0);
     this.relaxSway(dt);
   }
-  update(p,actors,aspect,dt,t,mirrored=false,menu=false,mode=0,replay=false){
+  update(p,actors,aspect,dt,t,mirrored=false,menu=false,mode=0,replay=false,remaining=0){
     this.time+=dt;
     this.held=p.zoom?'scope':p.weapon;
     const m=this.m,cam=this.camera;
@@ -985,7 +1014,22 @@ export class FlatScene{
     // the reticle. Keep the optical centre on the pre-spread shot axis.
     const pitch=p.pitch+(p.zoom?p.ry:p.camY-p.hurt*.003)+drop*.178;
     const yaw=p.yaw+(p.zoom?p.rx:p.camX);
-    local(cam,p.x,eye(p)-drop*.935,p.z,pitch,-yaw,-drop*.186);
+    let cx=p.x,cz=p.z;
+    const travel=menu||replay?0:viewTravel(p,remaining);
+    if(travel){
+      const x=cx+p.vx*travel,z=cz+p.vz*travel;
+      if(p.balls){
+        if(p.balls.free){
+          cx=clamp(x,-ballFloor.halfWidth,ballFloor.halfWidth);
+          cz=clamp(z,-ballFloor.halfDepth,ballFloor.halfDepth);
+        }
+      }else if(p.range){
+        cx=rangeX(x);cz=rangeZ(z);
+      }else if((!p.half||x*p.half>=R)&&isFree(x,z,R-1e-7)){
+        cx=x;cz=z;
+      }
+    }
+    local(cam,cx,eye(p)-drop*.935,cz,pitch,-yaw,-drop*.186);
     mat4.invert(this.view,cam);
     const scale=frameScale(aspect,mode),source=aspect/(horizontalScale(mode)*scale);
     mat4.perspective(this.projection,menu?1.073:FOV,source,.047,98);

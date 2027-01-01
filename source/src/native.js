@@ -150,7 +150,7 @@ function tick(now,width,height,fps,wait,submit,gpuMS=0){
   advance(now);
   const drawStart=prefs.frameGraph?game.stamp():0;
   const replay=game.tape.frame();
-  scene.update(replay?.camera||game.player,replay?.others||game.field||game.bots,width/height,clamp(now-previous,0,.134),now,prefs.leftHand,false,prefs.viewMode,!!replay);
+  scene.update(replay?.camera||game.player,replay?.others||game.field||game.bots,width/height,clamp(now-previous,0,.134),now,prefs.leftHand,false,prefs.viewMode,!!replay,game.ended||game.freeze?0:residual);
   commands.set(groups(scene.mask,scene.held)[scene.mask]);
   // Words 1..30 hold up to 15 draw ranges. The last word is the
   // active transform prefix, in bytes, for the same frame.

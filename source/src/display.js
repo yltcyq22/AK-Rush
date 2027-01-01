@@ -148,7 +148,7 @@ export class Display{
     if(!this.query)return false;
     gl.beginQuery(ext.TIME_ELAPSED_EXT,this.query);return true;
   }
-  render(g,mode,dt,t,prefs){
+  render(g,mode,dt,t,prefs,remaining=0){
     const menu=mode==='menu';
     const replay=!menu&&g.tape?.frame();
     const p=menu?this.still:replay?.camera||g.player,bots=menu?(prefs.flashMode||prefs.practice?this.solo:this.previewGroups[(prefs.count||5)-3]):replay?.others||g.field||g.bots;
@@ -164,7 +164,7 @@ export class Display{
       for(const b of bots){b.bob=t*1.14+b.id*1.2;b.stride=.122;b.pitch=.017*Math.sin(t*1.12+b.id)-.034}
     }
     this.fx.setLean(prefs.leanMode);
-    const data=this.fx.update(p,bots,this.aspect,dt,t,prefs.leftHand,menu,prefs.viewMode,!!replay);
+    const data=this.fx.update(p,bots,this.aspect,dt,t,prefs.leftHand,menu,prefs.viewMode,!!replay,g.ended||g.freeze?0:remaining);
     const gl=this.gl;
     const timed=this.sampleGPU(prefs.frameGraph&&!menu&&!g.ended,t);
     const target=this.target;

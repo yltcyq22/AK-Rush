@@ -289,9 +289,10 @@ function divider(p){
     if(p.half*p.vx<0)p.vx=0;
   }
 }
+export const rangeX=x=>clamp(x,-2.5,2.5),rangeZ=z=>clamp(z,10.8,13.6);
 export function constrain(p){
   if(p.range){
-    const x=clamp(p.x,-2.5,2.5),z=clamp(p.z,10.8,13.6);
+    const x=rangeX(p.x),z=rangeZ(p.z);
     if(x!==p.x){p.x=x;p.vx=0}
     if(z!==p.z){p.z=z;p.vz=0}
     return;
