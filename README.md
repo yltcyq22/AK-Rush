@@ -8,6 +8,19 @@
 
 [English](#english)
 
+## [10.31.12 · 01 号仓库 · Warehouse 01](https://github.com/yltcyq22/AK-Rush/releases/tag/v10.31.12)
+
+公开版本截至 10.31.12。标有 EN 的文件为英文版。
+The public archive ends at 10.31.12. Choose files marked EN for English.
+
+| 平台 · Platform | 中文 | English |
+| --- | --- | --- |
+| macOS · Apple Silicon | [下载](https://github.com/yltcyq22/AK-Rush/releases/download/v10.31.12/AK-Rush-10.31.12-macOS-Apple-Silicon.zip) | [Download](https://github.com/yltcyq22/AK-Rush/releases/download/v10.31.12/AK-Rush-10.31.12-macOS-Apple-Silicon-EN.zip) |
+| Windows · Intel / AMD | [下载](https://github.com/yltcyq22/AK-Rush/releases/download/v10.31.12/AK.Rush.Windows.x64.zip) | [Download](https://github.com/yltcyq22/AK-Rush/releases/download/v10.31.12/AK.Rush.EN.Windows.x64.zip) |
+| Windows · ARM64 | [下载](https://github.com/yltcyq22/AK-Rush/releases/download/v10.31.12/AK.Rush.Windows.arm64.zip) | [Download](https://github.com/yltcyq22/AK-Rush/releases/download/v10.31.12/AK.Rush.EN.Windows.arm64.zip) |
+| HTML | [下载](https://github.com/yltcyq22/AK-Rush/releases/download/v10.31.12/AK.Rush.html) | [Download](https://github.com/yltcyq22/AK-Rush/releases/download/v10.31.12/AK.Rush.EN.html) |
+| 源码 · Source | [下载](https://github.com/yltcyq22/AK-Rush/releases/download/v10.31.12/AK-Rush-10.31.12-source.zip) | [Download](https://github.com/yltcyq22/AK-Rush/releases/download/v10.31.12/AK-Rush-10.31.12-source-EN.zip) |
+
 ## 中文完整说明
 
 # AK RUSH · 01 号仓库 · 10.31.12 版
